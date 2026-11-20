@@ -21,7 +21,7 @@ using namespace MbD;
 
 AssemblyFrame::AssemblyFrame(const std::string &str) : SpatialContainerFrame(str)
 {
-    throw SimulationStoppingError("To be implemented.");
+    // The base constructor preserves the supplied name.
 }
 
 std::shared_ptr<AssemblyFrame> AssemblyFrame::With()
@@ -104,3 +104,11 @@ void AssemblyFrame::simUpdateAll()
 {
     // Do nothing.
 }
+
+// The assembly frame is the stationary inertial support.
+FColDsptr AssemblyFrame::vOpO() { return FullColumn<double>::With(3, 0.0); }
+FColDsptr AssemblyFrame::aOpO() { return FullColumn<double>::With(3, 0.0); }
+FColDsptr AssemblyFrame::omeOpO() { return FullColumn<double>::With(3, 0.0); }
+FColDsptr AssemblyFrame::alpOpO() { return FullColumn<double>::With(3, 0.0); }
+FMatDsptr AssemblyFrame::aAdotOp() { return FullMatrix<double>::With(3, 3); }
+FMatDsptr AssemblyFrame::aAddotOp() { return FullMatrix<double>::With(3, 3); }

@@ -1,0 +1,44 @@
+{
+  "date": "2026-11-17",
+  "description": "Regenerated from unchanged MBDyn sources using the existing corrected in-line force exporter; no manufactured values.",
+  "records": [
+    {
+      "Name": "markers",
+      "Model": "testapp/MBDyn/markers.mbd",
+      "Result": "testapp/MBDyn/markersdebug2.asmt",
+      "ModelSHA256": "659C09BD24FFCFF051CD771522916D564767A899DB97974A58C5B13350DA5953",
+      "OldResultSHA256": "EB9D85D81ECA8EDC949425E09E11A41589402277BEC94C80184CACD0ACF3BF17",
+      "NewResultSHA256": "27de0362592e45c13b006f254e6c320d00bb5b6360e7b7c1ec98c647cb1b1f6b",
+      "name": "markers",
+      "savedSamples": 101,
+      "lastTime": 1.0000000000000007,
+      "forceRows": 6,
+      "numericValuesPerForceRow": 102,
+      "peakForceComponent": 1.1518097267581861e-9,
+      "maximumDerivedInputDifference": 5.551115123125783e-17,
+      "formattingPassed": true,
+      "OriginalMBDynModelUnchanged": true,
+      "NativeParsingAndConversionPassed": true
+    },
+    {
+      "Name": "bungee",
+      "Model": "testapp/MBDyn/General force using Rod joint/Bungee/MBDCase.mbd",
+      "Result": "testapp/MBDyn/General force using Rod joint/Bungee/MBDCasedebug2.asmt",
+      "ModelSHA256": "ABFB9F3DC26CF55C3CD66201F11F3240ABF4546F9B17C36376DE405E47A6C4FF",
+      "OldResultSHA256": "546099FF90ED207AA34D7AE16FE5882396A9C3C691976ABC1C00F1B8F60225E5",
+      "NewResultSHA256": "bfccbb318abfc6b21598d3e49c7a832f890cf9efb7caa0c9740ffcb2b31b6f2e",
+      "name": "bungee",
+      "savedSamples": 401,
+      "lastTime": 3.9999999999999587,
+      "forceRows": 6,
+      "numericValuesPerForceRow": 402,
+      "peakForceComponent": 120.71257296397684,
+      "maximumDerivedInputDifference": 1.7019324922052427e-32,
+      "formattingPassed": true,
+      "OriginalMBDynModelUnchanged": true,
+      "NativeParsingAndConversionPassed": true
+    }
+  ],
+  "regression": "FreeCADMbD.mbdynRodForceResultExport passed: source-model completion, independent Hook law using recorded body matrices, exact force-record export, six complete rows, repeat export stability, strict reload.",
+  "fullSuiteRerun": false
+}

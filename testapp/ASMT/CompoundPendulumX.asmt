@@ -96,16 +96,16 @@ Assembly
 						1.0	0.0	0.0
 						0.0	1.0	0.0
 						0.0	0.0	1.0
-				Markers
-					Marker
-						Name
-							MbD_ELEMENT_marker_2_2
-						Position3D
-							0.015000000000000005	0.014999999999999998	8.481479150569378e-20
-						RotationMatrix
-							1.0	0.0	0.0
-							0.0	1.0	0.0
-							0.0	0.0	1.0
+					Markers
+						Marker
+							Name
+								MbD_ELEMENT_marker_2_2
+							Position3D
+								0.015000000000000005	0.014999999999999998	8.481479150569378e-20
+							RotationMatrix
+								1.0	0.0	0.0
+								0.0	1.0	0.0
+								0.0	0.0	1.0
 			RefCurves
 			RefSurfaces
 	KinematicIJs

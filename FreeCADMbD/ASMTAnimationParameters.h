@@ -22,7 +22,8 @@ namespace MbD {
         void storeOnLevel(std::ofstream& os, size_t level) override;
         std::string reportComparisonWith(std::shared_ptr<ASMTItem> other) override;
 
-        size_t nframe = 1000000, icurrent = 1, istart = 1, iend = 1000000, framesPerSecond = 30;
+        size_t nframe = 1000000, icurrent = 1, istart = 1, iend = 1000000;
+        double framesPerSecond = 30.0;
         bool isForward = true;
 
 

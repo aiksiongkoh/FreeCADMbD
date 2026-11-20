@@ -1,0 +1,16 @@
+{
+    "value":  [
+                  {
+                      "File":  "fixplnplnplnNoOffset.asmt",
+                      "Status":  "PASS",
+                      "SourceSHA256":  "72B9369CA38B8C35ED61C6C45E37F4E84592380E60D0E506A31C79A8F53A26CD",
+                      "ConvertedSHA256":  "C1E0F5B5F87554A685A2FC5149B95A4595122B28C2DF3F22884D22F7FA0F1DCB",
+                      "Details":  "PASS fixplnplnplnNoOffset.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+                      "Repairs":  [
+                                      "User requested source repair: inserted offset=0.0 in all three PlanarJoint blocks (Flush:11, Flush:12, Mate:37) before conversion."
+                                  ],
+                      "SourceBeforeRepairSHA256":  null
+                  }
+              ],
+    "Count":  1
+}

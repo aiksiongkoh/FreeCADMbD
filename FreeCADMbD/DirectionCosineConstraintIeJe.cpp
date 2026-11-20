@@ -14,6 +14,9 @@
 #include "DirectionCosineConstraintIetJeq.h"
 #include "DirectionCosineConstraintIeJe.h"
 #include "SimulationStoppingError.h"
+#include "DirectionCosineConstraintIesJeqs.h"
+#include "DirectionCosineConstraintIeqsJes.h"
+#include "DirectionCosineConstraintIeqsJeqs.h"
 
 using namespace MbD;
 
@@ -26,6 +29,15 @@ void DirectionCosineConstraintIeJe::preStatic()
 std::shared_ptr<DirectionCosineConstraintIeJe> DirectionCosineConstraintIeJe::With(EndFrmsptr frmi, EndFrmsptr frmj, size_t axisi, size_t axisj)
 {
     const auto factoryName = "DirectionCosineConstraintIeJe::With";
+    if (!frmi || !frmj)
+        throw SimulationStoppingError("Direction-cosine constraint requires two end frames.");
+    if (frmi->has_s() || frmj->has_s()) {
+        if (frmi->has_qX() && frmj->has_qX())
+            return DirectionCosineConstraintIeqsJeqs::With(frmi,frmj,axisi,axisj);
+        if (frmi->has_qX()) return DirectionCosineConstraintIeqsJes::With(frmi,frmj,axisi,axisj);
+        if (frmj->has_qX()) return DirectionCosineConstraintIesJeqs::With(frmi,frmj,axisi,axisj);
+        throwUnsupportedFrameCombination(factoryName);
+    }
     std::shared_ptr<DirectionCosineConstraintIeJe> inst;
     if (std::dynamic_pointer_cast<EndFrameqt>(frmi))
     {
@@ -155,8 +167,10 @@ std::string DirectionCosineConstraintIeJe::constraintSpec()
 
 void DirectionCosineConstraintIeJe::initialize()
 {
+    if (!eFrmI || !eFrmJ || axisI > 2 || axisJ > 2)
+        throw SimulationStoppingError("Direction-cosine constraint requires two end frames and axes 0, 1, or 2.");
+    initaAijIeJe();
     ConstraintIeJe::initialize();
-    aAijIeJe = DirectionCosineIeJe::With(eFrmI, eFrmJ, axisI, axisJ);
     aAijIeJe->owner = this;
 }
 

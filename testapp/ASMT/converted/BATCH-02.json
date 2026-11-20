@@ -1,0 +1,124 @@
+[
+    {
+        "File":  "00backhoe.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "4FA7606AA5C44CB1B1C7AF473ECAC6264A910A43BE21621607F532228E7C9575",
+        "ConvertedSHA256":  "A4F8BCD99054CAC7FDDD474081C420F5F902C9DC92053E5F859FE6E7070DFD1B",
+        "Details":  "PASS 00backhoe.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 52 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "00backhoecpp.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "AB4B215439D49840CC8F7719ED08D8C9505813F7C25DF050EC9704754A7CB904",
+        "ConvertedSHA256":  "AD1DC39F0470A329C0E07E0133C0C01DA91361FDF7A491DF76B62C813787728D",
+        "Details":  "PASS 00backhoecpp.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 52 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "00camrocker.asmt",
+        "Status":  "FAIL",
+        "SourceSHA256":  "996249660EA9107F08C270B99DB11FAFDE91C9A4C6B0ED6C4FA8C9759C803901",
+        "ConvertedSHA256":  null,
+        "Details":  "Native converter exit code 1. FAIL: To be implemented.",
+        "Repairs":  [
+
+                    ],
+        "Review":  "Nonempty RefCurves/GeneralSpline; ASMTSpatialContainer::readRefCurve is not implemented. Deferred without output."
+    },
+    {
+        "File":  "00fourbot.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "A6508F378553305C36C0DD3361CBCCCC07EEDE3319CB6BBA01262473DD55C1B4",
+        "ConvertedSHA256":  "78B191460ADAD54242AE2DC786C7D313EAA31BBE6CDCCA20406FEBD5A6681C66",
+        "Details":  "PASS 00fourbot.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 362 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "00fourbotcpp.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "23BB595367543465A4AF9E3269259206C0DB256D8CE5D7A8D530C9843ED2E168",
+        "ConvertedSHA256":  "ABE8FF0DF4B969DECCD8F9A2CAA20551E9B22FA86300923B3006E7A631C10117",
+        "Details":  "PASS 00fourbotcpp.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 362 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "aaaa.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "E85B7BB4936E03E7F8BE53EF262FB586D4ADD9EAF2CC1D50ADF243CD387EAE96",
+        "ConvertedSHA256":  "C044E0E94DC2000C2EB2CC1B81C6A88C2CAEBCC43AA870E697C72EC3AE0F3A98",
+        "Details":  "PASS aaaa.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "anglejoint.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "34AD99EA01EE2D4C4DC6202F032104080192A68500A05F8064C87CFEC3FCFBCC",
+        "ConvertedSHA256":  "C0F76626E395D26F973F14DF92802D68F28720B9862E3A3CE04CE39872737751",
+        "Details":  "PASS anglejoint.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "Assembly1.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "0239A63F77421228C857276A82596F5A8BF98B85B269E6342BED8BCB6B91AE17",
+        "ConvertedSHA256":  "D2816F49979FE202DD58471CF553EB1EE24C206D66D150701E8ED1A6DA247AAE",
+        "Details":  "PASS Assembly1.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "assembly2.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "C193F3A94B384C3275732025076EB13ECDAA716688961939F73554B2D9A4304E",
+        "ConvertedSHA256":  "A3A9F540254F9544DD8C1096F3E1EB67C0CAAB8B2FDA20FF0376990EA35ACB6A",
+        "Details":  "PASS assembly2.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 802 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "blockPendulumRevJt_XY.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "AACF1DDD018B6B82D85EFD97F9E294DB7F0DD77012B1FFBF32783243D0A5EA37",
+        "ConvertedSHA256":  "24C58359C9629D119A56013F876387AEBF4FE0E0A5345D239483CC505C59E84E",
+        "Details":  "PASS blockPendulumRevJt_XY.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "blockPendulumRevJt_XZ.asmt",
+        "Status":  "FAIL",
+        "SourceSHA256":  "16E9037CA3BFBA55F5608466E0A499A0CF7FC90037EA90DE5E6C49712319046A",
+        "ConvertedSHA256":  null,
+        "Details":  "Native converter exit code -1. Assertion failed: fullName(\"\") == seriesName, file C:\\Users\\askoh\\Documents\\GitHub\\aiksiongkoh\\FreeCADMbD\\FreeCADMbD\\ASMTAssembly.cpp, line 1340",
+        "Repairs":  [
+
+                    ],
+        "Review":  "Assembly name is Assembly1 but saved AssemblySeries uses /Assembly. Deferred without output. Current helper reports the native assertion to stderr and exits 3 without a dialog."
+    },
+    {
+        "File":  "blockPendulumRevJta.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "9AFF6C498918060CFE310C5BF220F1BCA9A8F67BE5335B04C405B04DC334C4F1",
+        "ConvertedSHA256":  "37014415BEBD123CD7402EFF497D89BBF576AB870A9ABD246E0C0F965E6D6EBC",
+        "Details":  "PASS blockPendulumRevJta.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    }
+]

@@ -31,8 +31,8 @@ void PartFrame::postStaticIteration()
 
 void PartFrame::preStatic()
 {
-    qXdot->zeroSelf();
-    qEdot->zeroSelf();
+    qXdotState->zeroSelf();
+    qEdotState->zeroSelf();
     SpatialContainerFrame::preStatic();
     aGeu->preStatic();
     aGabsDo([&](std::shared_ptr<Constraint> aGab)
@@ -41,7 +41,7 @@ void PartFrame::preStatic()
 
 PartFrame::PartFrame(const std::string &str) : SpatialContainerFrame(str)
 {
-    throw SimulationStoppingError("To be implemented.");
+    // The base constructor preserves the supplied name.
 }
 
 std::shared_ptr<PartFrame> PartFrame::With()
@@ -61,6 +61,7 @@ std::shared_ptr<PartFrame> PartFrame::With(const std::string &str)
 void PartFrame::initialize()
 {
     SpatialContainerFrame::initialize();
+    qEdotState->qE = qEState;
     aGeu = EulerConstraint::With();
     aGeu->owner = this;
     aGabs = std::make_shared<std::vector<std::shared_ptr<Constraint>>>();
@@ -99,72 +100,73 @@ void PartFrame::initializeGlobally()
 
 void PartFrame::setqX(FColDsptr x) const
 {
-    qX->copyFrom(x);
+    qXState->copyFrom(x);
 }
 
 FColDsptr PartFrame::getqX() const
 {
-    return qX;
+    return qXState;
 }
 
 void PartFrame::setqE(FColDsptr x) const
 {
-    qE->copyFrom(x);
+    qEState->copyFrom(x);
 }
 
 void PartFrame::setaAap(FMatDsptr mat)
 {
-    qE = mat->asEulerParameters();
+    qEState = mat->asEulerParameters();
+    qEdotState->qE = qEState;
 }
 
 FColDsptr PartFrame::getqE() const
 {
-    return qE;
+    return qEState;
 }
 
 void PartFrame::setqXdot(FColDsptr x)
 {
-    qXdot = x;
+    qXdotState = x;
 }
 
 FColDsptr PartFrame::getqXdot() const
 {
-    return qXdot;
+    return qXdotState;
 }
 
 void PartFrame::setomeOpO(FColDsptr omeOpO)
 {
-    qEdot = EulerParametersDot<double>::FromqEOpAndOmegaOpO(qE, omeOpO);
+    qEdotState = EulerParametersDot<double>::FromqEOpAndOmegaOpO(qEState, omeOpO);
 }
 
 FColDsptr PartFrame::getomeOpO() const
 {
-    return qEdot->omeOpO();
+    return qEdotState->omeOpO();
 }
 
 void PartFrame::setqXddot(FColDsptr x)
 {
-    qXddot = x;
+    qXddotState = x;
 }
 
 FColDsptr PartFrame::getqXddot() const
 {
-    return qXddot;
+    return qXddotState;
 }
 
 void PartFrame::setqEddot(FColDsptr x)
 {
-    qEddot = x;
+    qEddotState = x;
 }
 
 FColDsptr PartFrame::getqEddot() const
 {
-    return qEddot;
+    return qEddotState;
 }
 
 FColDsptr PartFrame::omeOpO()
 {
-    return qEdot->omeOpO();
+    return qEdotState->omeOpO();
 }
 
 void PartFrame::setPart(Part *x)
@@ -241,8 +243,8 @@ void PartFrame::constraintsReport()
 
 void PartFrame::prePosIC()
 {
-    iqX = SIZE_MAX;
-    iqE = SIZE_MAX;
+    iqXState = SIZE_MAX;
+    iqEState = SIZE_MAX;
     SpatialContainerFrame::prePosIC();
     aGeu->prePosIC();
     aGabsDo([&](std::shared_ptr<Constraint> aGab)
@@ -251,8 +253,8 @@ void PartFrame::prePosIC()
 
 void PartFrame::prePosKine()
 {
-    iqX = SIZE_MAX;
-    iqE = SIZE_MAX;
+    iqXState = SIZE_MAX;
+    iqEState = SIZE_MAX;
     SpatialContainerFrame::prePosKine();
     aGeu->prePosKine();
     aGabsDo([&](std::shared_ptr<Constraint> aGab)
@@ -261,71 +263,71 @@ void PartFrame::prePosKine()
 
 FColDsptr PartFrame::rOpO() const
 {
-    return qX;
+    return qXState;
 }
 
 FMatDsptr PartFrame::aAOp()
 {
-    return qE->aA;
+    return qEState->aA;
 }
 
 FMatDsptr PartFrame::aC()
 {
-    return qE->aC;
+    return qEState->aC;
 }
 
 FMatDsptr PartFrame::aCdot()
 {
-    return qEdot->aCdot;
+    return qEdotState->aCdot;
 }
 
 FColDsptr PartFrame::alpOpO()
 {
-    auto aB = qE->aB;
-    auto aBdot = qEdot->aBdot;
-    return aBdot->timesFullColumn(qEdot)->plusFullColumn(aB->timesFullColumn(qEddot))->times(2.0);
+    auto aB = qEState->aB;
+    auto aBdot = qEdotState->aBdot;
+    return aBdot->timesFullColumn(qEdotState)->plusFullColumn(aB->timesFullColumn(qEddotState))->times(2.0);
 }
 
 FColFMatDsptr PartFrame::pAOppE()
 {
-    return qE->pApE;
+    return qEState->pApE;
 }
 
 FColFMatDsptr PartFrame::pAdotOppE()
 {
-    return qEdot->pAdotpE;
+    return qEdotState->pAdotpE;
 }
 
 FMatDsptr PartFrame::pomeOpOpE()
 {
-    return qEdot->pomeOpOpE();
+    return qEdotState->pomeOpOpE();
 }
 
 FMatDsptr PartFrame::pomeOpOpEdot()
 {
-    return qEdot->pomeOpOpEdot();
+    return qEdotState->pomeOpOpEdot();
 }
 
 FColDsptr PartFrame::vOpO()
 {
-    return qXdot;
+    return qXdotState;
 }
 
 FMatDsptr PartFrame::aAdotOp()
 {
-    return qEdot->aAdot;
+    return qEdotState->aAdot;
 }
 
 FColDsptr PartFrame::aOpO()
 {
-    return qXddot;
+    return qXddotState;
 }
 
 FMatDsptr PartFrame::aAddotOp()
 {
     auto qEddotOp = EulerParametersDDot<double>::With();
-    qEddotOp->equalFullColumn(qEddot);
-    qEddotOp->qEdot = qEdot;
+    qEddotOp->equalFullColumn(qEddotState);
+    qEddotOp->qEdot = qEdotState;
     qEddotOp->calcAddotBddotCddot();
     return qEddotOp->aAddot;
 }
@@ -353,15 +355,15 @@ void PartFrame::fillConstraints(std::shared_ptr<std::vector<std::shared_ptr<Cons
 
 void PartFrame::fillqsu(FColDsptr col)
 {
-    col->atiputFullColumn(iqX, qX);
-    col->atiputFullColumn(iqE, qE);
+    col->atiputFullColumn(iqXState, qXState);
+    col->atiputFullColumn(iqEState, qEState);
     SpatialContainerFrame::fillqsu(col);
 }
 
 void PartFrame::fillqsuddotlam(FColDsptr col)
 {
-    col->atiputFullColumn(iqX, qXddot);
-    col->atiputFullColumn(iqE, qEddot);
+    col->atiputFullColumn(iqXState, qXddotState);
+    col->atiputFullColumn(iqEState, qEddotState);
     SpatialContainerFrame::fillqsuddotlam(col);
     aGeu->fillqsuddotlam(col);
     aGabsDo([&](std::shared_ptr<Constraint> con)
@@ -370,8 +372,8 @@ void PartFrame::fillqsuddotlam(FColDsptr col)
 
 void PartFrame::fillqsulam(FColDsptr col)
 {
-    col->atiputFullColumn(iqX, qX);
-    col->atiputFullColumn(iqE, qE);
+    col->atiputFullColumn(iqXState, qXState);
+    col->atiputFullColumn(iqEState, qEState);
     SpatialContainerFrame::fillqsulam(col);
     aGeu->fillqsulam(col);
     aGabsDo([&](std::shared_ptr<Constraint> con)
@@ -381,8 +383,8 @@ void PartFrame::fillqsulam(FColDsptr col)
 void PartFrame::fillpqsumu(FColDsptr col)
 {
     //"Fill q, s and lam into col."
-    col->atiputFullColumn(iqX, qX);
-    col->atiputFullColumn(iqE, qE);
+    col->atiputFullColumn(iqXState, qXState);
+    col->atiputFullColumn(iqEState, qEState);
     SpatialContainerFrame::fillpqsumu(col);
     aGeu->fillpqsumu(col);
     aGabsDo([&](std::shared_ptr<Constraint> con)
@@ -391,8 +393,8 @@ void PartFrame::fillpqsumu(FColDsptr col)
 
 void PartFrame::fillpqsumudot(FColDsptr col)
 {
-    col->atiputFullColumn(iqX, qXdot);
-    col->atiputFullColumn(iqE, qEdot);
+    col->atiputFullColumn(iqXState, qXdotState);
+    col->atiputFullColumn(iqEState, qEdotState);
     SpatialContainerFrame::fillpqsumudot(col);
     aGeu->fillpqsumudot(col);
     aGabsDo([&](std::shared_ptr<Constraint> con)
@@ -401,8 +403,8 @@ void PartFrame::fillpqsumudot(FColDsptr col)
 
 void PartFrame::fillqsudot(FColDsptr col)
 {
-    col->atiputFullColumn(iqX, qXdot);
-    col->atiputFullColumn(iqE, qEdot);
+    col->atiputFullColumn(iqXState, qXdotState);
+    col->atiputFullColumn(iqEState, qEdotState);
     SpatialContainerFrame::fillqsudot(col);
 }
 
@@ -416,8 +418,8 @@ void PartFrame::useEquationNumbers()
 
 void PartFrame::setqsu(FColDsptr col)
 {
-    qX->equalFullColumnAt(col, iqX);
-    qE->equalFullColumnAt(col, iqE);
+    qXState->equalFullColumnAt(col, iqXState);
+    qEState->equalFullColumnAt(col, iqEState);
     SpatialContainerFrame::setqsu(col);
     aGeu->setqsu(col);
     aGabsDo([&](std::shared_ptr<Constraint> con)
@@ -426,8 +428,8 @@ void PartFrame::setqsu(FColDsptr col)
 
 void PartFrame::setqsulam(FColDsptr col)
 {
-    qX->equalFullColumnAt(col, iqX);
-    qE->equalFullColumnAt(col, iqE);
+    qXState->equalFullColumnAt(col, iqXState);
+    qEState->equalFullColumnAt(col, iqEState);
     SpatialContainerFrame::setqsulam(col);
     aGeu->setqsulam(col);
     aGabsDo([&](std::shared_ptr<Constraint> con)
@@ -436,8 +438,8 @@ void PartFrame::setqsulam(FColDsptr col)
 
 void PartFrame::setqsudotlam(FColDsptr col)
 {
-    qXdot->equalFullColumnAt(col, iqX);
-    qEdot->equalFullColumnAt(col, iqE);
+    qXdotState->equalFullColumnAt(col, iqXState);
+    qEdotState->equalFullColumnAt(col, iqEState);
     SpatialContainerFrame::setqsudotlam(col);
     aGeu->setqsudotlam(col);
     aGabsDo([&](std::shared_ptr<Constraint> con)
@@ -446,8 +448,8 @@ void PartFrame::setqsudotlam(FColDsptr col)
 
 void PartFrame::setqsudot(FColDsptr col)
 {
-    qXdot->equalFullColumnAt(col, iqX);
-    qEdot->equalFullColumnAt(col, iqE);
+    qXdotState->equalFullColumnAt(col, iqXState);
+    qEdotState->equalFullColumnAt(col, iqEState);
     SpatialContainerFrame::setqsudot(col);
 }
 
@@ -517,8 +519,8 @@ void PartFrame::preVelIC()
 
 void PartFrame::postVelIC()
 {
-    qEdot->calcAdotBdotCdot();
-    qEdot->calcpAdotpE();
+    qEdotState->calcAdotBdotCdot();
+    qEdotState->calcpAdotpE();
     SpatialContainerFrame::postVelIC();
     aGeu->postVelIC();
     aGabsDo([&](std::shared_ptr<Constraint> aGab)
@@ -543,8 +545,8 @@ void PartFrame::fillVelICJacob(SpMatDsptr mat)
 
 void PartFrame::preAccIC()
 {
-    qXddot = std::make_shared<FullColumn<double>>(3, 0.0);
-    qEddot = std::make_shared<FullColumn<double>>(4, 0.0);
+    qXddotState = std::make_shared<FullColumn<double>>(3, 0.0);
+    qEddotState = std::make_shared<FullColumn<double>>(4, 0.0);
     SpatialContainerFrame::preAccIC();
     aGeu->preAccIC();
     aGabsDo([&](std::shared_ptr<Constraint> aGab)
@@ -585,8 +587,8 @@ void MbD::PartFrame::fillStaticJacob(SpMatDsptr mat)
 
 void PartFrame::setqsuddotlam(FColDsptr col)
 {
-    qXddot->equalFullColumnAt(col, iqX);
-    qEddot->equalFullColumnAt(col, iqE);
+    qXddotState->equalFullColumnAt(col, iqXState);
+    qEddotState->equalFullColumnAt(col, iqEState);
     SpatialContainerFrame::setqsuddotlam(col);
     aGeu->setqsuddotlam(col);
     aGabsDo([&](std::shared_ptr<Constraint> con)
@@ -595,7 +597,7 @@ void PartFrame::setqsuddotlam(FColDsptr col)
 
 FMatDsptr PartFrame::aBOp() const
 {
-    return qE->aB;
+    return qEState->aB;
 }
 
 void PartFrame::fillPosKineJacob(SpMatDsptr mat)
@@ -609,7 +611,7 @@ void PartFrame::fillPosKineJacob(SpMatDsptr mat)
 double PartFrame::suggestSmallerOrAcceptDynStepSize(double hnew)
 {
     auto hnew2 = hnew;
-    auto speed = qXdot->length();
+    auto speed = qXdotState->length();
     double htran;
     if (speed < 1.0e-15)
     {
@@ -624,7 +626,7 @@ double PartFrame::suggestSmallerOrAcceptDynStepSize(double hnew)
         logString("MbD: Time step limited by translation limit per step.");
         hnew2 = htran;
     }
-    auto omegaMagnitude = qEdot->omeOpO()->length();
+    auto omegaMagnitude = qEdotState->omeOpO()->length();
     double hrot;
     if (omegaMagnitude < 1.0e-15)
     {
@@ -657,8 +659,8 @@ void PartFrame::postDynStep()
 
 void PartFrame::setpqsumu(FColDsptr col)
 {
-    qX->equalFullColumnAt(col, iqX);
-    qE->equalFullColumnAt(col, iqE);
+    qXState->equalFullColumnAt(col, iqXState);
+    qEState->equalFullColumnAt(col, iqEState);
     SpatialContainerFrame::setpqsumu(col);
     aGeu->setpqsumu(col);
     aGabsDo([&](std::shared_ptr<Constraint> con)
@@ -667,8 +669,8 @@ void PartFrame::setpqsumu(FColDsptr col)
 
 void PartFrame::setpqsumudot(FColDsptr col)
 {
-    qXdot->equalFullColumnAt(col, iqX);
-    qEdot->equalFullColumnAt(col, iqE);
+    qXdotState->equalFullColumnAt(col, iqXState);
+    qEdotState->equalFullColumnAt(col, iqEState);
     SpatialContainerFrame::setpqsumudot(col);
     aGeu->setpqsumudot(col);
     aGabsDo([&](std::shared_ptr<Constraint> con)
@@ -677,8 +679,8 @@ void PartFrame::setpqsumudot(FColDsptr col)
 
 void PartFrame::setpqsumuddot(FColDsptr col)
 {
-    qXddot->equalFullColumnAt(col, iqX);
-    qEddot->equalFullColumnAt(col, iqE);
+    qXddotState->equalFullColumnAt(col, iqXState);
+    qEddotState->equalFullColumnAt(col, iqEState);
     SpatialContainerFrame::setpqsumuddot(col);
     aGeu->setpqsumuddot(col);
     aGabsDo([&](std::shared_ptr<Constraint> con)
@@ -747,8 +749,8 @@ void PartFrame::postDynOutput()
 
 void PartFrame::postInput()
 {
-    qXddot = std::make_shared<FullColumn<double>>(3, 0.0);
-    qEddot = std::make_shared<FullColumn<double>>(4, 0.0);
+    qXddotState = std::make_shared<FullColumn<double>>(3, 0.0);
+    qEddotState = std::make_shared<FullColumn<double>>(4, 0.0);
     SpatialContainerFrame::postInput();
     aGeu->postInput();
     aGabsDo([&](std::shared_ptr<Constraint> aGab)
@@ -757,10 +759,11 @@ void PartFrame::postInput()
 
 void PartFrame::simUpdateAll()
 {
-    // rOpO = qX
-    // aAOp = qE->aA
-    qE->calcABC();
-    qE->calcpApE();
-    qEdot->calcAdotBdotCdot();
-    qEdot->calcpAdotpE();
+    // rOpO = qXState
+    // aAOp = qEState->aA
+    qEdotState->qE = qEState;
+    qEState->calcABC();
+    qEState->calcpApE();
+    qEdotState->calcAdotBdotCdot();
+    qEdotState->calcpAdotpE();
 }

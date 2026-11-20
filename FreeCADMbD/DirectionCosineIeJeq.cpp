@@ -7,12 +7,15 @@
  ***************************************************************************/
 
 #include "DirectionCosineIeJeq.h"
+#include "DirectionCosineIesJeqs.h"
 #include "EndFrameq.h"
 
 using namespace MbD;
 
 std::shared_ptr<DirectionCosineIeJeq> DirectionCosineIeJeq::With(EndFrmsptr frmi, EndFrmsptr frmj, size_t axisi, size_t axisj)
 {
+    if ((frmi && frmi->has_s()) || (frmj && frmj->has_s()))
+        return DirectionCosineIesJeqs::With(frmi,frmj,axisi,axisj);
     auto inst = std::make_shared<DirectionCosineIeJeq>(frmi, frmj, axisi, axisj);
     inst->initialize();
     return inst;

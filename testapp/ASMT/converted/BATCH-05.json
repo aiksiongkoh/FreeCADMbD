@@ -1,0 +1,134 @@
+[
+    {
+        "File":  "Gears.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "B8C2D49BEE0359030724A7AB1609B7ED852C98DFFEF25E02AD8B2D99053E7DF3",
+        "ConvertedSHA256":  "9040DE1084FF11601C5742290C0D5412396063F71E9ED26A6EDC10C3D97C22BE",
+        "Details":  "PASS Gears.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "gyro.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "127E5CC6334A2FE0F88B31F711A303DC7BE15FCE9EAFCA9BB06AE6AE8F4FE91A",
+        "ConvertedSHA256":  "F4EFC2FAB3DC3B7B59A401D0F91B0E1A86B731F2E5FF6E67877D4CC522054215",
+        "Details":  "PASS gyro.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 202 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "JB_2bars.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "E1F1C55ABD0070D9F4E46EE92369EF7725D2BD410D2ED91A5931A9D1F12E03FB",
+        "ConvertedSHA256":  "E62B3207D316182904600BCDCD28CE30B7F3B683BF385364ED9EB63EEE73283A",
+        "Details":  "PASS JB_2bars.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "limits.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "3D29F5AFD36CF40BD1B611181FF93DF006871BE80A69D053F52271A6E71E9367",
+        "ConvertedSHA256":  "EABEF25320E6C1565F98EBFAC47D14616FCB5F6B5905405A06BEDA9DBE857ACE",
+        "Details":  "PASS limits.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "linePendulumRevJt_XY.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "266A82740DCFCA562E8ACDCCE5D54E704A409AD2A67912F076911FF2B81D016C",
+        "ConvertedSHA256":  "566AD3494DFBE39540A8DD37B9CB147D3FAA8FF0E2F21C90C2367155AF6D0F87",
+        "Details":  "PASS linePendulumRevJt_XY.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "linePendulumRevJta.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "3795652764E075B8EBFD1DA61DF5CBA9BE15758603E773DE0CB1E739A4A08B05",
+        "ConvertedSHA256":  "70EC2300CADE212A095D5A7D7EEADEA7C4FADB3B0E39A16A996719302F0B3056",
+        "Details":  "PASS linePendulumRevJta.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "mateproblembobcat.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "F232131DF9788179836C8C73FBFAEA147B928BE5E2B4B5CA3AB604376B17445E",
+        "ConvertedSHA256":  "DF89637095B75E59397EDC03874F9679ED8AA237E62063D2299A6D0067BBBB7A",
+        "Details":  "PASS mateproblembobcat.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 2 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "mcpherson.asmt",
+        "Status":  "FAIL",
+        "SourceSHA256":  "1E7836BA6A6DD85A2316CE9FFB814420E67387CA7F17D830A1C1F57B3E5DF90A",
+        "ConvertedSHA256":  null,
+        "Details":  "Native converter exit code 1. FAIL: /mcpherson/Force2 aFIeKe[2] \t\t\t\t-3500.0d + 1000.0d*sin(6.0d*pi*time)  != \t\t\t\t-3500.0d + 1000.0d*sin(6.0d*pi*time)\nSystem.Management.Automation.RemoteException",
+        "Repairs":  [
+
+                    ],
+        "Review":  "Exact force-expression comparison differs only in trailing whitespace. Conversion currently trims that whitespace; preserving expressions exactly needs converter review. Source model was not classified as invalid."
+    },
+    {
+        "File":  "mcphersonX.asmt",
+        "Status":  "FAIL",
+        "SourceSHA256":  "3AF2F9606185319956A70F2C4A9F56B0C822AAB53751DF304641DB18E47203C0",
+        "ConvertedSHA256":  null,
+        "Details":  "Native converter exit code 1. FAIL: /mcpherson/Force2 aFIeKe[2] \t\t\t\t-3500.0d + 1000.0d*sin(6.0d*pi*time)  != \t\t\t\t-3500.0d + 1000.0d*sin(6.0d*pi*time)\nSystem.Management.Automation.RemoteException",
+        "Repairs":  [
+
+                    ],
+        "Review":  "Exact force-expression comparison differs only in trailing whitespace. Conversion currently trims that whitespace; preserving expressions exactly needs converter review. Source model was not classified as invalid."
+    },
+    {
+        "File":  "parm.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "59A68487325F97E96916BC6901A6CFF824FA6E90A3D1E352ADEAAC04A6513809",
+        "ConvertedSHA256":  "318E574DFE5C2B3368CC9801752EB467E1C20E06737DE431010281B8183F9A1E",
+        "Details":  "PASS parm.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "part32.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "7A16B4DD0813B141AFA0A3CD1326099E4C0667C4652D98CDA402556AFB178013",
+        "ConvertedSHA256":  "9FC4345734C97841A135F3111683442868905381BFB8B46546DB23BAEBCF2A5D",
+        "Details":  "PASS part32.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonAllowZRotation.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "96FEE0DD6A4FBBFA09C74F94AC6FE881DED96E6AC21B9B78E743959A522F1C73",
+        "ConvertedSHA256":  "508F008C7AA741EB2D05D0DF7D87A0536C9AA2B59F5B9FB498D5623543980A2B",
+        "Details":  "PASS pistonAllowZRotation.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "linePendulumRevJt_XZ.asmt",
+        "Status":  "DEFERRED",
+        "SourceSHA256":  "3B561C129490F9C0CB1E5B3C674218F8A12CAA22DFC116DB0C11CA0A4FA94F8E",
+        "ConvertedSHA256":  null,
+        "Details":  "Inventory found assembly name Assembly1 but saved AssemblySeries path /Assembly. Not submitted to native conversion; no staged output.",
+        "Repairs":  [
+
+                    ]
+    }
+]

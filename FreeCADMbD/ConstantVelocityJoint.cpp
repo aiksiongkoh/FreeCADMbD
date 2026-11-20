@@ -10,6 +10,7 @@
 #include "System.h"
 #include "ConstVelConstraintIeJe.h"
 #include "EndFrameq.h"
+#include "SimulationStoppingError.h"
 
 using namespace MbD;
 
@@ -47,6 +48,9 @@ void ConstantVelocityJoint::connectsItoJ(EndFrmsptr frmi, EndFrmsptr frmj)
     //"Subsequent prescribed motions may make frmi, frmj become prescribed end frames."
     //"Use newCopyEndFrameq to prevent efrms from becoming EndFrameqt."
 
+    if (!frmi || !frmj) throw SimulationStoppingError("Joint endpoints must not be null.");
+    frmi->validateCopyEndFrameq();
+    frmj->validateCopyEndFrameq();
     eFrmI = frmi->newCopyEndFrameq();
     eFrmJ = frmj->newCopyEndFrameq();
 }

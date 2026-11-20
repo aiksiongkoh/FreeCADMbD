@@ -61,6 +61,12 @@ then configure and build again.
 
 ## Notes and documentation
 
+The C++ API supports maintained, frictionless planar curve contact. See
+[curve-curve contact](docs/cvcv-contact.md) for setup, solver behavior,
+and current limitations.
+See [intermittent contact and collision](docs/IntermittentCVCVContact.md)
+for separation, recontact, and restitution behavior.
+
 Tests run serially because some write shared temporary output filenames.
 The standalone executable writes to the current directory when given an ASMT
 input; run it in a separate output directory to retain those files.

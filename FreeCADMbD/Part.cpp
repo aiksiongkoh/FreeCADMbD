@@ -136,32 +136,33 @@ FColDsptr Part::getqEddot()
 
 void Part::qX(FColDsptr x)
 {
-    partFrame->qX = x;
+    partFrame->qXState = x;
 }
 
 FColDsptr Part::qX()
 {
-    return partFrame->qX;
+    return partFrame->qXState;
 }
 
 void Part::qE(std::shared_ptr<EulerParameters<double>> x)
 {
-    partFrame->qE = x;
+    partFrame->qEState = x;
+    partFrame->qEdotState->qE = x;
 }
 
 std::shared_ptr<EulerParameters<double>> Part::qE()
 {
-    return partFrame->qE;
+    return partFrame->qEState;
 }
 
 void Part::qXdot(FColDsptr x)
 {
-    partFrame->qXdot = x;
+    partFrame->qXdotState = x;
 }
 
 FColDsptr Part::qXdot()
 {
-    return partFrame->qXdot;
+    return partFrame->qXdotState;
 }
 
 void Part::omeOpO(FColDsptr x)
@@ -176,24 +177,24 @@ FColDsptr Part::omeOpO()
 
 void Part::qXddot(FColDsptr x)
 {
-    partFrame->qXddot = x;
+    partFrame->qXddotState = x;
 }
 
 FColDsptr Part::qXddot()
 {
-    return partFrame->qXddot;
+    return partFrame->qXddotState;
 }
 
 void Part::qEddot(FColDsptr x)
 {
     // ToDo: Should store EulerParametersDDot
     // ToDo: Need alpOpO too
-    partFrame->qEddot = x;
+    partFrame->qEddotState = x;
 }
 
 FColDsptr Part::qEddot()
 {
-    return partFrame->qEddot;
+    return partFrame->qEddotState;
 }
 
 FMatDsptr Part::aAOp()
@@ -244,22 +245,22 @@ void MbD::Part::preStatic()
 
 size_t Part::iqX() const
 {
-    return partFrame->iqX;
+    return partFrame->iqXState;
 }
 
 size_t Part::iqE() const
 {
-    return partFrame->iqE;
+    return partFrame->iqEState;
 }
 
 void Part::iqX(size_t eqnNo)
 {
-    partFrame->iqX = eqnNo;
+    partFrame->iqXState = eqnNo;
 }
 
 void Part::iqE(size_t eqnNo)
 {
-    partFrame->iqE = eqnNo;
+    partFrame->iqEState = eqnNo;
 }
 
 void Part::fillEssenConstraints(std::shared_ptr<std::vector<std::shared_ptr<Constraint>>> essenConstraints)
@@ -315,8 +316,8 @@ void Part::fillqsuWeights(DiagMatDsptr mat)
         wqE->at(i) = (maxw * aJi / aJiMax) + minw;
     }
     wqE->at(3) = minw;
-    mat->atiputDiagonalMatrix(partFrame->iqX, wqX);
-    mat->atiputDiagonalMatrix(partFrame->iqE, wqE);
+    mat->atiputDiagonalMatrix(partFrame->iqXState, wqX);
+    mat->atiputDiagonalMatrix(partFrame->iqEState, wqE);
     partFrame->fillqsuWeights(mat);
 }
 
@@ -373,8 +374,8 @@ void Part::fillqsudotWeights(DiagMatDsptr mat)
         wqEdot->at(i) = (maxw * aJi / maxInertia) + minw;
     }
     wqEdot->at(3) = minw;
-    mat->atiputDiagonalMatrix(partFrame->iqX, wqXdot);
-    mat->atiputDiagonalMatrix(partFrame->iqE, wqEdot);
+    mat->atiputDiagonalMatrix(partFrame->iqXState, wqXdot);
+    mat->atiputDiagonalMatrix(partFrame->iqEState, wqEdot);
     partFrame->fillqsudotWeights(mat);
 }
 
@@ -502,14 +503,14 @@ void Part::preAccIC()
 
 void Part::calcp()
 {
-    pX = mX->timesFullColumn(partFrame->qXdot);
-    pE = mE->timesFullColumn(partFrame->qEdot);
+    pX = mX->timesFullColumn(partFrame->qXdotState);
+    pE = mE->timesFullColumn(partFrame->qEdotState);
 }
 
 void Part::calcpdot()
 {
-    pXdot = mX->timesFullColumn(partFrame->qXddot);
-    pEdot = mEdot->timesFullColumn(partFrame->qEdot)->plusFullColumn(mE->timesFullColumn(partFrame->qEddot));
+    pXdot = mX->timesFullColumn(partFrame->qXddotState);
+    pEdot = mEdot->timesFullColumn(partFrame->qEdotState)->plusFullColumn(mE->timesFullColumn(partFrame->qEddotState));
 }
 
 void Part::calcmEdot()
@@ -525,7 +526,7 @@ void Part::calcmEdot()
 void Part::calcpTpE()
 {
     //"pTpE is a column vector."
-    auto qEdot = partFrame->qEdot;
+    auto qEdot = partFrame->qEdotState;
     auto aC = partFrame->aC();
     auto pCpEtimesqEdot = EulerParameters<double>::pCpEtimesColumn(qEdot);
     pTpE = (pCpEtimesqEdot->transposeTimesFullColumn(aJ->timesFullColumn(aC->timesFullColumn(qEdot))))->times(4.0);
@@ -533,7 +534,7 @@ void Part::calcpTpE()
 
 void Part::calcppTpEpE()
 {
-    auto qEdot = partFrame->qEdot;
+    auto qEdot = partFrame->qEdotState;
     auto pCpEtimesqEdot = EulerParameters<double>::pCpEtimesColumn(qEdot);
     auto a4J = aJ->times(4.0);
     ppTpEpE = pCpEtimesqEdot->transposeTimesFullMatrix(a4J->timesFullMatrix(pCpEtimesqEdot));
@@ -542,7 +543,7 @@ void Part::calcppTpEpE()
 void Part::calcppTpEpEdot()
 {
     //| qEdot aC a4J term1 pCpEtimesqEdot term2 |
-    auto qEdot = partFrame->qEdot;
+    auto qEdot = partFrame->qEdotState;
     auto aC = partFrame->aC();
     auto a4J = aJ->times(4.0);
     auto term1 = EulerParameters<double>::pCTpEtimesColumn(a4J->timesFullColumn(aC->timesFullColumn(qEdot)));
@@ -560,11 +561,11 @@ void Part::calcmE()
 void Part::fillAccICIterError(FColDsptr col)
 {
     // ToDo: Check for Units effect.
-    auto iqX = partFrame->iqX;
-    auto iqE = partFrame->iqE;
-    col->atiminusFullColumn(iqX, mX->timesFullColumn(partFrame->qXddot));
-    col->atiminusFullColumn(iqE, mEdot->timesFullColumn(partFrame->qEdot));
-    col->atiminusFullColumn(iqE, mE->timesFullColumn(partFrame->qEddot));
+    auto iqX = partFrame->iqXState;
+    auto iqE = partFrame->iqEState;
+    col->atiminusFullColumn(iqX, mX->timesFullColumn(partFrame->qXddotState));
+    col->atiminusFullColumn(iqE, mEdot->timesFullColumn(partFrame->qEdotState));
+    col->atiminusFullColumn(iqE, mE->timesFullColumn(partFrame->qEddotState));
     col->atiplusFullColumn(iqE, pTpE);
     partFrame->fillAccICIterError(col);
 }
@@ -572,8 +573,8 @@ void Part::fillAccICIterError(FColDsptr col)
 void Part::fillAccICIterJacob(SpMatDsptr mat)
 {
     // ToDo: Check for Units effect.
-    auto iqX = partFrame->iqX;
-    auto iqE = partFrame->iqE;
+    auto iqX = partFrame->iqXState;
+    auto iqE = partFrame->iqEState;
     mat->atijminusDiagonalMatrix(iqX, iqX, mX);
     mat->atijminusFullMatrix(iqE, iqE, mE);
     partFrame->fillAccICIterJacob(mat);
@@ -581,7 +582,7 @@ void Part::fillAccICIterJacob(SpMatDsptr mat)
 
 std::shared_ptr<EulerParametersDot<double>> Part::qEdot()
 {
-    return partFrame->qEdot;
+    return partFrame->qEdotState;
 }
 
 void Part::setqsuddotlam(FColDsptr col)
@@ -675,17 +676,17 @@ void Part::fillDynError(FColDsptr col)
 {
     partFrame->fillDynError(col);
     // ToDo: Check for Units effect.
-    col->atiplusFullColumn(ipX, pX->minusFullColumn(mX->timesFullColumn(partFrame->qXdot)));
-    col->atiplusFullColumn(ipE, pE->minusFullColumn(mE->timesFullColumn(partFrame->qEdot)));
-    col->atiminusFullColumn(partFrame->iqX, pXdot);
-    col->atiminusFullColumn(partFrame->iqE, pEdot->minusFullColumn(pTpE));
+    col->atiplusFullColumn(ipX, pX->minusFullColumn(mX->timesFullColumn(partFrame->qXdotState)));
+    col->atiplusFullColumn(ipE, pE->minusFullColumn(mE->timesFullColumn(partFrame->qEdotState)));
+    col->atiminusFullColumn(partFrame->iqXState, pXdot);
+    col->atiminusFullColumn(partFrame->iqEState, pEdot->minusFullColumn(pTpE));
 }
 
 void Part::fillpFpy(SpMatDsptr mat)
 {
     mat->atijplusDiagonalMatrix(ipX, ipX, DiagonalMatrix<double>::Identity3by3);
     mat->atijplusDiagonalMatrix(ipE, ipE, DiagonalMatrix<double>::Identity4by4);
-    auto iqE = partFrame->iqE;
+    auto iqE = partFrame->iqEState;
     // ToDo: Check for Units effect.
     mat->atijminusTransposeFullMatrix(ipE, iqE, ppTpEpEdot);
     mat->atijplusFullMatrix(iqE, iqE, ppTpEpE);
@@ -694,8 +695,8 @@ void Part::fillpFpy(SpMatDsptr mat)
 
 void Part::fillpFpydot(SpMatDsptr mat)
 {
-    auto iqX = partFrame->iqX;
-    auto iqE = partFrame->iqE;
+    auto iqX = partFrame->iqXState;
+    auto iqE = partFrame->iqEState;
     // ToDo: Check for Units effect.
     mat->atijminusDiagonalMatrix(ipX, iqX, mX);
     mat->atijminusFullMatrix(ipE, iqE, mE);

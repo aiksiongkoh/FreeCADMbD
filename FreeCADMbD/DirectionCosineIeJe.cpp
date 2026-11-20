@@ -1,3 +1,4 @@
+#include "SimulationStoppingError.h"
 /***************************************************************************
  *   Copyright (c) 2023 Ondsel, Inc.                                       *
  *                                                                         *
@@ -16,11 +17,24 @@
 #include "DirectionCosineIeqtJeq.h"
 #include "DirectionCosineIeJeq.h"
 #include "DirectionCosineIetJeq.h"
+#include "DirectionCosineIesJeqs.h"
+#include "DirectionCosineIeqsJes.h"
+#include "DirectionCosineIeqsJeqs.h"
 
 using namespace MbD;
 
 std::shared_ptr<DirectionCosineIeJe> DirectionCosineIeJe::With(EndFrmsptr frmi, EndFrmsptr frmj, size_t axisi, size_t axisj)
 {
+    if ((frmi && frmi->has_s()) || (frmj && frmj->has_s())) {
+        if (!frmi || !frmj || !frmi->has_s() || !frmj->has_s())
+            throw SimulationStoppingError("Parameterized direction cosine requires two contact frames.");
+        if (frmi->has_qX() && frmj->has_qX())
+            return DirectionCosineIeqsJeqs::With(frmi,frmj,axisi,axisj);
+        if (frmi->has_qX()) return DirectionCosineIeqsJes::With(frmi,frmj,axisi,axisj);
+        if (frmj->has_qX()) return DirectionCosineIesJeqs::With(frmi,frmj,axisi,axisj);
+        throw SimulationStoppingError("Parameterized direction cosine requires at least one moving support.");
+    }
+
     std::shared_ptr<DirectionCosineIeJe> inst;
     if (std::dynamic_pointer_cast<EndFrameqt>(frmi)) {
         if (std::dynamic_pointer_cast<EndFrameqt>(frmj)) {
@@ -94,4 +108,9 @@ void DirectionCosineIeJe::simUpdateAll()
 double DirectionCosineIeJe::value()
 {
     return aAijIeJe;
+}
+
+ContactDetail::Scalar DirectionCosineIeJe::differential(const std::vector<size_t>&) const
+{
+    throw SimulationStoppingError("This direction cosine does not supply contact-coordinate differentials.");
 }

@@ -1,0 +1,102 @@
+[
+    {
+        "File":  "pointPendulumRevJt.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "6B9B0CF9865A64245640858AC0C2AE6E68ED0F56A6FEEDDAB2255C7F1918908B",
+        "ConvertedSHA256":  "F30D9316B0EE9148A50DB44BF27DDCD45395CE5AFF2E8B886F60EFDE04D5E4A0",
+        "Details":  "PASS pointPendulumRevJt.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pointPendulumRevJt_XY.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "1338B8990AFBB8D0C5DAFC863042E1DAAF871EBBAE0D1026E3E006775C02D462",
+        "ConvertedSHA256":  "EC95D0654DA6AC26F81B2D7309FAA600F2114637775C94C12E78B1F360736CD4",
+        "Details":  "PASS pointPendulumRevJt_XY.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pointPendulumRevJt_XZ.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "FD73500F94F2ECE0441FE661772AB65A1924AB2066094F6B89498D9A15524774",
+        "ConvertedSHA256":  "46A4D5CD84F8A60AF1F3F79D497ADF21F08EAA761229DCDEB8EC4631F58828A8",
+        "Details":  "PASS pointPendulumRevJt_XZ.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pointPendulumRevJt_YX.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "6A873CEBE19957CE142984F25AB6195A13F76727827A70CB194E97A2E9F9DC92",
+        "ConvertedSHA256":  "BB82360B10CB3B1F2587F548D2E7AC91AB7105B8B88CDF2562C5F0C41E76FDF9",
+        "Details":  "PASS pointPendulumRevJt_YX.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pointPendulumRevJt_YZ.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "3F4413E0157FE08A5417BA5755DCE8FE68BB931B82B086EF4998B251B49D7DE2",
+        "ConvertedSHA256":  "8E15DF144A86A188D9DE818A096D410F8B4027DC831339A580CA932F2A4EA275",
+        "Details":  "PASS pointPendulumRevJt_YZ.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pointPendulumRevJt_ZX.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "3B7270AE81C63365A1569B24A507E74F8456C621D33E0B7E151A4C556A04107F",
+        "ConvertedSHA256":  "D0CD918505945894667A97966E2F6087B4AE678F2E4214158106BD022772E84C",
+        "Details":  "PASS pointPendulumRevJt_ZX.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pointPendulumRevJt_ZY.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "4EDDF773E80295BFAE56AD8C591D8E0C8A3B5377A0B656FAF94FB5FBF336F427",
+        "ConvertedSHA256":  "D27FF96C3C03495265144B998078240EF188169E31B46A56B771A61AE5BA4ADE",
+        "Details":  "PASS pointPendulumRevJt_ZY.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "quasikine.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "D20DE3BDD66896C4CEDCDBD2B087E34D7A658205008903FCECEEF05810E77800",
+        "ConvertedSHA256":  "70B1C328522EF2B0240832E3FA5B1E2D6B588213097BADFD1F74B432C833FBDD",
+        "Details":  "PASS quasikine.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "rackPinion.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "D430B2141AF8063FDD9C89CE9E9D10E2F490C439341BFCC0B9BCC3E2E87FBDD4",
+        "ConvertedSHA256":  "66C5400E2B2A7953910CC83CF470959596AE23E75D129DD3883C9CCD9EA7830D",
+        "Details":  "PASS rackPinion.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "rackPinion3.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "AFDD16A67D4C39767542F0DC94D2C51C7DCEB75660760DC815DE4C936C51F961",
+        "ConvertedSHA256":  "8274A741BB4A36C31A1C77A354FE246238105A5C0F437B57C5AEBB0B4B3D0327",
+        "Details":  "PASS rackPinion3.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 2 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    }
+]

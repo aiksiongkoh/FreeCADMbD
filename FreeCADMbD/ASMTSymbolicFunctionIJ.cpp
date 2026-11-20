@@ -37,7 +37,7 @@ void ASMTSymbolicFunctionIJ::createMbD()
 {
     auto eFrmI = std::static_pointer_cast<EndFrame>(geoIJ->markerI->mbdObject);
     auto eFrmJ = std::static_pointer_cast<EndFrame>(geoIJ->markerJ->mbdObject);
-    assert(eFrmJ->has_qX());
+    // Let the kinematic factory select the supported moving/ground frame pair.
     auto kineIJ = mbdKineIeJeWith(eFrmI, eFrmJ);
     auto symKineIJ = MbDSymbolicFunction::With(kineIJ);
     expression = Symbolic::times(symKineIJ, sptrConstant(asmtUnit()));

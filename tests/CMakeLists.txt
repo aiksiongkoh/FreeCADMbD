@@ -53,6 +53,7 @@ target_include_directories(
 target_sources(test_run
 	PRIVATE
 		${CMAKE_CURRENT_SOURCE_DIR}/test.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/contact_test.cpp
 )
 target_link_libraries(test_run
     gtest_main

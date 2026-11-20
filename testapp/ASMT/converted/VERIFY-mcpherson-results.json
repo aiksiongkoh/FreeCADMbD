@@ -1,0 +1,30 @@
+[
+    {
+        "File":  "mcpherson.asmt",
+        "OriginalSourceSHA256":  "3B7A8A4C65F009468B0EE1B1CB3297AA7CBF3B8CA44A18DD47615BCD262EB477",
+        "ConvertedSHA256":  "08779BE144C09C176A82E7FFC431453E36011C5D839B3573559D09FB0CC2FA46",
+        "OriginalUnchanged":  true,
+        "CanonicalModelIdentical":  true,
+        "SavedSamples":  51,
+        "LastTime":  1.0000000000000004,
+        "ResultSections":  19,
+        "ResultRows":  198,
+        "RawResultPreserved":  true,
+        "ErrorTolerance":  1E-06,
+        "ReactionCaveat":  "Solver reports reaction differences on redundant constraints; individual redundant-constraint reactions are not independently validated."
+    },
+    {
+        "File":  "mcphersonX.asmt",
+        "OriginalSourceSHA256":  "C3BF3FACDD6FAB8FF00AEEC5244F4112E3F141FFFF09A828585ED603737C9E5A",
+        "ConvertedSHA256":  "C5BBB65986315727EA319275F6373E170113A9610C60F942B1CED8A08F5E2B21",
+        "OriginalUnchanged":  true,
+        "CanonicalModelIdentical":  true,
+        "SavedSamples":  51,
+        "LastTime":  1.0000000000000004,
+        "ResultSections":  19,
+        "ResultRows":  198,
+        "RawResultPreserved":  true,
+        "ErrorTolerance":  1E-07,
+        "ReactionCaveat":  "Solver reports reaction differences on redundant constraints; individual redundant-constraint reactions are not independently validated."
+    }
+]

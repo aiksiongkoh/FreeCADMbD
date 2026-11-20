@@ -20,6 +20,7 @@
 #include "ForceTorqueData.h"
 #include "System.h"
 #include "ConstraintIeJe.h"
+#include "SimulationStoppingError.h"
 
 using namespace MbD;
 
@@ -285,6 +286,8 @@ void ConstraintSet::postDynStep()
 
 void ConstraintSet::connectsItoJ(EndFrmsptr frmi, EndFrmsptr frmj)
 {
+    if ((frmi && frmi->has_s()) || (frmj && frmj->has_s()))
+        throw SimulationStoppingError("Parameterized end frames require a contact-aware joint.");
     eFrmI = frmi;
     eFrmJ = frmj;
 }
@@ -292,8 +295,7 @@ void ConstraintSet::connectsItoJ(EndFrmsptr frmi, EndFrmsptr frmj)
 FColDsptr ConstraintSet::aFIeIe() const
 {
     //"aFIeIe is joint force on end frame Ie expresses in Ie components."
-    auto eFrmIeq = std::dynamic_pointer_cast<EndFrameq>(eFrmI);
-    return eFrmIeq->aAeO()->timesFullColumn(aFIeO());
+    return eFrmI->aAeO()->timesFullColumn(aFIeO());
 }
 
 FColDsptr ConstraintSet::aFIeO() const
@@ -301,7 +303,7 @@ FColDsptr ConstraintSet::aFIeO() const
     //"aFIeO is joint force on end frame Ie expresses in O components."
     auto aFIeO = std::make_shared<FullColumn<double>>(3);
     constraintsDo([&](std::shared_ptr<Constraint> con)
-                  { con->addToJointForceI(aFIeO); });
+                  { if (con->lam != 0) con->addToJointForceI(aFIeO); });
     return aFIeO;
 }
 
@@ -464,7 +466,7 @@ FColDsptr ConstraintSet::aTIeO() const
     //"aTIeO is torque on part containing end frame Ie expressed in O components."
     auto aTIeO = std::make_shared<FullColumn<double>>(3);
     constraintsDo([&](std::shared_ptr<Constraint> con)
-                  { con->addToJointTorqueI(aTIeO); });
+                  { if (con->lam != 0) con->addToJointTorqueI(aTIeO); });
     return aTIeO;
 }
 
@@ -473,7 +475,7 @@ FColDsptr ConstraintSet::jointForceI() const
     //"jointForceI is force on MbD marker I."
     auto jointForce = std::make_shared<FullColumn<double>>(3);
     constraintsDo([&](std::shared_ptr<Constraint> con)
-                  { con->addToJointForceI(jointForce); });
+                  { if (con->lam != 0) con->addToJointForceI(jointForce); });
     return jointForce;
 }
 
@@ -487,6 +489,6 @@ FColDsptr ConstraintSet::jointTorqueI() const
     //"jointTorqueI is torque on MbD marker I."
     auto jointTorque = std::make_shared<FullColumn<double>>(3);
     constraintsDo([&](std::shared_ptr<Constraint> con)
-                  { con->addToJointTorqueI(jointTorque); });
+                  { if (con->lam != 0) con->addToJointTorqueI(jointTorque); });
     return jointTorque;
 }

@@ -7,6 +7,7 @@
  ***************************************************************************/
 
 #include "ASMTAnimationParameters.h"
+#include "Numeric.h"
 
 using namespace MbD;
 
@@ -24,13 +25,11 @@ void ASMTAnimationParameters::initialize()
     istart = 1;
     iend = 1000000;
     isForward = true;
-    framesPerSecond = 30;
+    framesPerSecond = 30.0;
 }
 
 void ASMTAnimationParameters::parseASMT(std::vector<std::string>& lines)
 {
-    //size_t nframe, icurrent, istart, iend, framesPerSecond;
-    //bool isForward;
     auto pos = lines[0].find_first_not_of("\t");
     auto leadingTabs = lines[0].substr(0, pos);
     assert(lines[0] == (leadingTabs + "nframe"));
@@ -55,7 +54,7 @@ void ASMTAnimationParameters::parseASMT(std::vector<std::string>& lines)
     lines.erase(lines.begin());
     assert(lines[0] == (leadingTabs + "framesPerSecond"));
     lines.erase(lines.begin());
-    framesPerSecond = readSize_t(lines[0]);
+    framesPerSecond = readDouble(lines[0]);
     lines.erase(lines.begin());
 
 }
@@ -74,7 +73,7 @@ void ASMTAnimationParameters::storeOnLevel(std::ofstream& os, size_t level)
     storeOnLevelString(os, level + 1, "isForward");
     storeOnLevelBool(os, level + 2, isForward);
     storeOnLevelString(os, level + 1, "framesPerSecond");
-    storeOnLevelSize_t(os, level + 2, framesPerSecond);
+    storeOnLevelDouble(os, level + 2, framesPerSecond);
 }
 
 std::string ASMTAnimationParameters::reportComparisonWith(std::shared_ptr<ASMTItem> otherItem)
@@ -105,5 +104,8 @@ std::string ASMTAnimationParameters::reportComparisonWith(std::shared_ptr<ASMTIt
     if (isForward != other->isForward) {
         return fullName("") + " isForward differs.\n";
     }
-    return sizeReport("framesPerSecond", framesPerSecond, other->framesPerSecond);
+    if (!Numeric::equaltol(framesPerSecond, other->framesPerSecond, 1.0e-9)) {
+        return fullName("") + " framesPerSecond " + std::to_string(framesPerSecond) + " != " + std::to_string(other->framesPerSecond) + "\n";
+    }
+    return std::string{};
 }

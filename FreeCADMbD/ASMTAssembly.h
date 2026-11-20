@@ -71,7 +71,7 @@ namespace MbD {
         static std::vector<std::string> linesFromFile(const std::string& fileName);
         static std::shared_ptr<ASMTAssembly> readWriteKineFile(const std::string& fileName);
         static std::shared_ptr<ASMTAssembly> readWriteDynFile(const std::string& fileName);
-        static std::shared_ptr<ASMTAssembly> readWriteDynFile2(const std::string& infilename, const std::string& outfilename);
+        static std::shared_ptr<ASMTAssembly> readWriteDynFile(const std::string& infilename, const std::string& outfilename);
         static std::shared_ptr<ASMTAssembly> readWriteReadDynFile(const std::string& fileName);
 
         ASMTAssembly* root() override;
@@ -86,7 +86,7 @@ namespace MbD {
         void readJoints(std::vector<std::string>& lines);
         void readMotions(std::vector<std::string>& lines);
         void readLimits(std::vector<std::string>& lines);
-        void readGeneralConstraintSets(std::vector<std::string>& lines) const;
+        void readGeneralConstraintSets(std::vector<std::string>& lines);
         void readForcesTorques(std::vector<std::string>& lines);
         void readConstantGravity(std::vector<std::string>& lines);
         void readSimulationParameters(std::vector<std::string>& lines);

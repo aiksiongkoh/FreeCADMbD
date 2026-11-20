@@ -7,12 +7,15 @@
  ***************************************************************************/
  
 #include "TranslationConstraintIeqJeq.h"
+#include "TranslationConstraintIeqsJeqs.h"
 #include "EndFrameq.h"
 
 using namespace MbD;
 
 std::shared_ptr<TranslationConstraintIeqJeq> TranslationConstraintIeqJeq::With(EndFrmsptr frmi, EndFrmsptr frmj, size_t axisi)
 {
+    if ((frmi && frmi->has_s()) || (frmj && frmj->has_s()))
+        return TranslationConstraintIeqsJeqs::With(frmi,frmj,axisi);
     auto inst = std::make_shared<TranslationConstraintIeqJeq>(frmi, frmj, axisi);
     inst->initialize();
     return inst;
@@ -40,12 +43,12 @@ void TranslationConstraintIeqJeq::calcpGpEJ()
 
 void TranslationConstraintIeqJeq::calcppGpEIpXJ()
 {
-    ppGpEIpXJ = riIeJeIe->ppvaluepXJpEK()->transpose();
+    ppGpEIpXJ = riIeJeIe->ppvaluepEIpXJ();
 }
 
 void TranslationConstraintIeqJeq::calcppGpEIpEJ()
 {
-    ppGpEIpEJ = riIeJeIe->ppvaluepEJpEK()->transpose();
+    ppGpEIpEJ = riIeJeIe->ppvaluepEIpEJ();
 }
 
 void TranslationConstraintIeqJeq::calcppGpEJpEJ()

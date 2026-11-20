@@ -1,0 +1,24 @@
+[
+    {
+        "File":  "mcpherson.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "1E7836BA6A6DD85A2316CE9FFB814420E67387CA7F17D830A1C1F57B3E5DF90A",
+        "ConvertedSHA256":  "76A94BD343656D307C8AAA1E512D56C43A5E69B8385BD71D48B24F778FBC14CC",
+        "Details":  "PASS mcpherson.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 52 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ],
+        "Verification":  "Source unchanged. Force2 FzOnI line matches source verbatim, including trailing space. Native model and animation comparisons, exact binary64 preservation, repeat conversion, written-output, and SHA256 checks passed. Historical BATCH-05 failure superseded. No simulation run."
+    },
+    {
+        "File":  "mcphersonX.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "3AF2F9606185319956A70F2C4A9F56B0C822AAB53751DF304641DB18E47203C0",
+        "ConvertedSHA256":  "3614C72E78ABEFD0EB2B6C066D9F45D4FD1DCAD6E6409A40360D22759235AB94",
+        "Details":  "PASS mcphersonX.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 52 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ],
+        "Verification":  "Source unchanged. Force2 FzOnI line matches source verbatim, including trailing space. Native model and animation comparisons, exact binary64 preservation, repeat conversion, written-output, and SHA256 checks passed. Historical BATCH-05 failure superseded. No simulation run."
+    }
+]

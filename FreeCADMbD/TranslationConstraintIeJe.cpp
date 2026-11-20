@@ -18,6 +18,9 @@
 #include "EndFramet.h"
 #include "EndFrame.h"
 #include "SimulationStoppingError.h"
+#include "TranslationConstraintIesJeqs.h"
+#include "TranslationConstraintIeqsJes.h"
+#include "TranslationConstraintIeqsJeqs.h"
 
 using namespace MbD;
 
@@ -36,6 +39,13 @@ void TranslationConstraintIeJe::preStatic()
 std::shared_ptr<TranslationConstraintIeJe> TranslationConstraintIeJe::With(EndFrmsptr frmi, EndFrmsptr frmj, size_t axisi)
 {
     const auto factoryName = "TranslationConstraintIeJe::With";
+    if (!frmi || !frmj) throw SimulationStoppingError("Translation constraint requires two end frames.");
+    if (frmi->has_s() || frmj->has_s()) {
+        if (frmi->has_qX() && frmj->has_qX()) return TranslationConstraintIeqsJeqs::With(frmi,frmj,axisi);
+        if (frmi->has_qX()) return TranslationConstraintIeqsJes::With(frmi,frmj,axisi);
+        if (frmj->has_qX()) return TranslationConstraintIesJeqs::With(frmi,frmj,axisi);
+        throwUnsupportedFrameCombination(factoryName);
+    }
     std::shared_ptr<TranslationConstraintIeJe> inst;
     if (std::dynamic_pointer_cast<EndFrameqt>(frmi))
     {
@@ -125,6 +135,10 @@ void TranslationConstraintIeJe::simUpdateAll()
 
 void TranslationConstraintIeJe::initialize()
 {
+    if (!eFrmI || !eFrmJ || axisI > 2)
+        throw SimulationStoppingError("Translation constraint requires two end frames and axis 0, 1, or 2.");
+    if (eFrmI->has_s() || eFrmJ->has_s())
+        throw SimulationStoppingError("Construct a parameterized translation constraint for contact frames.");
     ConstraintIeJe::initialize();
     initriIeJeIe();
 }

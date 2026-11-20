@@ -1,0 +1,234 @@
+[
+    {
+        "File":  "Schmidt_Coupling_Ass_1-2.asmt",
+        "BeforeSHA256":  "6182AEDBC671F99C69BD5C79ACA5EDB582206C18857B7BF13DC320E9FE8B0C9C",
+        "AfterSHA256":  "D2AD64F30A65E6DE4786F748D0E4389284882BA81F0C281674C666045B176BB0",
+        "ChangedLines":  15,
+        "Changes":  [
+                        {
+                            "Line":  1002,
+                            "Type":  "RevoluteJoint",
+                            "Name":  "Revolute",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Part003004/Schmidt_Coupling_Ass_1#Revolute",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body/Schmidt_Coupling_Ass_1#Revolute"
+                        },
+                        {
+                            "Line":  1009,
+                            "Type":  "RevoluteJoint",
+                            "Name":  "Revolute001",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Part003001/Schmidt_Coupling_Ass_1#Revolute001",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Part003004/Schmidt_Coupling_Ass_1#Revolute001"
+                        },
+                        {
+                            "Line":  1016,
+                            "Type":  "RevoluteJoint",
+                            "Name":  "Revolute002",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Part003003/Schmidt_Coupling_Ass_1#Revolute002",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Part003004/Schmidt_Coupling_Ass_1#Revolute002"
+                        },
+                        {
+                            "Line":  1023,
+                            "Type":  "RevoluteJoint",
+                            "Name":  "Revolute003",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body007/Schmidt_Coupling_Ass_1#Revolute003",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Part003001/Schmidt_Coupling_Ass_1#Revolute003"
+                        },
+                        {
+                            "Line":  1030,
+                            "Type":  "CylindricalJoint",
+                            "Name":  "Cylindrical",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body007/Schmidt_Coupling_Ass_1#Cylindrical",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Part003003/Schmidt_Coupling_Ass_1#Cylindrical"
+                        },
+                        {
+                            "Line":  1037,
+                            "Type":  "RevoluteJoint",
+                            "Name":  "Revolute004",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Part003004/Schmidt_Coupling_Ass_1#Revolute004",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Part003002/Schmidt_Coupling_Ass_1#Revolute004"
+                        },
+                        {
+                            "Line":  1044,
+                            "Type":  "RevoluteJoint",
+                            "Name":  "Revolute005",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Link001001/Schmidt_Coupling_Ass_1#Revolute005",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body007/Schmidt_Coupling_Ass_1#Revolute005"
+                        },
+                        {
+                            "Line":  1051,
+                            "Type":  "RevoluteJoint",
+                            "Name":  "Revolute006",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body007/Schmidt_Coupling_Ass_1#Revolute006",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Link002/Schmidt_Coupling_Ass_1#Revolute006"
+                        },
+                        {
+                            "Line":  1058,
+                            "Type":  "RevoluteJoint",
+                            "Name":  "Revolute007",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body007/Schmidt_Coupling_Ass_1#Revolute007",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body006/Schmidt_Coupling_Ass_1#Revolute007"
+                        },
+                        {
+                            "Line":  1065,
+                            "Type":  "RevoluteJoint",
+                            "Name":  "Revolute008",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body005/Schmidt_Coupling_Ass_1#Revolute008",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Link001001/Schmidt_Coupling_Ass_1#Revolute008"
+                        },
+                        {
+                            "Line":  1072,
+                            "Type":  "CylindricalJoint",
+                            "Name":  "Cylindrical001",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body005/Schmidt_Coupling_Ass_1#Cylindrical001",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Link002/Schmidt_Coupling_Ass_1#Cylindrical001"
+                        },
+                        {
+                            "Line":  1079,
+                            "Type":  "CylindricalJoint",
+                            "Name":  "Cylindrical002",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body006/Schmidt_Coupling_Ass_1#Cylindrical002",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body005/Schmidt_Coupling_Ass_1#Cylindrical002"
+                        },
+                        {
+                            "Line":  1086,
+                            "Type":  "CylindricalJoint",
+                            "Name":  "Cylindrical003",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Part003002/Schmidt_Coupling_Ass_1#Cylindrical003",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body007/Schmidt_Coupling_Ass_1#Cylindrical003"
+                        },
+                        {
+                            "Line":  1093,
+                            "Type":  "CylindricalJoint",
+                            "Name":  "Cylindrical004",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body005/Schmidt_Coupling_Ass_1#Cylindrical004",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body008/Schmidt_Coupling_Ass_1#Cylindrical004"
+                        },
+                        {
+                            "Line":  1100,
+                            "Type":  "FixedJoint",
+                            "Name":  "Fixed",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body005/Schmidt_Coupling_Ass_1#Fixed",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Link/Schmidt_Coupling_Ass_1#Fixed"
+                        }
+                    ],
+        "ConvertedSHA256":  "96B59D244F33CED57B74AB32F8391CA079B93F282F85027FBD4B6A9EE567DF6F",
+        "PostRenameRunSavedSamples":  11,
+        "PostRenameRunLastTime":  0.99999999999999989
+    },
+    {
+        "File":  "Schmidt_Coupling_Ass_1a.asmt",
+        "BeforeSHA256":  "03148767AB79F8F704CD3246A4720CEBA73BC96A344F4C4DE1FFD131C8E53435",
+        "AfterSHA256":  "8D322FA19F2B3D3C23C3BA027FAA4E8D80B28B975F4294EF27E99472088A7399",
+        "ChangedLines":  15,
+        "Changes":  [
+                        {
+                            "Line":  1002,
+                            "Type":  "RevoluteJoint",
+                            "Name":  "Revolute",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Part003004/Schmidt_Coupling_Ass_1#Revolute",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body/Schmidt_Coupling_Ass_1#Revolute"
+                        },
+                        {
+                            "Line":  1009,
+                            "Type":  "RevoluteJoint",
+                            "Name":  "Revolute001",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Part003001/Schmidt_Coupling_Ass_1#Revolute001",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Part003004/Schmidt_Coupling_Ass_1#Revolute001"
+                        },
+                        {
+                            "Line":  1016,
+                            "Type":  "RevoluteJoint",
+                            "Name":  "Revolute002",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Part003003/Schmidt_Coupling_Ass_1#Revolute002",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Part003004/Schmidt_Coupling_Ass_1#Revolute002"
+                        },
+                        {
+                            "Line":  1023,
+                            "Type":  "RevoluteJoint",
+                            "Name":  "Revolute003",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body007/Schmidt_Coupling_Ass_1#Revolute003",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Part003001/Schmidt_Coupling_Ass_1#Revolute003"
+                        },
+                        {
+                            "Line":  1030,
+                            "Type":  "CylindricalJoint",
+                            "Name":  "Cylindrical",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body007/Schmidt_Coupling_Ass_1#Cylindrical",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Part003003/Schmidt_Coupling_Ass_1#Cylindrical"
+                        },
+                        {
+                            "Line":  1037,
+                            "Type":  "RevoluteJoint",
+                            "Name":  "Revolute004",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Part003004/Schmidt_Coupling_Ass_1#Revolute004",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Part003002/Schmidt_Coupling_Ass_1#Revolute004"
+                        },
+                        {
+                            "Line":  1044,
+                            "Type":  "RevoluteJoint",
+                            "Name":  "Revolute005",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Link001001/Schmidt_Coupling_Ass_1#Revolute005",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body007/Schmidt_Coupling_Ass_1#Revolute005"
+                        },
+                        {
+                            "Line":  1051,
+                            "Type":  "RevoluteJoint",
+                            "Name":  "Revolute006",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body007/Schmidt_Coupling_Ass_1#Revolute006",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Link002/Schmidt_Coupling_Ass_1#Revolute006"
+                        },
+                        {
+                            "Line":  1058,
+                            "Type":  "RevoluteJoint",
+                            "Name":  "Revolute007",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body007/Schmidt_Coupling_Ass_1#Revolute007",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body006/Schmidt_Coupling_Ass_1#Revolute007"
+                        },
+                        {
+                            "Line":  1065,
+                            "Type":  "RevoluteJoint",
+                            "Name":  "Revolute008",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body005/Schmidt_Coupling_Ass_1#Revolute008",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Link001001/Schmidt_Coupling_Ass_1#Revolute008"
+                        },
+                        {
+                            "Line":  1072,
+                            "Type":  "CylindricalJoint",
+                            "Name":  "Cylindrical001",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body005/Schmidt_Coupling_Ass_1#Cylindrical001",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Link002/Schmidt_Coupling_Ass_1#Cylindrical001"
+                        },
+                        {
+                            "Line":  1079,
+                            "Type":  "CylindricalJoint",
+                            "Name":  "Cylindrical002",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body006/Schmidt_Coupling_Ass_1#Cylindrical002",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body005/Schmidt_Coupling_Ass_1#Cylindrical002"
+                        },
+                        {
+                            "Line":  1086,
+                            "Type":  "CylindricalJoint",
+                            "Name":  "Cylindrical003",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Part003002/Schmidt_Coupling_Ass_1#Cylindrical003",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body007/Schmidt_Coupling_Ass_1#Cylindrical003"
+                        },
+                        {
+                            "Line":  1093,
+                            "Type":  "CylindricalJoint",
+                            "Name":  "Cylindrical004",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body005/Schmidt_Coupling_Ass_1#Cylindrical004",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body008/Schmidt_Coupling_Ass_1#Cylindrical004"
+                        },
+                        {
+                            "Line":  1100,
+                            "Type":  "FixedJoint",
+                            "Name":  "Fixed",
+                            "MarkerI":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Body005/Schmidt_Coupling_Ass_1#Fixed",
+                            "MarkerJ":  "/OndselAssembly/Schmidt_Coupling_Ass_1#Link/Schmidt_Coupling_Ass_1#Fixed"
+                        }
+                    ],
+        "ConvertedSHA256":  "85A1996790CFBFEA179E4253E86A850445C16811F6FDF7E7C1FA61E1549F11A9",
+        "PostRenameRunSavedSamples":  11,
+        "PostRenameRunLastTime":  0.99999999999999989
+    }
+]

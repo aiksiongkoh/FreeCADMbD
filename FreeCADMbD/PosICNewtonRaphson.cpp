@@ -86,7 +86,6 @@ void PosICNewtonRaphson::preRun()
 void PosICNewtonRaphson::assignEquationNumbers()
 {
     auto parts = system->parts();
-    // auto contactEndFrames = system->contactEndFrames();
     // auto uHolders = system->uHolders();
     auto essentialConstraints = system->essentialConstraints();
     auto displacementConstraints = system->displacementConstraints();
@@ -99,10 +98,8 @@ void PosICNewtonRaphson::assignEquationNumbers()
         part->iqE(eqnNo);
         eqnNo = eqnNo + 4;
     }
-    // for (auto endFrm : *contactEndFrames) {
-    //     endFrm->is(eqnNo);
-    //     eqnNo = eqnNo + endFrm->sSize();
-    // }
+
+    eqnNo = system->numberContactParameters(eqnNo);
     // for (auto uHolder : *uHolders) {
     //     uHolder->iu(eqnNo);
     //     eqnNo += 1;

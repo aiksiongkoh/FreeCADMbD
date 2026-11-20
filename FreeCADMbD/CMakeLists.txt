@@ -7,6 +7,35 @@ else()
 endif()
 
 set(FREECADMBD_SRC
+		CollisionIntegrator.cpp
+		CollisionDerivativeICSolver.cpp
+		IntermittentCVCVContact.cpp
+		CurveCurveSeparation.cpp
+		CVCVContact.cpp
+		TranslationConstraintIesJeqs.cpp
+		TranslationConstraintIeqsJes.cpp
+		TranslationConstraintIeqsJeqs.cpp
+		AtPointConstraintIesJeqs.cpp
+		AtPointConstraintIeqsJes.cpp
+		AtPointConstraintIeqsJeqs.cpp
+		ContactParameterConstraint.cpp
+		DirectionCosineConstraintIesJeqs.cpp
+		DirectionCosineConstraintIeqsJes.cpp
+		DirectionCosineConstraintIeqsJeqs.cpp
+		DirectionCosineDifferential.cpp
+		DirectionCosineIesJeqs.cpp
+		DirectionCosineIeqsJes.cpp
+		DirectionCosineIeqsJeqs.cpp
+		ContactFrameState.cpp
+		DisplacementDifferential.cpp
+		DispIesJeqsO.cpp
+		DispIesJeqsKes.cpp
+		DispIeqsJeqsO.cpp
+		DispIeqsJeqsKeqs.cpp
+		ASMTCurveMarker.cpp
+		ASMTCVCVContact.cpp
+		ContactGeometry.cpp
+		EndFrames.cpp
 		Abs.cpp
 		AccICKineNewtonRaphson.cpp
 		AccICNewtonRaphson.cpp
@@ -44,6 +73,7 @@ set(FREECADMBD_SRC
 		ASMTConstantVelocityJoint.cpp
 		ASMTConstraintSet.cpp
 		ASMTContact.cpp
+		ASMTIntermittentCurveCurveContact.cpp
 		ASMTCylConeContact.cpp
 		ASMTCylCylContact.cpp
 		ASMTCylindricalJoint.cpp
@@ -180,8 +210,6 @@ set(FREECADMBD_SRC
 		DispIeqJeKeq.cpp
 		DispIeqJeqKeq.cpp
 		DispIeJeqKe.cpp
-		DispIeJeqKeq.cpp
-		DispIeJeKeq.cpp
 		DispIetJeqKet.cpp
 		DispIeqtJeqKeqt.cpp
 		DistanceConstraintIeJe.cpp
@@ -270,6 +298,7 @@ set(FREECADMBD_SRC
 		Interpolator.cpp
 		Item.cpp
 		JointIJ.cpp
+		ContactIJ.cpp
 		KineIntegrator.cpp
 		Kinematic.cpp
 		KinematicCompiIeJe.cpp
@@ -458,6 +487,39 @@ set(FREECADMBD_SRC
 )
 
 set(FREECADMBD_HEADERS
+		CollisionIntegrator.h
+		CollisionDerivativeICSolver.h
+		CollisionResult.h
+		CVCVContactState.h
+		IntermittentCVCVContact.h
+		CurveCurveSeparation.h
+		CVCVContact.h
+		TranslationConstraintIesJeqs.h
+		TranslationConstraintIeqsJes.h
+		TranslationConstraintIeqsJeqs.h
+		AtPointConstraintIesJeqs.h
+		AtPointConstraintIeqsJes.h
+		AtPointConstraintIeqsJeqs.h
+		ContactParameterConstraint.h
+		DirectionCosineConstraintIesJeqs.h
+		DirectionCosineConstraintIeqsJes.h
+		DirectionCosineConstraintIeqsJeqs.h
+		DirectionCosineDifferential.h
+		DirectionCosineIesJeqs.h
+		DirectionCosineIeqsJes.h
+		DirectionCosineIeqsJeqs.h
+		DisplacementDifferential.h
+		DispIesJeqsO.h
+		DispIesJeqsKes.h
+		DispIeqsJeqsO.h
+		DispIeqsJeqsKeqs.h
+		ASMTCurveMarker.h
+		ASMTCVCVContact.h
+		ContactDifferential.h
+		ContactGeometry.h
+		ContactFrameState.h
+		EndFrames.h
+		EndFrameqs.h
 		Abs.h
 		AccICKineNewtonRaphson.h
 		AccICNewtonRaphson.h
@@ -495,6 +557,7 @@ set(FREECADMBD_HEADERS
 		ASMTConstantVelocityJoint.h
 		ASMTConstraintSet.h
 		ASMTContact.h
+		ASMTIntermittentCurveCurveContact.h
 		ASMTCylConeContact.h
 		ASMTCylCylContact.h
 		ASMTCylindricalJoint.h
@@ -631,8 +694,6 @@ set(FREECADMBD_HEADERS
 		DispIeqJeKeq.h
 		DispIeqJeqKeq.h
 		DispIeJeqKe.h
-		DispIeJeqKeq.h
-		DispIeJeKeq.h
 		DispIetJeqKet.h
 		DispIeqtJeqKeqt.h
 		DistanceConstraintIeJe.h
@@ -724,6 +785,7 @@ set(FREECADMBD_HEADERS
 		Interpolator.h
 		Item.h
 		JointIJ.h
+		ContactIJ.h
 		KineIntegrator.h
 		Kinematic.h
 		KinematicCompiIeJe.h

@@ -40,7 +40,7 @@ namespace MbD {
         virtual void fillF(FColDsptr vecF);
         virtual void fillpFpy(SpMatDsptr mat);
         virtual void fillpFpydot(SpMatDsptr mat);
-        void changeTime(double t);
+        virtual void changeTime(double t);
         virtual void y(FColDsptr col);
         virtual void ydot(FColDsptr col);
         virtual void updateForDAECorrector();

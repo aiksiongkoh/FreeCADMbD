@@ -11,7 +11,7 @@
 
 #include "BasicDAEIntegrator.h"
 #include "IntegratorInterface.h"
-#include "DynIntegrator.h"
+#include "DAEIntegrator.h"
 #include "DAECorrector.h"
 #include "MaximumIterationError.h"
 #include "SingularMatrixError.h"
@@ -44,7 +44,7 @@ void BasicDAEIntegrator::initializeGlobally()
     //"Integrator asks system for info. Not system setting integrator."
 
     BasicIntegrator::initializeGlobally();
-    auto daeSystem = static_cast<DynIntegrator*>(system);
+    auto daeSystem = static_cast<DAEIntegrator*>(system);
     integRelTol = daeSystem->integrationRelativeTolerance();
     integAbsTol = daeSystem->integrationAbsoluteTolerance();
     corRelTol = daeSystem->correctorRelativeTolerance();
@@ -173,7 +173,7 @@ void BasicDAEIntegrator::selectStepSize()
 
 void BasicDAEIntegrator::predictFirstStep()
 {
-    auto dynInt = static_cast<DynIntegrator*>(system);
+    auto dynInt = static_cast<DAEIntegrator*>(system);
     dynInt->preDAEPredictor();
     predictValuesAtFirstStep();
     dynInt->y(y);
@@ -183,7 +183,7 @@ void BasicDAEIntegrator::predictFirstStep()
 
 void BasicDAEIntegrator::correctFirstStep()
 {
-    auto dynInt = static_cast<DynIntegrator*>(system);
+    auto dynInt = static_cast<DAEIntegrator*>(system);
     try {
         try {
             dynInt->preDAECorrector();
@@ -423,19 +423,19 @@ bool BasicDAEIntegrator::isConvergedForand(size_t iterNo, std::shared_ptr<std::v
 void BasicDAEIntegrator::postFirstStep()
 {
     t = tnew;
-    static_cast<DynIntegrator*>(system)->postDAEFirstStep();
+    static_cast<DAEIntegrator*>(system)->postDAEFirstStep();
 }
 
 void BasicDAEIntegrator::postStep()
 {
     t = tnew;
-    auto daeSystem = static_cast<DynIntegrator*>(system);
+    auto daeSystem = static_cast<DAEIntegrator*>(system);
     daeSystem->postDAEStep();
 }
 
 void BasicDAEIntegrator::predict()
 {
-    auto daeSystem = static_cast<DynIntegrator*>(system);
+    auto daeSystem = static_cast<DAEIntegrator*>(system);
     daeSystem->preDAEPredictor();
     predictValuesAtNextStep();
     daeSystem->y(y);
@@ -445,7 +445,7 @@ void BasicDAEIntegrator::predict()
 
 void BasicDAEIntegrator::correct()
 {
-    auto dynInt = static_cast<DynIntegrator*>(system);
+    auto dynInt = static_cast<DAEIntegrator*>(system);
     try {
         try {
             dynInt->preDAECorrector();

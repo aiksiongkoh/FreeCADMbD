@@ -24,6 +24,10 @@ ENDIF ()
 
 add_compile_definitions(TEST_DATA_PATH="${CMAKE_CURRENT_SOURCE_DIR}/testapp")
 add_subdirectory(FreeCADMbD)
+# Explicitly built maintenance tool; excluded from ordinary builds.
+add_executable(asmt_convert EXCLUDE_FROM_ALL tools/convert_asmt.cpp)
+target_include_directories(asmt_convert PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/FreeCADMbD)
+target_link_libraries(asmt_convert PRIVATE FreeCADMbD)
 if(FREECADMBD_BUILD_EXE)
     add_subdirectory(FreeCADMbDMain)
     set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/FreeCADMbDMain PROPERTY VS_STARTUP_PROJECT FreeCADMbDMain)

@@ -1,0 +1,297 @@
+freeCAD: 3D CAD with Motion Simulation  by  askoh.com
+Assembly
+	Notes
+		Maintained frictionless planar curve contact. An elliptical cam (semiaxes 1 m and 0.5 m) rotates at pi/2 rad/s beneath a vertically translating flat follower of mass 1 kg. Gravity is -9.81 m/s^2 in Y. Run dynamically for 4 seconds (one cam revolution). Follower height is sqrt(sin(theta)^2+0.25*cos(theta)^2). This example uses the new analytic ASMT curve-contact extension; legacy freeCAD GUI compatibility is not assumed. Contact is bilateral: lift-off, impact, and restitution are not modeled.
+	Name
+		CamFollower
+	Position3D
+		0 0 0
+	RotationMatrix
+		1 0 0
+		0 1 0
+		0 0 1
+	Velocity3D
+		0 0 0
+	Omega3D
+		0 0 0
+	RefPoints
+		RefPoint
+			Position3D
+				0 0 0
+			RotationMatrix
+				1 0 0
+				0 1 0
+				0 0 1
+			Markers
+				Marker
+					Name
+						CamGround
+					Position3D
+						0 0 0
+					RotationMatrix
+						1 0 0
+						0 1 0
+						0 0 1
+		RefPoint
+			Position3D
+				0 0 0
+			RotationMatrix
+				1 0 0
+				0 1 0
+				0 0 1
+			Markers
+				Marker
+					Name
+						SliderGround
+					Position3D
+						0 0 0
+					RotationMatrix
+						1 0 0
+						0 0 1
+						0 -1 0
+	RefCurves
+	RefSurfaces
+	Parts
+		Part
+			Name
+				Cam
+			Position3D
+				0 0 0
+			RotationMatrix
+				1 0 0
+				0 1 0
+				0 0 1
+			Velocity3D
+				0 0 0
+			Omega3D
+				0 0 1.5707963267948966
+			FeatureOrder
+				Extrusion
+					zStart
+						0
+					zEnd
+						0.2
+					Sketch
+						Name
+							Profile
+						Position3D
+							0 0 0
+						RotationMatrix
+							1 0 0
+							0 1 0
+							0 0 1
+						Graphics
+							Ellipse
+								Position2D
+									0 0
+								Angle
+									0
+								xRadius
+									1
+								yRadius
+									0.5
+			PrincipalMassMarker
+				Name
+					MassMarker
+				Position3D
+					0 0 0.1
+				RotationMatrix
+					1 0 0
+					0 1 0
+					0 0 1
+				Mass
+					1
+				MomentOfInertias
+					0.06583333333333334 0.25333333333333335 0.3125
+				Density
+					3.183098861837907
+			RefPoints
+				RefPoint
+					Position3D
+						0 0 0
+					RotationMatrix
+						1 0 0
+						0 1 0
+						0 0 1
+					Markers
+						Marker
+							Name
+								Pivot
+							Position3D
+								0 0 0
+							RotationMatrix
+								1 0 0
+								0 1 0
+								0 0 1
+			RefCurves
+				RefCurve
+					Position3D
+						0 0 0
+					RotationMatrix
+						1 0 0
+						0 1 0
+						0 0 1
+					AnalyticEllipse
+						xRadius
+							1
+						yRadius
+							0.5
+					CurveMarkers
+						CurveMarker
+							Name
+								CamContact
+							s
+								1.5707963267948966
+			RefSurfaces
+		Part
+			Name
+				Follower
+			Position3D
+				0 0.5 0
+			RotationMatrix
+				1 0 0
+				0 1 0
+				0 0 1
+			Velocity3D
+				0 0 0
+			Omega3D
+				0 0 0
+			FeatureOrder
+				Extrusion
+					zStart
+						0
+					zEnd
+						0.2
+					Sketch
+						Name
+							Profile
+						Position3D
+							0 0 0
+						RotationMatrix
+							1 0 0
+							0 1 0
+							0 0 1
+						Graphics
+							Rectangle
+								Position2D
+									-1.5 0
+								Angle
+									0
+								xLength
+									3
+								yLength
+									0.2
+			PrincipalMassMarker
+				Name
+					MassMarker
+				Position3D
+					0 0.1 0.1
+				RotationMatrix
+					1 0 0
+					0 1 0
+					0 0 1
+				Mass
+					1
+				MomentOfInertias
+					0.006666666666666668 0.7533333333333333 0.7533333333333333
+				Density
+					8.333333333333334
+			RefPoints
+				RefPoint
+					Position3D
+						0 0 0
+					RotationMatrix
+						1 0 0
+						0 1 0
+						0 0 1
+					Markers
+						Marker
+							Name
+								Slider
+							Position3D
+								0 0 0
+							RotationMatrix
+								1 0 0
+								0 0 1
+								0 -1 0
+			RefCurves
+				RefCurve
+					Position3D
+						0 0 0
+					RotationMatrix
+						1 0 0
+						0 1 0
+						0 0 1
+					AnalyticLine
+						Direction3D
+							1 0 0
+					CurveMarkers
+						CurveMarker
+							Name
+								FollowerContact
+							s
+								0
+			RefSurfaces
+	KinematicIJs
+	ConstraintSets
+		Joints
+			RevoluteJoint
+				Name
+					CamRevolute
+				MarkerI
+					/CamFollower/CamGround
+				MarkerJ
+					/CamFollower/Cam/Pivot
+			TranslationalJoint
+				Name
+					FollowerGuide
+				MarkerI
+					/CamFollower/SliderGround
+				MarkerJ
+					/CamFollower/Follower/Slider
+		Motions
+			RotationalMotion
+				Name
+					CamDrive
+				MotionJoint
+					/CamFollower/CamRevolute
+				RotationZ
+					0.5*pi*time
+		Limits
+		GeneralConstraintSets
+			CVCVContact
+				Name
+					CamContact
+				MarkerI
+					/CamFollower/Cam/CamContact
+				MarkerJ
+					/CamFollower/Follower/FollowerContact
+	ForceTorques
+	ConstantGravity
+		0 -9.81 0
+	SimulationParameters
+		tstart
+			0
+		tend
+			4
+		hmin
+			1e-9
+		hmax
+			0.01
+		hout
+			0.04
+		errorTol
+			1e-8
+	AnimationParameters
+		nframe
+			101
+		icurrent
+			1
+		istart
+			1
+		iend
+			101
+		isForward
+			true
+		framesPerSecond
+			25

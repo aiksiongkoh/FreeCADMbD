@@ -7,6 +7,7 @@
  ***************************************************************************/
  
 #include "TranslationConstraintIeqJe.h"
+#include "TranslationConstraintIeqsJes.h"
 #include "DispCompiIeJeKe.h"
 #include "EndFrameq.h"
 
@@ -14,6 +15,8 @@ using namespace MbD;
 
 std::shared_ptr<TranslationConstraintIeqJe> TranslationConstraintIeqJe::With(EndFrmsptr frmi, EndFrmsptr frmj, size_t axisi)
 {
+    if ((frmi && frmi->has_s()) || (frmj && frmj->has_s()))
+        return TranslationConstraintIeqsJes::With(frmi,frmj,axisi);
     auto inst = std::make_shared<TranslationConstraintIeqJe>(frmi, frmj, axisi);
     inst->initialize();
     return inst;
@@ -35,35 +38,18 @@ void TranslationConstraintIeqJe::calcpGpXI()
 
 void TranslationConstraintIeqJe::calcpGpEI()
 {
-    //eFrmI = eFrmK
-    pGpEI = (riIeJeIe->pvaluepEI())->plusFullRow(riIeJeIe->pvaluepEK());
+    // DispCompiIeJeIe already combines the marker-I and measuring-frame terms.
+    pGpEI = riIeJeIe->pvaluepEI();
 }
 
 void TranslationConstraintIeqJe::calcppGpXIpEI()
 {
-    ppGpXIpEI = riIeJeIe->ppvaluepXIpEK();
+    ppGpXIpEI = riIeJeIe->ppvaluepXIpEI();
 }
 
 void TranslationConstraintIeqJe::calcppGpEIpEI()
 {
-    //eFrmI = eFrmK
-    //rIeJeO = rOJeO - rOIeO
-    //rIeJeKe = aAKeO * rIeJeO
-    //prIeJeKepXI = aAOKeT * prIeJeOpXI
-    //prIeJeKepEI = aAOKeT * prIeJeOpEI
-    //prIeJeKepXJ = aAOKeT * prIeJeOpXJ
-    //prIeJeKepEJ = aAOKeT * prIeJeOpEJ
-    //prIeJeKepEK = pAOKeTpEK * rIeJeO
-    //pprIeJeKepXIpEK = pAOKeTpEK * prIeJeOpXI
-    //pprIeJeKepEIpEI = aAOKeT * pprIeJeOpEIpEI
-    //pprIeJeKepEIpEK = pAOKeTpEK * prIeJeOpEI
-    //pprIeJeKepXJpEK = pAOKeTpEK * prIeJeOpXJ
-    //pprIeJeKepEJpEK = pAOKeTpEK * prIeJeOpEJ
-    //pprIeJeKepEKpEK = ppAOKeTpEKpEK * rIeJeO
-    ppGpEIpEI = riIeJeIe->ppvaluepEIpEI()
-        ->plusFullMatrix(riIeJeIe->ppvaluepEIpEK())
-        ->plusFullMatrix((riIeJeIe->ppvaluepEIpEK()->transpose()
-        ->plusFullMatrix(riIeJeIe->ppvaluepEKpEK())));
+    ppGpEIpEI = riIeJeIe->ppvaluepEIpEI();
 }
 
 void TranslationConstraintIeqJe::useEquationNumbers()

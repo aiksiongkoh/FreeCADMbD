@@ -55,7 +55,6 @@ void PosICDragNewtonRaphson::initializeGlobally()
 void PosICDragNewtonRaphson::assignEquationNumbers()
 {
     auto parts = system->parts();
-    //auto contactEndFrames = system->contactEndFrames();
     //auto uHolders = system->uHolders();
     auto constraints = system->allConstraints();
     size_t eqnNo = 0;
@@ -65,10 +64,8 @@ void PosICDragNewtonRaphson::assignEquationNumbers()
         part->iqE(eqnNo);
         eqnNo = eqnNo + 4;
     }
-    //for (auto endFrm : *contactEndFrames) {
-    //    endFrm->is(eqnNo);
-    //    eqnNo = eqnNo + endFrm->sSize();
-    //}
+
+    eqnNo = system->numberContactParameters(eqnNo);
     //for (auto uHolder : *uHolders) {
     //    uHolder->iu(eqnNo);
     //    eqnNo += 1;

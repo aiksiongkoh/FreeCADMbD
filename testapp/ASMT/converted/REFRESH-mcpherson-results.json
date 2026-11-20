@@ -1,0 +1,22 @@
+[
+    {
+        "File":  "mcpherson.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "3B7A8A4C65F009468B0EE1B1CB3297AA7CBF3B8CA44A18DD47615BCD262EB477",
+        "ConvertedSHA256":  "08779BE144C09C176A82E7FFC431453E36011C5D839B3573559D09FB0CC2FA46",
+        "Details":  "PASS mcpherson.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 52 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "mcphersonX.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "C3BF3FACDD6FAB8FF00AEEC5244F4112E3F141FFFF09A828585ED603737C9E5A",
+        "ConvertedSHA256":  "C5BBB65986315727EA319275F6373E170113A9610C60F942B1CED8A08F5E2B21",
+        "Details":  "PASS mcphersonX.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 52 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    }
+]

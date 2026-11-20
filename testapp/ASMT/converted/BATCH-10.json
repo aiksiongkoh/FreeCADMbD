@@ -1,0 +1,102 @@
+[
+    {
+        "File":  "Schmidt_Coupling_Ass_1-2.asmt",
+        "Status":  "FAIL",
+        "SourceSHA256":  "6182AEDBC671F99C69BD5C79ACA5EDB582206C18857B7BF13DC320E9FE8B0C9C",
+        "ConvertedSHA256":  null,
+        "Details":  "Native converter exit code 1. FAIL: Blank lines require review before conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "Schmidt_Coupling_Ass_1a.asmt",
+        "Status":  "FAIL",
+        "SourceSHA256":  "03148767AB79F8F704CD3246A4720CEBA73BC96A344F4C4DE1FFD131C8E53435",
+        "ConvertedSHA256":  null,
+        "Details":  "Native converter exit code 1. FAIL: Blank lines require review before conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "simplePendu.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "C69A04EFEEC952BD80BA1288188275BB81132992EBAD13D3D465CD0729C5BEB6",
+        "ConvertedSHA256":  "E0255439D99DB69173007C35B11112578CDDC63ED452C6AF6898D1CE1C87A051",
+        "Details":  "PASS simplePendu.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "simplePendu2.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "8793B38E7D8E18298070E36B23184BFC6324B49C321F0EE1701AD6E543F0EEFD",
+        "ConvertedSHA256":  "A3FE1BE3A6479390E06A2D340FFC14B9962130649811885719CA4613D2D7B46E",
+        "Details":  "PASS simplePendu2.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "simplePendu3.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "B6DEEED966BFCAA0D511A0D9657978EE363233527C278D816DA7DA652F090B25",
+        "ConvertedSHA256":  "F0B531CA687A526B0D89125DD04C0D4E1B375F35864F0306CD72E52AF4FEDD00",
+        "Details":  "PASS simplePendu3.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "simplePendulumXYa.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "823400541D0CD4AF232E8FE73D65317E91EBAF01768218D19666F6D7088B912F",
+        "ConvertedSHA256":  "6580D357688815983393AF256795F7ECED555B1DB162DC0A9DB741C31331DB65",
+        "Details":  "PASS simplePendulumXYa.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "sliderCrankCompressor.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "BD6ADA6F0B4B1A89389D82107818368B42AEB935ACD6981262B8877D619C760E",
+        "ConvertedSHA256":  "FAF0A4B47855FEBE9BEDAE756A93A3BA098A083A8451024EA3649E6E9FBA3E9F",
+        "Details":  "PASS sliderCrankCompressor.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "SphSphJt.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "512AA1FB19F3632828272FDE5525174CC743BE22C3250C313A25191EDDC33588",
+        "ConvertedSHA256":  "064931F5D1B6FCB341199546949AD6D05E150BF1FFA77B52A2BCE8E7201905BE",
+        "Details":  "PASS SphSphJt.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "springdamper.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "21DB16E2ABED0EAEB1BB23B1B9E9E1FA9491B6A3328D401FAB70EC3A951896A6",
+        "ConvertedSHA256":  "CCB5465F0167BF6A7AABB997F05A82CE03C7A4AD1E75DF04400AA35DE1364FC5",
+        "Details":  "PASS springdamper.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "springs.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "391DD382F44E090188A07A2BD5C51EA5D6B3865EF04AD206C897B1FBF26C8508",
+        "ConvertedSHA256":  "E2C2962F57B5810562D7EB7A84EBD4365000CE63E0DC39AC583446EE82AB1E70",
+        "Details":  "PASS springs.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    }
+]

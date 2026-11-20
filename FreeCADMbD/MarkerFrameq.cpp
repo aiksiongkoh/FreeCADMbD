@@ -95,7 +95,7 @@ void MarkerFrameq::simUpdateAll()
 size_t MarkerFrameq::iqX() const
 {
     auto prtFrmPtr = static_cast<PartFrame*>(partFrame);
-    return prtFrmPtr->iqX;
+    return prtFrmPtr->iqXState;
 }
 
 FColDsptr MarkerFrameq::omeOmO() const
@@ -138,7 +138,7 @@ FMatDsptr MarkerFrameq::pAdotjOmpET(size_t jj)
 size_t MarkerFrameq::iqE() const
 {
     auto prtFrmPtr = static_cast<PartFrame*>(partFrame);
-    return prtFrmPtr->iqE;
+    return prtFrmPtr->iqEState;
 }
 
 void MarkerFrameq::fillqsu(FColDsptr col)
@@ -308,7 +308,7 @@ void MarkerFrameq::preDynOutput()
 FColDsptr MarkerFrameq::qXdot() const
 {
     auto prtFrmPtr = static_cast<PartFrame*>(partFrame);
-    return prtFrmPtr->qXdot;
+    return prtFrmPtr->qXdotState;
 }
 
 FColDsptr MarkerFrameq::rmemOFrOeO(FColDsptr rOeOCol) const
@@ -324,25 +324,25 @@ FColDsptr MarkerFrameq::rOeOOFrmem(FColDsptr rmemCol) const
 std::shared_ptr<EulerParametersDot<double>> MarkerFrameq::qEdot() const
 {
     auto prtFrmPtr = static_cast<PartFrame*>(partFrame);
-    return prtFrmPtr->qEdot;
+    return prtFrmPtr->qEdotState;
 }
 
 FColDsptr MarkerFrameq::qX() const
 {
     auto prtFrmPtr = static_cast<PartFrame*>(partFrame);
-    return prtFrmPtr->qX;
+    return prtFrmPtr->qXState;
 }
 
 FColDsptr MarkerFrameq::qXddot() const
 {
     auto prtFrmPtr = static_cast<PartFrame*>(partFrame);
-    return prtFrmPtr->qXddot;
+    return prtFrmPtr->qXddotState;
 }
 
 FColDsptr MarkerFrameq::qEddot() const
 {
     auto prtFrmPtr = static_cast<PartFrame*>(partFrame);
-    return prtFrmPtr->qEddot;
+    return prtFrmPtr->qEddotState;
 }
 
 void MarkerFrameq::setqsuddotlam(FColDsptr col)
@@ -402,10 +402,7 @@ void MarkerFrameq::postDynPredictor()
 
 void MarkerFrameq::postDynOutput()
 {
-    CartesianFrame::postDynOutput();
-    endFramesDo([&](EndFrmsptr endFrame) { 
-        endFrame->postDynOutput(); 
-        });
+    MarkerFrame::postDynOutput();
 }
 
 void MarkerFrameq::postDynCorrectorIteration()

@@ -16,8 +16,8 @@ namespace MbD {
     {
     public:
         DispIeJeKe() {}
-        DispIeJeKe(EndFrmsptr frmi, EndFrmsptr frmj) : KinematicVectorIeJe(frmi, frmj) {}
-        DispIeJeKe(EndFrmsptr frmi, EndFrmsptr frmj, EndFrmsptr frmk) : KinematicVectorIeJe(frmi, frmj), eFrmK(frmk) {}
+        DispIeJeKe(EndFrmsptr frmi, EndFrmsptr frmj) : DispIeJeKe(frmi, frmj, frmi) {}
+        DispIeJeKe(EndFrmsptr frmi, EndFrmsptr frmj, EndFrmsptr frmk) : KinematicVectorIeJe(frmi, frmj), eFrmK(frmk ? frmk : frmi) {}
         static std::shared_ptr<DispIeJeKe> With(EndFrmsptr frmi, EndFrmsptr frmj, EndFrmsptr frmk);
 
         void initialize() override;
@@ -25,15 +25,40 @@ namespace MbD {
         void useUniqueDispIeJeO() override;
         void simUpdateAll() override;
         void calcVector() override;
+        EndFrmsptr geteFrmK() override { return eFrmK; }
+        // Ordinary blocks differentiate independent I/J/K roles; parameterized
+        // blocks already include every contribution sharing a physical coordinate.
+        virtual bool usesPhysicalCoordinates() const { return false; }
         FColDsptr getVector() override;
         FMatDsptr getpVectorpXI() override;
         FMatDsptr getpVectorpEI() override;
         FMatDsptr getpVectorpXJ() override;
         FMatDsptr getpVectorpEJ() override;
+        FMatFColDsptr getppVectorpXIpXI() override;
+        FMatFColDsptr getppVectorpXIpEI() override;
+        FMatFColDsptr getppVectorpEIpEI() override;
+        FMatFColDsptr getppVectorpXIpXJ() override;
+        FMatFColDsptr getppVectorpXIpEJ() override;
+        FMatFColDsptr getppVectorpEIpXJ() override;
+        FMatFColDsptr getppVectorpEIpEJ() override;
+        FMatFColDsptr getppVectorpXJpXJ() override;
+        FMatFColDsptr getppVectorpXJpEJ() override;
+        FMatFColDsptr getppVectorpEJpEJ() override;
+        FMatDsptr getpVectorpEK() override;
+        FMatFColDsptr getppVectorpXIpEK() override;
+        FMatFColDsptr getppVectorpEIpEK() override;
+        FMatFColDsptr getppVectorpXJpEK() override;
+        FMatFColDsptr getppVectorpEJpEK() override;
+        FMatFColDsptr getppVectorpEKpEK() override;
         FMatDsptr getppCompipEIpEI(size_t axis) override;
         FMatDsptr getppCompipEJpEJ(size_t axis) override;
         FColDsptr getpVectorpt() override;
         FColDsptr getppVectorptpt() override;
+        FMatDsptr getppVectorpXIpt() override;
+        FMatDsptr getppVectorpEIpt() override;
+        FMatDsptr getppVectorpXJpt() override;
+        FMatDsptr getppVectorpEJpt() override;
+        FMatDsptr getppVectorpEKpt() override;
         bool hasSameEndFrms(const std::shared_ptr<KinematicVectorIeJe> other) const override;
 
         EndFrmsptr eFrmK;

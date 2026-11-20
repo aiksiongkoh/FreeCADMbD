@@ -1,0 +1,44 @@
+MBDyn force-result repair - 2026-11-17
+
+Repaired:
+  markersdebug2.asmt
+  General force using Rod joint/Bungee/MBDCasedebug2.asmt
+
+Both files were regenerated from their corresponding unchanged .mbd source using
+FreeCADMbD's MBDyn importer and dynamics solver, in isolated build directories.
+Original .mov/.jnt files and other repository ASMT files were left unchanged.
+The corrected ASMTForceTorqueInLine serializer already in this workspace rebuilds
+its component arrays from computed ForceTorqueData records. The archived exports
+predated that fix and contained six empty force/torque rows.
+
+markers now has 101 saved samples through 1 second, with 102 values in each force
+row including the input state. Bungee has 401 samples through 4 seconds, with 402
+values per force row. Both rods specify zero twist, so their calculated applied
+couple rows are zero; force values were calculated, not filled with placeholders.
+The stationary markers case has forces near numerical zero (peak component about
+1.15e-9); Bungee's peak force component is about 120.71 in model force units.
+
+The updated files use the FreeCADMbD header. Both passed strict native parsing,
+model/animation/notes/time comparison, exact binary64 content preservation,
+repeat conversion stability, formatting and saved-row width checks.
+Initial model text/structure is unchanged apart from canonical numeric spelling;
+recomputed initial rotation entries differ at roundoff scale: maximum absolute
+change 5.56e-17 for markers and 1.71e-32 for Bungee. The .mbd files are byte-identical
+to their pre-run versions. Backups of the original ASMT files and all generated
+companion outputs/logs are under build-vs/mbdyn-force-result-repair/.
+
+Added mbdynRodForceResultExport regression in tests/test.cpp. The final Debug
+build and targeted test passed. It runs both source models to completion, checks
+F_I = k(l-l0)(r_J-r_I)/l using recorded body matrices and fixed marker offsets,
+checks zero applied couple, verifies every exported value against its computed
+record, verifies complete columns and identical repeated exports, and reloads
+complete assembly exports through the strict reader. Recorded matrices avoid
+reconstructing orientations from Bryant angles near Bungee's Euler singularity.
+No production solver code was changed for this repair; the existing exporter fix
+was sufficient. The full test suite was not rerun for the new regression/data.
+
+FORCE-RESULT-REPAIR.json records hashes, counts and verification. The repository
+formatting audit was refreshed; the two empty-force-row findings are resolved.
+Remaining outside-build findings concern the original CompoundPendulum legacy
+format and the synthetic root tempAssembly.asmt fixture. The 113 staged converted
+ASMT files remain unchanged.

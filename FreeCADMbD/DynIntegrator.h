@@ -13,6 +13,7 @@
 #include "DAEIntegrator.h"
 #include "FullMatrix.h"
 #include "enum.h"
+#include <functional>
 
 namespace MbD {
     class DynIntegrator : public DAEIntegrator
@@ -22,6 +23,10 @@ namespace MbD {
         static std::shared_ptr<DynIntegrator> With();
         
         void assignEquationNumbers() override;
+        FColDsptr integrationRelativeTolerance() override;
+        FColDsptr integrationAbsoluteTolerance() override;
+        FColDsptr correctorRelativeTolerance() override;
+        FColDsptr correctorAbsoluteTolerance() override;
         void checkForDiscontinuity() override;
         void checkForOutputThrough(double t) override;
         void fillF(FColDsptr vecF) override;
@@ -31,6 +36,9 @@ namespace MbD {
         void fillYdot(FColDsptr ydot);
         void incrementTime(double t) override;
         void interpolateAt(double t) override;
+        // Query dense position/velocity output, restoring the accepted state
+        // and caches even when the query fails. Does not commit accelerations.
+        void withInterpolatedState(double t, const std::function<void()>& query);
         size_t iterMax() override;
         void postDAECorrector();
         void postDAECorrectorIteration();

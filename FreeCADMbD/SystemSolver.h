@@ -26,6 +26,8 @@ namespace MbD {
 	class Constraint;
 	class Solver;
 	class IntegratorInterface;
+    class CollisionIntegrator;
+    class IntermittentCVCVContact;
 
 	class SystemSolver : public Solver
 	{
@@ -69,7 +71,7 @@ namespace MbD {
 		void logString(const std::string& str) override;
 		std::shared_ptr<std::vector<std::shared_ptr<Part>>> parts();
 		std::shared_ptr<std::vector<std::shared_ptr<LimitIJ>>> limits();
-		//std::shared_ptr<std::vector<ContactEndFrame>> contactEndFrames();
+		size_t numberContactParameters(size_t first) const;
 		//std::shared_ptr<std::vector<UHolder>> uHolders();
 		std::shared_ptr<std::vector<std::shared_ptr<Constraint>>> essentialConstraints();
 		std::shared_ptr<std::vector<std::shared_ptr<Constraint>>> displacementConstraints();
@@ -111,6 +113,9 @@ namespace MbD {
 		size_t iterMaxPosKine = 25;
 		size_t iterMaxAccKine = 25;
 		std::shared_ptr <IntegratorInterface> basicIntegrator;
+        std::shared_ptr<CollisionIntegrator> collisionIntegrator;
+        std::shared_ptr<IntermittentCVCVContact> collisionJoint;
+        double collisionMaxStep = 1.0;
 		std::shared_ptr<std::vector<double>> tstartPasts;
 		double tstart = 0.0;
 		double tend = 25;

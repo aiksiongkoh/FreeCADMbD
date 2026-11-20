@@ -16,6 +16,7 @@ namespace MbD {
     public:
         AtPointConstraintIeJe(EndFrmsptr frmi, EndFrmsptr frmj, size_t axisO) : axis(axisO), ConstraintIeJe(frmi, frmj) {}
         static std::shared_ptr<AtPointConstraintIeJe> With(EndFrmsptr frmi, EndFrmsptr frmj, size_t axisO);
+        void initialize() override;
 
         void simUpdateAll() override;
         void calcG() override;

@@ -170,11 +170,13 @@ double KinematicCompiIeJe::componentFrom(FColDsptr col) const
 
 FRowDsptr KinematicCompiIeJe::componentRowFrom(FMatDsptr mat) const
 {
+    if (!mat) return nullptr; // The differentiated coordinate is absent.
     return mat->at(axis)->copy();
 }
 
 FMatDsptr KinematicCompiIeJe::componentMatrixFrom(FMatFColDsptr mat) const
 {
+    if (!mat) return nullptr;
     auto m = mat->nrow();
     auto n = mat->ncol();
     auto answer = FullMatrix<double>::With(m, n);

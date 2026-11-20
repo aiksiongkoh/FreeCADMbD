@@ -1,0 +1,12 @@
+[
+    {
+        "File":  "runPreDrag.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "6F00D2A4B263A52B303AE7B2E662CE061440BFED9490B40F7B32A05C9F4E92DB",
+        "ConvertedSHA256":  "6E836F0A005026FD1A7CC0CCFAA679E57F16CBC8342E2ACB187979C42F0AD43F",
+        "Details":  "PASS runPreDrag.asmt: native parser consumed all input; model/animation/notes/time comparison; 2 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    }
+]

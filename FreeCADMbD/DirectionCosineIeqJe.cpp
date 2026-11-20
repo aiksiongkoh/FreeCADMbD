@@ -7,6 +7,7 @@
  ***************************************************************************/
  
 #include "DirectionCosineIeqJe.h"
+#include "DirectionCosineIeqsJes.h"
 #include "EndFrameq.h"
 #include "EndFramet.h"
 
@@ -14,6 +15,8 @@ using namespace MbD;
 
 std::shared_ptr<DirectionCosineIeqJe> DirectionCosineIeqJe::With(EndFrmsptr frmi, EndFrmsptr frmj, size_t axisi, size_t axisj)
 {
+    if ((frmi && frmi->has_s()) || (frmj && frmj->has_s()))
+        return DirectionCosineIeqsJes::With(frmi,frmj,axisi,axisj);
     if (std::dynamic_pointer_cast<EndFramet>(frmi)) {
         throw SimulationStoppingError("To be implemented.");
     }

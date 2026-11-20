@@ -1,3 +1,4 @@
+#include "SpatialContainerFrame.h"
 /***************************************************************************
  *   Copyright (c) 2023 Ondsel, Inc.                                       *
  *                                                                         *
@@ -41,6 +42,8 @@ void EndFramet::initialize()
     aAme = FullMatrix<double>::identitysptr(3);
     pAmept = FullMatrix<double>::With(3, 3);
     ppAmeptpt = FullMatrix<double>::With(3, 3);
+    prOeOpt = FullColumn<double>::With(3, 0.0);
+    pAOept = FullMatrix<double>::With(3, 3);
     pprOeOptpt = std::make_shared<FullColumn<double>>(3);
     ppAOeptpt = FullMatrix<double>::With(3, 3);
 }
@@ -174,14 +177,7 @@ void EndFramet::evalAme()
 void EndFramet::preVelIC()
 {
     time = root()->mbdTimeValue();
-    evalrmem();
-    evalAme();
-    Item::preVelIC();
-    evalprmempt();
-    evalpAmept();
-    auto aAOm = markerFrame->aAOm;
-    prOeOpt = aAOm->timesFullColumn(prmempt);
-    pAOept = aAOm->timesFullMatrix(pAmept);
+    simUpdateAll();
 }
 
 FColDsptr EndFramet::pAjOept(size_t j) const
@@ -288,20 +284,7 @@ void EndFramet::evalppAmeptpt()
 void EndFramet::preAccIC()
 {
     time = root()->mbdTimeValue();
-    evalrmem();
-    evalAme();
-    Item::preVelIC();
-    evalprmempt();
-    evalpAmept();
-    auto aAOm = markerFrame->aAOm;
-    prOeOpt = aAOm->timesFullColumn(prmempt);
-    pAOept = aAOm->timesFullMatrix(pAmept);
-    Item::preAccIC();
-    evalpprmemptpt();
-    evalppAmeptpt();
-    aAOm = markerFrame->aAOm;
-    pprOeOptpt = aAOm->timesFullColumn(pprmemptpt);
-    ppAOeptpt = aAOm->timesFullMatrix(ppAmeptpt);
+    simUpdateAll();
 }
 
 void EndFramet::postDynPredictor()
@@ -332,12 +315,19 @@ void EndFramet::simUpdateAll()
 {
     // rOeO = rOmO + aAOm*rmem(t)
     // aAOe = aAOm*aAme(t);
+    evalrmem();
+    if (the1x2y3zBlks) evalAme();
+    if (prmemptBlks) evalprmempt();
+    if (pprmemptptBlks) evalpprmemptpt();
+    if (pthe1x2y3zptBlks) evalpAmept();
+    if (ppthe1x2y3zptptBlks) evalppAmeptpt();
     EndFrame::simUpdateAll();
-    auto mkrFrmqc = static_cast<MarkerFrame *>(markerFrame);
-    auto rOmO = markerFrame->rOmO;
-    auto aAOm = markerFrame->aAOm;
-    rOeO = rOmO->plusFullColumn(aAOm->timesFullColumn(rmem));
-    aAOe = aAOm->timesFullMatrix(aAme);
+    // Explicit time derivatives hold the support's body coordinates fixed.
+    const auto aAOm = markerFrame->aAOm;
+    prOeOpt = aAOm->timesFullColumn(prmempt);
+    pprOeOptpt = aAOm->timesFullColumn(pprmemptpt);
+    pAOept = aAOm->timesFullMatrix(pAmept);
+    ppAOeptpt = aAOm->timesFullMatrix(ppAmeptpt);
 }
 
 FColDsptr EndFramet::getprOeOpt() const
@@ -358,4 +348,15 @@ FMatDsptr EndFramet::getpAOept() const
 FMatDsptr EndFramet::getppAOeptpt() const
 {
     return ppAOeptpt;
+}
+
+FColDsptr EndFramet::vOeO() const
+{
+    return EndFrame::vOeO()->plusFullColumn(markerFrame->aAOm->timesFullColumn(prmempt));
+}
+FColDsptr EndFramet::aOeO() const
+{
+    auto result = EndFrame::aOeO()->plusFullColumn(markerFrame->aAOm->timesFullColumn(pprmemptpt));
+    if (has_qX()) result->equalSelfPlus(getPartFrame()->aAdotOp()->timesFullColumn(markerFrame->aApm->timesFullColumn(prmempt))->times(2));
+    return result;
 }

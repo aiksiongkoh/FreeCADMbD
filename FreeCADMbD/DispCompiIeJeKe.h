@@ -16,7 +16,7 @@ namespace MbD {
     {
     public:
         DispCompiIeJeKe() {}
-        DispCompiIeJeKe(EndFrmsptr frmi, EndFrmsptr frmj, EndFrmsptr frmk, size_t axis) : KinematicCompiIeJe(frmi, frmj, axis), eFrmK(frmk) {}
+        DispCompiIeJeKe(EndFrmsptr frmi, EndFrmsptr frmj, EndFrmsptr frmk, size_t axis) : KinematicCompiIeJe(frmi, frmj, axis), eFrmK(frmk ? frmk : frmi) {}
 
         static std::shared_ptr<DispCompiIeJeKe> With(EndFrmsptr frmi, EndFrmsptr frmj, EndFrmsptr frmk, size_t axis);
 

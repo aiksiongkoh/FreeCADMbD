@@ -7,6 +7,7 @@
  ***************************************************************************/
 
 #include "DispIeqtJeqO.h"
+#include <typeinfo>
 #include "EndFrameq.h"
 #include "EndFrameqt.h"
 
@@ -14,9 +15,10 @@ using namespace MbD;
 
 std::shared_ptr<DispIeqtJeqO> DispIeqtJeqO::With(EndFrmsptr frmi, EndFrmsptr frmj)
 {
-    auto inst = std::make_shared<DispIeqtJeqO>(frmi, frmj);
-    inst->initialize();
-    return inst;
+    auto inst = DispIeJeO::With(frmi, frmj);
+    if (typeid(*inst) != typeid(DispIeqtJeqO))
+        throw SimulationStoppingError("DispIeqtJeqO received an incompatible end-frame combination.");
+    return std::static_pointer_cast<DispIeqtJeqO>(inst);
 }
 
 void DispIeqtJeqO::simUpdateAll()
@@ -32,6 +34,9 @@ void DispIeqtJeqO::simUpdateAll()
 
     DispIeqJeqO::simUpdateAll();
     calcppVectorpEIpEI();   //No longer a constant
+    calcpVectorpt();
+    calcppVectorpEIpt();
+    calcppVectorptpt();
 }
 
 void DispIeqtJeqO::preVelIC()

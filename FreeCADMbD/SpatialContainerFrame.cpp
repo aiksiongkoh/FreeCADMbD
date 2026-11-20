@@ -90,6 +90,12 @@ void SpatialContainerFrame::fillqsuWeights(DiagMatDsptr mat)
                    { markerFrame->fillqsuWeights(mat); });
 }
 
+void SpatialContainerFrame::fillqsu(FColDsptr col)
+{
+    markerFramesDo([&](MkrFrmsptr markerFrame)
+                   { markerFrame->fillqsu(col); });
+}
+
 void SpatialContainerFrame::fillqsuddotlam(FColDsptr col)
 {
     markerFramesDo([&](MkrFrmsptr markerFrame)
@@ -335,6 +341,8 @@ void SpatialContainerFrame::preDynOutput()
 
 void SpatialContainerFrame::postDynOutput()
 {
+    // Output interpolation has ended; restore support caches before its markers.
+    simUpdateAll();
     CartesianFrame::postDynOutput();
     markerFramesDo([&](MkrFrmsptr markerFrame)
                    { markerFrame->postDynOutput(); });

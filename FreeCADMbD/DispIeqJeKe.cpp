@@ -7,15 +7,17 @@
  ***************************************************************************/
  
 #include "DispIeqJeKe.h"
+#include <typeinfo>
 #include "EndFrameq.h"
 
 using namespace MbD;
 
-std::shared_ptr<DispIeqJeKe> DispIeqJeKe::With(EndFrmsptr frmi, EndFrmsptr frmj)
+std::shared_ptr<DispIeqJeKe> DispIeqJeKe::With(EndFrmsptr frmi, EndFrmsptr frmj, EndFrmsptr frmk)
 {
-    auto inst = std::make_shared<DispIeqJeKe>(frmi, frmj);
-    inst->initialize();
-    return inst;
+    auto inst = DispIeJeKe::With(frmi, frmj, frmk);
+    if (typeid(*inst) != typeid(DispIeqJeKe))
+        throw SimulationStoppingError("DispIeqJeKe received an incompatible end-frame combination.");
+    return std::static_pointer_cast<DispIeqJeKe>(inst);
 }
 
 void DispIeqJeKe::simUpdateAll()

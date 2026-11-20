@@ -1,0 +1,102 @@
+[
+    {
+        "File":  "rackscrew.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "8E427F5EDE92CB565BC28919B554D5A7567FEA0F7A63317A40BE1E64D14A1222",
+        "ConvertedSHA256":  "BB7416D6207AF4EE6A184C3A66A59AF61AF64B30DD7823D5F61C958053D42782",
+        "Details":  "PASS rackscrew.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "RevCylJt.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "02A7FD3BE7531DE119B5E12ED8F70AF408463932B31ACEE42C9E5BC22459708A",
+        "ConvertedSHA256":  "985F2B665E70DA94A4DF0498F7347BDEBDBD8BA5A3EBBA7377127E24D42E524D",
+        "Details":  "PASS RevCylJt.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "RevRevJt.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "F81B9D7C9A8B8668EAABA216A50B4550B5EB86586E40488AE0A166329C35DAC5",
+        "ConvertedSHA256":  "C1F0F11860B75EEA23B0243D7BD2C735548A3668729CE1B3CAF6B6DD87049A66",
+        "Details":  "PASS RevRevJt.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "robot.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "ED1F11D9D3DA9D3E2D711BB90DC9D8096C47206A7E1F191E5559988941C18ED4",
+        "ConvertedSHA256":  "7897B39102B6531B36674A798C18C93FCBD949E1D45E68E8B44C2FBF3FB3A789",
+        "Details":  "PASS robot.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 202 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "rotatingCrank.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "DD18068CC4603F8AE941A1C355404C816361F4D2A3AACB07164599DF6E2E39B6",
+        "ConvertedSHA256":  "C8C512BC7CD77812D47ACC61C1FD522060A5E88259B695074FDA815A7F4A646D",
+        "Details":  "PASS rotatingCrank.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "rotatingCrank2.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "8B842271CDB9DFFB7F9FB1A9D9A7A13206381F6D316C88B1E238EE8230DFFC1B",
+        "ConvertedSHA256":  "C31FCBCAF3A60B7C58755938D607BA1CC242FF110B08CA78CF3952C8D5809DE6",
+        "Details":  "PASS rotatingCrank2.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "runPreDrag.asmt",
+        "Status":  "FAIL",
+        "SourceSHA256":  "6F00D2A4B263A52B303AE7B2E662CE061440BFED9490B40F7B32A05C9F4E92DB",
+        "ConvertedSHA256":  null,
+        "Details":  "Native converter exit code 1. FAIL: Blank lines require review before conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "runPreDragBackhoe1.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "F3EC0A3895E21458072729A942F90C0E801595E4219B1E442C926B6818BD7655",
+        "ConvertedSHA256":  "46B3F146598AF1D62154746A56285CE9B7C64B7F1C56107A02CFD2C1ECAC7B55",
+        "Details":  "PASS runPreDragBackhoe1.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 1 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "runPreDragBackhoe2.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "EECDF8C43495FA95BED4FBEF92DCB76B5FDEA197575E407BE70BF8673BBF65F5",
+        "ConvertedSHA256":  "50E559158FD371A3EC1AD953BD9F9F278D2D267258881BA5847DC4DE5A131FFA",
+        "Details":  "PASS runPreDragBackhoe2.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 1 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "runPreDragBackhoe3.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "354D29C7389163884DB82C785C9FEEF5EA7E0A1A117FA3B0074ECC8703482369",
+        "ConvertedSHA256":  "F35DC5A1CB79F078F26CD22BA2AE85166235015DFAF833433E248F1605626351",
+        "Details":  "PASS runPreDragBackhoe3.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 1 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    }
+]

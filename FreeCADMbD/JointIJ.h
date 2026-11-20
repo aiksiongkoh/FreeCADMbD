@@ -23,6 +23,9 @@ namespace MbD {
         static std::shared_ptr<JointIJ> With();
         static std::shared_ptr<JointIJ> With(const std::string& str);
 
+        // Separated contacts retain their frames without dynamic parameter rows.
+        virtual bool usesContactParameters() const { return true; }
+
     };
 }
 

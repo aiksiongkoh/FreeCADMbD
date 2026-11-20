@@ -20,6 +20,10 @@ namespace MbD {
         std::shared_ptr<std::vector<DiscontinuityType>> discontinuityTypes;
 
     public:
+        const std::vector<DiscontinuityType>& types() const {
+            static const std::vector<DiscontinuityType> empty;
+            return discontinuityTypes ? *discontinuityTypes : empty;
+        }
         explicit
             DiscontinuityError(const std::string& msg, std::shared_ptr<std::vector<DiscontinuityType>> disconTypes) :
             std::runtime_error(msg), discontinuityTypes(disconTypes)

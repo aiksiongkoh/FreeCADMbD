@@ -34,6 +34,8 @@ void DirectionCosineConstraintIetJeq::preVelIC()
 
 void DirectionCosineConstraintIetJeq::initaAijIeJe()
 {
+    if ((eFrmI && eFrmI->has_s()) || (eFrmJ && eFrmJ->has_s()))
+        throw SimulationStoppingError("Prescribed direction-cosine constraints do not support contact parameters.");
     aAijIeJe = DirectionCosineIetJeq::With(eFrmI, eFrmJ, axisI, axisJ);
 }
 

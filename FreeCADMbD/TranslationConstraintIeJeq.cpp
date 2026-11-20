@@ -7,12 +7,15 @@
  ***************************************************************************/
 
 #include "TranslationConstraintIeJeq.h"
+#include "TranslationConstraintIesJeqs.h"
 #include "EndFrameq.h"
 
 using namespace MbD;
 
 std::shared_ptr<TranslationConstraintIeJeq> TranslationConstraintIeJeq::With(EndFrmsptr frmi, EndFrmsptr frmj, size_t axisi)
 {
+    if ((frmi && frmi->has_s()) || (frmj && frmj->has_s()))
+        return TranslationConstraintIesJeqs::With(frmi,frmj,axisi);
     auto inst = std::make_shared<TranslationConstraintIeJeq>(frmi, frmj, axisi);
     inst->initialize();
     return inst;

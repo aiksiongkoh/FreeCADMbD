@@ -34,7 +34,7 @@ namespace MbD {
         FMatFColDsptr ppAjOepEpE(size_t j) const;
         void simUpdateAll() override;
         FMatDsptr pAjOepE(size_t j) const override;
-        FMatDsptr pAjOepET(size_t j) const;
+        FMatDsptr pAjOepET(size_t j) const override;
         FMatDsptr ppriOeOpEpE(size_t i) const;
         size_t iqX() const override;
         size_t iqE() const override;
@@ -53,6 +53,7 @@ namespace MbD {
         FMatDsptr pomeOeOpEdot();
         EndFrmsptr followEndFrame(EndFrmsptr frmi) override;
         bool has_qX() const override;
+        FColFMatDsptr getpAOepE() const override { return pAOepE; }
         FMatDsptr getprOeOpE() const override;
         FMatFColDsptr getpprOeOpEpE() const override;
 

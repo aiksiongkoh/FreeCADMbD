@@ -575,13 +575,12 @@ void Item::storeCollisionState()
 
 void Item::discontinuityAtaddTypeTo(double, std::shared_ptr<std::vector<DiscontinuityType>>)
 {
-    throw SimulationStoppingError("To be implemented.");
+    // Items without unilateral behavior do not contribute an event.
 }
 
 void Item::discontinuityAtICAddTo(std::shared_ptr<std::vector<DiscontinuityType>>)
 {
-    //Used by CurveCurveContactJoint
-    throw SimulationStoppingError("To be implemented.");
+    // Items without unilateral behavior do not contribute an event.
 }
 
 double Item::checkForDynDiscontinuityBetweenand(double, double t)

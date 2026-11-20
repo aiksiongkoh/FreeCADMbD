@@ -38,7 +38,7 @@ void TranslationConstraintIeqtJeq::preAccIC()
 {
     TranslationConstraintIeJe::preAccIC();
     ppGpXIpt = riIeJeIe->ppvaluepXIpt();
-    ppGpEIpt = riIeJeIe->ppvaluepEIpt()->plusFullRow(riIeJeIe->ppvaluepEKpt());
+    ppGpEIpt = riIeJeIe->ppvaluepEIpt();
     ppGpXJpt = riIeJeIe->ppvaluepXJpt();
     ppGpEJpt = riIeJeIe->ppvaluepEJpt();
     ppGptpt = riIeJeIe->ppvalueptpt();

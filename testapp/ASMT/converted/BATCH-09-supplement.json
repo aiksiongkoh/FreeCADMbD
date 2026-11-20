@@ -1,0 +1,12 @@
+[
+    {
+        "File":  "Schmidt_Coupling_Ass_1-1.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "5902A48EACB222BECAD9E591BCA293083AF7087AC72D7678F1DDF7DA05E118F3",
+        "ConvertedSHA256":  "43C4C68E41D9347B08DF2C6E291D2F26CEA46828729E4CFC7A694472D2B3451F",
+        "Details":  "PASS Schmidt_Coupling_Ass_1-1.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    }
+]

@@ -1,0 +1,12 @@
+[
+    {
+        "File":  "TreePullerInitialVel.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "2413649D735B79AB5207131175A2354CFE0B38E56FDB3039DD8F7250E48B5EF6",
+        "ConvertedSHA256":  "CC9901FD4A9619645567E4E56EB1573C361B994437963AF0F5048CA3782378BC",
+        "Details":  "PASS TreePullerInitialVel.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    }
+]

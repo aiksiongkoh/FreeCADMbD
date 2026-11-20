@@ -51,7 +51,7 @@ void ASMTRefItem::storeOnLevel(std::ofstream& os, size_t level)
 {
     storeOnLevelString(os, level, "RefPoints");
     ASMTSpatialItem::storeOnLevel(os, level+1);
-    for (auto marker : *markers) {
+    for (auto marker : itemsByName(*markers)) {
         marker->storeOnLevel(os, level);
     }
 }

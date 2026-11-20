@@ -22,7 +22,7 @@ using namespace MbD;
 void runSpMat();
 void sharedptrTest();
 
-int main(int argc, char *argv[])
+static int runApplication(int argc, char *argv[])
 {
     if (argc > 1)
     {
@@ -32,7 +32,7 @@ int main(int argc, char *argv[])
             std::string outfilename = argv[2];
             if (infilename.find(".asmt") != std::string::npos)
             {
-                ASMTAssembly::readWriteDynFile2(infilename, outfilename);
+                ASMTAssembly::readWriteDynFile(infilename, outfilename);
             }
             return 0;
         }
@@ -61,7 +61,7 @@ int main(int argc, char *argv[])
     case 1:
     {
         ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/springdamper2.asmt");
-        // ASMTAssembly::readWriteDynFile2(std::string(TEST_DATA_PATH) + "/ASMT/torsionSprDmpTol8.asmt", "");
+        // ASMTAssembly::readWriteDynFile(std::string(TEST_DATA_PATH) + "/ASMT/torsionSprDmpTol8.asmt", "");
         break;
     }
     case 2:
@@ -126,7 +126,19 @@ int main(int argc, char *argv[])
         break;
     }
     }
+    return 0;
 }
+int main(int argc, char *argv[])
+{
+    try {
+        return runApplication(argc, argv);
+    }
+    catch (const std::exception& error) {
+        std::cerr << "SOLVER ERROR: " << error.what() << std::endl;
+        return 1;
+    }
+}
+
 void sharedptrTest()
 {
     auto assm = std::make_shared<ASMTAssembly>();

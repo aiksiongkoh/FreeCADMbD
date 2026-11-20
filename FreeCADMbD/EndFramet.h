@@ -53,6 +53,8 @@ namespace MbD {
         void preDynOutput() override;
         void postDynOutput() override;
         void simUpdateAll() override;
+        FColDsptr vOeO() const override;
+        FColDsptr aOeO() const override;
         FColDsptr getprOeOpt() const override;
         FColDsptr getpprOeOptpt() const override;
         FMatDsptr getpAOept() const override;

@@ -34,6 +34,14 @@ namespace MbD {
         static std::shared_ptr<PartFrame> With(const std::string& str);
         void initialize() override;
         bool has_qX() const override;
+        size_t iqX() const override { return iqXState; }
+        size_t iqE() const override { return iqEState; }
+        FColDsptr qX() override { return qXState; }
+        std::shared_ptr<EulerParameters<double>> qE() override { return qEState; }
+        FColDsptr qXdot() override { return qXdotState; }
+        std::shared_ptr<EulerParametersDot<double>> qEdot() override { return qEdotState; }
+        FColDsptr qXddot() override { return qXddotState; }
+        FColDsptr qEddot() override { return qEddotState; }
         MkrFrmsptr createMarkerFrame(const std::string& str) override;
         System* root() override;
         void initializeLocally() override;
@@ -127,14 +135,14 @@ namespace MbD {
         void postStaticIteration() override;
 
         Part* part = nullptr; //Use raw pointer when pointing backwards.
-        size_t iqX = SIZE_MAX;
-        size_t iqE = SIZE_MAX;    //Position index of frame variables qX and qE in system list of variables
-        FColDsptr qX = std::make_shared<FullColumn<double>>(3);
-        std::shared_ptr<EulerParameters<double>> qE = EulerParameters<double>::With(4);
-        FColDsptr qXdot = std::make_shared<FullColumn<double>>(3);
-        std::shared_ptr<EulerParametersDot<double>> qEdot = EulerParametersDot<double>::With(4);
-        FColDsptr qXddot = std::make_shared<FullColumn<double>>(3);
-        FColDsptr qEddot = std::make_shared<FullColumn<double>>(4);
+        size_t iqXState = SIZE_MAX;
+        size_t iqEState = SIZE_MAX;    //Position index of frame variables qX and qE in system list of variables
+        FColDsptr qXState = std::make_shared<FullColumn<double>>(3);
+        std::shared_ptr<EulerParameters<double>> qEState = EulerParameters<double>::With({0.0, 0.0, 0.0, 1.0});
+        FColDsptr qXdotState = std::make_shared<FullColumn<double>>(3);
+        std::shared_ptr<EulerParametersDot<double>> qEdotState = EulerParametersDot<double>::With(4);
+        FColDsptr qXddotState = std::make_shared<FullColumn<double>>(3);
+        FColDsptr qEddotState = std::make_shared<FullColumn<double>>(4);
         std::shared_ptr<Constraint> aGeu;
         std::shared_ptr<std::vector<std::shared_ptr<Constraint>>> aGabs;
     };

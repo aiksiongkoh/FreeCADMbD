@@ -1,0 +1,112 @@
+[
+    {
+        "File":  "circular.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "9896D3165180C0D390CAAA842E467AA2FCBA49B204F4E014FCA1F1D2AE8C64FC",
+        "ConvertedSHA256":  "CB3704B36BD715C95D5D3830F9B336CB7726A319CB1662D486BC9F1C4BE1A6EF",
+        "Details":  "PASS circular.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "circularPendulum.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "E774607F6E33D1859869ED4508AFAB324FCD4C57087658622BF0F0E013FBD48E",
+        "ConvertedSHA256":  "179EA08175B799923441B01B33BFFD303617D122E276CF7A262D30CD0851317C",
+        "Details":  "PASS circularPendulum.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "circularPendulumTemp.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "1BC0EA1791DD7884B8E9AF25476DA4889F27614CD2C7E1ED5EA2AF294865B4D8",
+        "ConvertedSHA256":  "922E04FB8825B1FCD03F09E2BB99C42B116352E975DD597F83B7E2EE352D8676",
+        "Details":  "PASS circularPendulumTemp.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "circularPendulumTemp2.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "1241E8CBB6E908467B17428DF8E1B396B3B4F95722E33DE15835152D34E0211E",
+        "ConvertedSHA256":  "DDD5EF096E80D0675353B119C16709EFCEBC99FEF62F0BD2171DD2D1E549A3CA",
+        "Details":  "PASS circularPendulumTemp2.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "cirpendu.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "BCBAB282F7D21246A9D5B5FC80B180A8D74CE47A1FB6E9BBE52DA3C80A92D538",
+        "ConvertedSHA256":  "5FDAE08882D6E3197DA708FD612CBBFD9FDEDB2880A47EAE9911841FA25D96F2",
+        "Details":  "PASS cirpendu.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "cirpendu2.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "8B51ACC813EA85908771432B9F6884A7906FD37DB3C5E6FCE126D936E25CB7A7",
+        "ConvertedSHA256":  "8454560B3572C4350EAF04338023E8A31E761A706436F11040B462C36F5A45BD",
+        "Details":  "PASS cirpendu2.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "coastharbor2.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "0ADF03EFDCF1AC2989C42ADC3CA1A18C3B0A70603C6AF3FECFD6B3E652E670D3",
+        "ConvertedSHA256":  "FEEEB4B98F7749B99EDBC8B9F4342413170556E14D9C5B8C1300EEC060806EBF",
+        "Details":  "PASS coastharbor2.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "CompoundPendulumX.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "FD6F95660CB3184D82D29F90F2CF6FE87E37FFA979F3703A5F106C69B0DAE86E",
+        "ConvertedSHA256":  "B75ACEB96002935C208B1A8A047B62E9A4C18959FF4054C293721F64B548898B",
+        "Details":  "PASS CompoundPendulumX.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "constvel.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "944A47126FD6A00509EEBA1E2A4A900E95931C7EADE85CECD396B10162152862",
+        "ConvertedSHA256":  "C8BECE811A111B319C9482A2FE11D72196520E7864D78D8B3723D6E57A3F77C5",
+        "Details":  "PASS constvel.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "crank_slider.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "80E61FF5464AF0C5B5B347C2F322F2BFFDB5D4AD52566338D7C8591B8074D0CE",
+        "ConvertedSHA256":  "D0B03E80B7FCF8BA691FB7C69939D89B72E232F3BC35B89AEA82598619FAC2B4",
+        "Details":  "PASS crank_slider.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "camfollower.asmt",
+        "Status":  "DEFERRED",
+        "SourceSHA256":  "6786387DB5B3217E327B11007F8A6E86797A85D9BB0CC3DF6BB2443B33A8B77A",
+        "ConvertedSHA256":  null,
+        "Details":  "Inventory found two nonempty RefCurve blocks. ASMTSpatialContainer::readRefCurve is not implemented. Not submitted to native conversion; no staged output.",
+        "Repairs":  [
+
+                    ]
+    }
+]

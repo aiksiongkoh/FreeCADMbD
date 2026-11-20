@@ -23,6 +23,7 @@ void DispCompiIeJeKe::initialize()
 {
     Kinematic::initialize();
     dispIeJeKe = DispIeJeKe::With(eFrmI, eFrmJ, eFrmK);
+    eFrmK = dispIeJeKe->geteFrmK();
     dispIeJeKe->owner = this;
 }
 

@@ -83,11 +83,11 @@ namespace MbD {
         void preStatic() override;
         void preVelIC() override;
         FMatDsptr pvOmOpE();
-        FColDsptr qEddot() const;
-        std::shared_ptr<EulerParametersDot<double>> qEdot() const;
-        FColDsptr qX() const;
-        FColDsptr qXddot() const;
-        FColDsptr qXdot() const;
+        virtual FColDsptr qEddot() const;
+        virtual std::shared_ptr<EulerParametersDot<double>> qEdot() const;
+        virtual FColDsptr qX() const;
+        virtual FColDsptr qXddot() const;
+        virtual FColDsptr qXdot() const;
         FColDsptr rmemOFrOeO(FColDsptr rOeOCol) const;
         FColDsptr rOeOOFrmem(FColDsptr rmemCol) const;
         void setrpmp(FColDsptr x) const;

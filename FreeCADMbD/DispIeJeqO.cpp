@@ -7,15 +7,17 @@
  ***************************************************************************/
 
 #include "DispIeJeqO.h"
+#include <typeinfo>
 #include "EndFrameq.h"
 
 using namespace MbD;
 
 std::shared_ptr<DispIeJeqO> DispIeJeqO::With(EndFrmsptr frmi, EndFrmsptr frmj)
 {
-    auto inst = std::make_shared<DispIeJeqO>(frmi, frmj);
-    inst->initialize();
-    return inst;
+    auto inst = DispIeJeO::With(frmi, frmj);
+    if (typeid(*inst) != typeid(DispIeJeqO))
+        throw SimulationStoppingError("DispIeJeqO received an incompatible end-frame combination.");
+    return std::static_pointer_cast<DispIeJeqO>(inst);
 }
 
 void DispIeJeqO::initializeGlobally()

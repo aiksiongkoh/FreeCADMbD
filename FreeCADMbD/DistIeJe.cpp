@@ -22,6 +22,9 @@ using namespace MbD;
 
 std::shared_ptr<DistIeJe> DistIeJe::With(EndFrmsptr frmi, EndFrmsptr frmj)
 {
+    if ((frmi && frmi->has_s()) || (frmj && frmj->has_s()))
+        throw SimulationStoppingError("This kinematic quantity does not support contact parameters. Use a parameterized displacement.");
+
     std::shared_ptr<DistIeJe> inst;
     if (std::dynamic_pointer_cast<EndFrameqt>(frmi)) {
         if (std::dynamic_pointer_cast<EndFrameqt>(frmj)) {
@@ -159,6 +162,16 @@ FMatDsptr DistIeJe::puIeJeOpEI()
 }
 
 FMatDsptr DistIeJe::puIeJeOpXI()
+{
+    return FMatDsptr();
+}
+
+FMatDsptr DistIeJe::puIeJeOpEJ()
+{
+    return FMatDsptr();
+}
+
+FMatDsptr DistIeJe::puIeJeOpXJ()
 {
     return FMatDsptr();
 }

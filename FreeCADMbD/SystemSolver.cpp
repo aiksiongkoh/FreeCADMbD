@@ -34,6 +34,9 @@
 #include "PosICDragNewtonRaphson.h"
 #include "PosICDragLimitNewtonRaphson.h"
 #include "SimulationStoppingError.h"
+#include "CollisionIntegrator.h"
+#include "CollisionDerivativeICSolver.h"
+#include "IntermittentCVCVContact.h"
 
 using namespace MbD;
 
@@ -94,6 +97,9 @@ void SystemSolver::runAllIC()
             break;
         }
 
+        if (std::ranges::all_of(*discontinuities, [](const auto& type) { return type == "LIFTOFF" || type == "TOUCHDOWN"; }))
+            continue; // The contact has released its equations; rebuild consistent ICs.
+
         if (std::ranges::find(*discontinuities, "REBOUND") == discontinuities->end())
         {
             std::string message = "Unhandled discontinuity at IC:";
@@ -108,6 +114,11 @@ void SystemSolver::runAllIC()
         runCollisionDerivativeIC();
         runBasicCollision();
     }
+}
+
+size_t SystemSolver::numberContactParameters(size_t first) const
+{
+    return system->numberContactParameters(first);
 }
 
 void SystemSolver::runPosIC()
@@ -179,17 +190,44 @@ bool SystemSolver::needToRedoPosIC()
 
 void SystemSolver::preCollision()
 {
-    throw SimulationStoppingError("To be implemented.");
+    if (direction < 0) throw SimulationStoppingError("Backward collision integration is not yet supported.");
+    if (!std::isfinite(collisionMaxStep) || collisionMaxStep <= 0)
+        throw SimulationStoppingError("Maximum impulse step must be positive and finite.");
+    if (orderMax < 1 || !std::isfinite(corAbsTol) || corAbsTol <= 0
+        || !std::isfinite(corRelTol) || corRelTol < 0)
+        throw SimulationStoppingError("Configure a positive BDF order and absolute corrector tolerance before collision integration.");
+    collisionJoint.reset();
+    for (auto joint : *system->contacts) {
+        auto contact = std::dynamic_pointer_cast<IntermittentCVCVContact>(joint);
+        if (contact && contact->isInCollision()) {
+            if (collisionJoint) throw SimulationStoppingError("Simultaneous impacts require a multiple-contact collision model.");
+            collisionJoint = contact;
+        }
+    }
+    if (!collisionJoint) throw SimulationStoppingError("No active collision contact was found.");
+    for (auto joint : *system->contacts) {
+        auto contact = std::dynamic_pointer_cast<IntermittentCVCVContact>(joint);
+        if (contact && contact != collisionJoint && contact->isInContact()) contact->releaseContact();
+    }
+    collisionIntegrator = CollisionIntegrator::With(collisionJoint);
+    collisionIntegrator->setSystem(this);
+    collisionIntegrator->prepare();
 }
 
 void SystemSolver::runCollisionDerivativeIC()
 {
-    throw SimulationStoppingError("To be implemented.");
+    auto solver = std::make_shared<CollisionDerivativeICSolver>(collisionIntegrator);
+    icTypeSolver = solver;
+    solver->run();
 }
 
 void SystemSolver::runBasicCollision()
 {
-    throw SimulationStoppingError("To be implemented.");
+    basicIntegrator = collisionIntegrator;
+    collisionIntegrator->run();
+    if (!(collisionIntegrator->result().normalImpulse > 0))
+        throw SimulationStoppingError("Collision integration ended before locating the terminal impulse.");
+    collisionJoint->finishCollision(collisionIntegrator->result());
 }
 
 void SystemSolver::runBasicKinematic()
@@ -246,14 +284,25 @@ void SystemSolver::runQuasiStatic()
 
 void SystemSolver::runBasicDynamic()
 {
-    if (tstart == tend) return;
-    try {
-        basicIntegrator = DynIntegrator::With();
-        basicIntegrator->setSystem(this);
-        basicIntegrator->run();
-    }
-    catch (const DiscontinuityError& ex) {
-        discontinuityBlock();
+    const double integrationDirection = tstart <= tend ? 1.0 : -1.0;
+    while (integrationDirection*(tend-tstart) > 0) {
+        try {
+            basicIntegrator = DynIntegrator::With();
+            basicIntegrator->setSystem(this);
+            basicIntegrator->run();
+            return;
+        }
+        catch (const DiscontinuityError& ex) {
+            if (ex.types().empty() || !std::ranges::all_of(ex.types(), [](auto type) {
+                return type == LIFTOFF || type == TOUCHDOWN || type == REBOUND;
+            })) throw SimulationStoppingError("Unsupported dynamic discontinuity.");
+            // DynIntegrator has placed the physical state at the event and the
+            // joints have changed their active equations. A fresh integrator
+            // discards multistep history belonging to the former equation set.
+            const double nextOutput = toutFirst;
+            runAllIC();
+            toutFirst = nextOutput;
+        }
     }
 }
 

@@ -18,7 +18,7 @@ namespace MbD {
         DispIeJeqKe() {}
         DispIeJeqKe(EndFrmsptr frmi, EndFrmsptr frmj) : DispIeJeKe(frmi, frmj) {}
         DispIeJeqKe(EndFrmsptr frmi, EndFrmsptr frmj, EndFrmsptr frmk) : DispIeJeKe(frmi, frmj, frmk) {}
-        static std::shared_ptr<DispIeJeqKe> With(EndFrmsptr frmi, EndFrmsptr frmj);
+        static std::shared_ptr<DispIeJeqKe> With(EndFrmsptr frmi, EndFrmsptr frmj, EndFrmsptr frmk = nullptr);
 
         void simUpdateAll() override;
         void calcpVectorpXJ() override;

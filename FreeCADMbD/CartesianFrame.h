@@ -16,8 +16,8 @@ namespace MbD {
     public:
         CartesianFrame() {}
         CartesianFrame(const std::string& str);
-        static std::shared_ptr<CartesianFrame> With(const std::string& str);
-        void initialize() override;
+        static std::shared_ptr<CartesianFrame> With(const std::string& str) = delete;
+        void initialize() override = 0;
         virtual bool has_qX() const;
         virtual bool has_s() const;
         virtual size_t iqX() const;

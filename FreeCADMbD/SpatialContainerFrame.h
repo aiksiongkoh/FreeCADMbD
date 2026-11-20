@@ -47,6 +47,7 @@ namespace MbD {
         void prePosKine() override;
         void preStatic() override;
         void fillqsuWeights(DiagMatDsptr mat) override;
+        void fillqsu(FColDsptr col) override;
         void fillqsuddotlam(FColDsptr col) override;
         void fillqsulam(FColDsptr col) override;
         void fillpqsumu(FColDsptr col) override;

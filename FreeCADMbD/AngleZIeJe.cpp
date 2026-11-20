@@ -39,6 +39,9 @@ void AngleZIeJe::preStatic()
 
 std::shared_ptr<AngleZIeJe> AngleZIeJe::With(EndFrmsptr frmi, EndFrmsptr frmj)
 {
+    if ((frmi && frmi->has_s()) || (frmj && frmj->has_s()))
+        throw SimulationStoppingError("This kinematic quantity does not support contact parameters. Use a parameterized displacement.");
+
     const auto factoryName = "AngleZIeJe::With";
     std::shared_ptr<AngleZIeJe> inst;
     if (std::dynamic_pointer_cast<EndFrameqt>(frmi))

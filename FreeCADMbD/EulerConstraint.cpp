@@ -39,7 +39,7 @@ void EulerConstraint::initialize()
 
 void EulerConstraint::simUpdateAll()
 {
-    auto qE = static_cast<PartFrame*>(owner)->qE;
+    auto qE = static_cast<PartFrame*>(owner)->qEState;
     aG = qE->sumOfSquares() - 1.0;
     for (size_t i = 0; i < 4; i++)
     {
@@ -49,7 +49,7 @@ void EulerConstraint::simUpdateAll()
 
 void EulerConstraint::useEquationNumbers()
 {
-    iqE = static_cast<PartFrame*>(owner)->iqE;
+    iqE = static_cast<PartFrame*>(owner)->iqEState;
 }
 
 void EulerConstraint::fillPosICError(FColDsptr col)
@@ -89,8 +89,8 @@ void EulerConstraint::fillAccICIterError(FColDsptr col)
 
     col->atiplusFullVectortimes(iqE, pGpE, lam);
     auto partFrame = static_cast<PartFrame*>(owner);
-    double sum = pGpE->timesFullColumn(partFrame->qEddot);
-    sum += 2.0 * partFrame->qEdot->sumOfSquares();
+    double sum = pGpE->timesFullColumn(partFrame->qEddotState);
+    sum += 2.0 * partFrame->qEdotState->sumOfSquares();
     col->atiplusNumber(iG, sum);
 }
 

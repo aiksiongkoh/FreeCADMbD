@@ -11,6 +11,7 @@
 #include <memory>
 
 #include "KinematicIeJe.h"
+#include "ContactDifferential.h"
 
 namespace MbD {
     template<typename T>
@@ -26,6 +27,8 @@ namespace MbD {
 
         void simUpdateAll() override;
         double value() override;
+        // Parameterized subclasses supply derivatives in caller-selected equation columns.
+        virtual ContactDetail::Scalar differential(const std::vector<size_t>& columns) const;
 
         size_t axisI = SIZE_MAX, axisJ = SIZE_MAX;   //0, 1, 2 = x, y, z
         double aAijIeJe{};

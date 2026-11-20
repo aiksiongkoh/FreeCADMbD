@@ -19,6 +19,7 @@
 #include "TooSmallStepSizeError.h"
 #include "TooManyTriesError.h"
 #include "Constraint.h"
+#include "EndFrames.h"
 #include "Part.h"
 #include "DiscontinuityError.h"
 #include "BasicDAEIntegrator.h"
@@ -37,11 +38,10 @@ void DynIntegrator::assignEquationNumbers()
     //"Equation order is p,q,s,u,w,mubar,mu."
 
     auto parts = system->parts();
-    //auto contactEndFrames = system->contactEndFrames();
     //auto uHolders = system->uHolders();
     auto constraints = system->allConstraints();
     ncon = constraints->size();
-    auto eqnNo = 0;
+    size_t eqnNo = 0;
     for (auto part : *parts) {
         part->ipX = eqnNo;
         eqnNo = eqnNo + 3;
@@ -54,10 +54,8 @@ void DynIntegrator::assignEquationNumbers()
         part->iqE(eqnNo);
         eqnNo = eqnNo + 4;
     }
-    //for (auto endFrm : *contactEndFrames) {
-    //    endFrm->is(eqnNo);
-    //    eqnNo = eqnNo + endFrm->sSize();
-    //}
+
+    eqnNo = system->numberContactParameters(eqnNo);
     //for (auto uHolder : *uHolders) {
     //    uHolder->iu(eqnNo);
     //    eqnNo += 1;
@@ -69,6 +67,43 @@ void DynIntegrator::assignEquationNumbers()
     neqn = eqnNo;
 }
 
+FColDsptr DynIntegrator::integrationRelativeTolerance()
+{
+    auto result = DAEIntegrator::integrationRelativeTolerance();
+    for (const auto& frame : system->system->contactEndFrames())
+        for (size_t i = 0; i < frame->sSize(); ++i)
+            result->atiput(frame->parameterIndex()+i,std::numeric_limits<double>::min());
+    return result;
+}
+
+FColDsptr DynIntegrator::integrationAbsoluteTolerance()
+{
+    auto result = DAEIntegrator::integrationAbsoluteTolerance();
+    for (const auto& frame : system->system->contactEndFrames())
+        for (size_t i = 0; i < frame->sSize(); ++i)
+            result->atiput(frame->parameterIndex()+i,std::numeric_limits<double>::min());
+    return result;
+}
+
+FColDsptr DynIntegrator::correctorRelativeTolerance()
+{
+    auto result = DAEIntegrator::correctorRelativeTolerance();
+    for (const auto& frame : system->system->contactEndFrames())
+        for (size_t i = 0; i < frame->sSize(); ++i) result->atiput(frame->parameterIndex()+i,0.0);
+    return result;
+}
+
+FColDsptr DynIntegrator::correctorAbsoluteTolerance()
+{
+    auto result = DAEIntegrator::correctorAbsoluteTolerance();
+    for (const auto& frame : system->system->contactEndFrames()) {
+        const auto scales = frame->parameterScales();
+        for (size_t i = 0; i < frame->sSize(); ++i)
+            result->atiput(frame->parameterIndex()+i,result->at(frame->parameterIndex()+i)/scales[i]);
+    }
+    return result;
+}
+
 void DynIntegrator::checkForDiscontinuity()
 {
     //"Check for discontinuity in (tpast,t] or [t,tpast) if integrating 
@@ -76,15 +111,8 @@ void DynIntegrator::checkForDiscontinuity()
 
     auto t = integrator->t;
     auto tprevious = integrator->tprevious();
-    auto epsilon = std::numeric_limits<double>::epsilon();
-    double tstartNew;
-    if (direction == 0) {
-        tstartNew = epsilon;
-    }
-    else {
-        epsilon = std::abs(t) * epsilon;
-        tstartNew = ((direction * t) + epsilon) / direction;
-    }
+    double tstartNew = std::nextafter(t, direction > 0 ? std::numeric_limits<double>::infinity()
+                                                     : -std::numeric_limits<double>::infinity());
     system->partsJointsMotionsLimitsForcesTorquesDo([&](std::shared_ptr<Item> item) { 
         tstartNew = item->checkForDynDiscontinuityBetweenand(tprevious, tstartNew); 
         });
@@ -137,9 +165,11 @@ void DynIntegrator::checkForOutputThrough(double t)
         auto integ = std::static_pointer_cast<BasicDAEIntegrator>(integrator);
         auto y = integ->y;
         auto ydot = integ->ydot;
+        auto yddot = integrator->yDerivat(2, integrator->t);
         system->partsJointsMotionsLimitsDo([&](std::shared_ptr<Item> item) {
             item->setpqsumu(y);
             item->setpqsumudot(ydot);
+            item->setpqsumuddot(yddot);
             });
         postDAEOutput();
     }
@@ -238,7 +268,41 @@ void DynIntegrator::incrementTime(double aDouble)
 
 void DynIntegrator::interpolateAt(double t)
 {
-    throw SimulationStoppingError("To be implemented.");
+    const auto value = integrator->yDerivat(0,t);
+    const auto rate = integrator->yDerivat(1,t);
+    const auto acceleration = integrator->yDerivat(2,t);
+    system->time(t);
+    system->partsJointsMotionsLimitsDo([&](auto item) {
+        item->setpqsumu(value);
+        item->setpqsumudot(rate);
+        item->setpqsumuddot(acceleration);
+    });
+    // Refresh body, marker, displacement and constraint caches in normal order.
+    preDAEOutput();
+}
+
+void DynIntegrator::withInterpolatedState(double t, const std::function<void()>& query)
+{
+    const double savedTime = system->system->mbdTimeValue();
+    auto savedValue = FullColumn<double>::With(neqn,0);
+    auto savedRate = FullColumn<double>::With(neqn,0);
+    fillY(savedValue); fillYdot(savedRate);
+    auto restore = [&]() {
+        system->time(savedTime);
+        y(savedValue); ydot(savedRate);
+        preDAEOutput();
+    };
+    try {
+        system->time(t);
+        y(integrator->yDerivat(0,t));
+        ydot(integrator->yDerivat(1,t));
+        preDAEOutput();
+        query();
+    } catch (...) {
+        restore();
+        throw;
+    }
+    restore();
 }
 
 size_t DynIntegrator::iterMax()

@@ -29,10 +29,23 @@ namespace MbD {
         FMatDsptr getpVectorpEI() override;
         FMatDsptr getpVectorpXJ() override;
         FMatDsptr getpVectorpEJ() override;
+        FMatFColDsptr getppVectorpXIpXI() override;
+        FMatFColDsptr getppVectorpXIpEI() override;
+        FMatFColDsptr getppVectorpEIpEI() override;
+        FMatFColDsptr getppVectorpXIpXJ() override;
+        FMatFColDsptr getppVectorpXIpEJ() override;
+        FMatFColDsptr getppVectorpEIpXJ() override;
+        FMatFColDsptr getppVectorpEIpEJ() override;
+        FMatFColDsptr getppVectorpXJpXJ() override;
+        FMatFColDsptr getppVectorpXJpEJ() override;
+        FMatFColDsptr getppVectorpEJpEJ() override;
         FMatDsptr getppCompipEIpEI(size_t axis) override;
         FMatDsptr getppCompipEJpEJ(size_t axis) override;
         FColDsptr getpVectorpt() override;
+        FMatDsptr getppVectorpXIpt() override;
         FMatDsptr getppVectorpEIpt() override;
+        FMatDsptr getppVectorpXJpt() override;
+        FMatDsptr getppVectorpEJpt() override;
         FColDsptr getppVectorptpt() override;
         bool hasSameEndFrms(const std::shared_ptr<KinematicVectorIeJe> other) const override;
 

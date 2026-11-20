@@ -66,11 +66,25 @@ void GeneralSpline::arguments(Symsptr args)
 
 void GeneralSpline::initxdegreexsys(Symsptr arg, size_t order, std::shared_ptr<std::vector<double>> xarr, std::shared_ptr<std::vector<double>> yarr)
 {
+    initxdegreexsys(arg,order,xarr,yarr,std::nullopt);
+}
+
+void GeneralSpline::initxdegreexsys(Symsptr arg, size_t order, std::shared_ptr<std::vector<double>> xarr,
+    std::shared_ptr<std::vector<double>> yarr, std::optional<bool> cyclic)
+{
+    if (!xarr || !yarr || xarr->size() != yarr->size() || xarr->size() < 2 || order == 0)
+        throw SimulationStoppingError("Spline requires positive degree and equally sized data arrays with at least two points.");
+    for (size_t i=0; i<xarr->size(); ++i)
+        if (!std::isfinite(xarr->at(i)) || !std::isfinite(yarr->at(i)))
+            throw SimulationStoppingError("Spline data must be finite.");
     xx = arg;
     degree = order;
     xs = xarr;
     ys = yarr;
+    cyclic_ = cyclic;
     if (!Numeric::isIncreasingVector(xs.get())) throw std::runtime_error("x must be increasing.");
+    if (isCyclic() && degree % 2 == 0)
+        throw SimulationStoppingError("Cyclic spline degree must be odd.");
     computeDerivatives();
 }
 
@@ -123,14 +137,14 @@ void GeneralSpline::computeDerivatives()
         auto count = 0;
         auto npass = 0;
         while (count < p) {
-            matrix->atijput(np - count, np - npass, 1.0);
+            matrix->atijput(np - 1 - count, np - 1 - npass, 1.0);
             count++;
             if (count < p) {
-                matrix->atijput(np - count, p - npass, 1.0);
+                matrix->atijput(np - 1 - count, p - 1 - npass, 1.0);
                 count++;
             }
+            ++npass;
         }
-        npass = npass + 1;
     }
     auto solver = GESpMatParPvMarkoFast::With();
     auto derivsVector = solver->solvewithsaveOriginal(matrix, bvector, false);
@@ -143,7 +157,7 @@ void GeneralSpline::computeDerivatives()
     for (size_t i = 0; i < n; i++)
     {
         auto derivsi = derivs->at(i);
-        derivsi->equalArrayAt(derivsVector, (i - 1) * p + 1);
+        derivsi->equalArrayAt(derivsVector, i * p);
         for (size_t j = 0; j < p; j++)
         {
             derivsi->atiput(j, derivsi->at(j) / hmaxpowers->at(j));
@@ -153,11 +167,12 @@ void GeneralSpline::computeDerivatives()
 
 bool GeneralSpline::isCyclic() const
 {
-    return (ys->size() > 3) && (ys->front() == ys->back());
+    return cyclic_.value_or((ys->size() > 3) && (ys->front() == ys->back()));
 }
 
 double GeneralSpline::derivativeAt(size_t n, double xxx)
 {
+    if (n == 0) return y(xxx);
     //"dydx(x) := dydxi + d2ydx2i*hi + d3ydx3i*hi^2/2! +"
     //"d2ydx2(x) := d2ydx2i + d3ydx3i*hi + d4ydx4i*hi^2/2! +"
     if (n > degree) return 0.0;
@@ -186,7 +201,11 @@ void GeneralSpline::calcCyclicIndexAndDelta()
 {
     double xFirst = xs->front();
     double xLast = xs->back();
-    xvalue = std::fmod(xvalue - xFirst, xLast - xFirst) + xFirst;
+    const double period = xLast - xFirst;
+    double offset = std::fmod(xvalue - xFirst,period);
+    if (offset < 0) offset += period;
+    xvalue = xFirst + offset;
+    if (xvalue >= xLast) xvalue = xFirst;
     calcIndexAndDelta();
 }
 
@@ -212,7 +231,7 @@ void GeneralSpline::calcNonCyclicIndexAndDelta()
 void GeneralSpline::calcIndexAndDelta()
 {
     if (!(index < xs->size() - 1) || !(xs->at(index) <= xvalue) || !(xvalue < xs->at(index + 1))) {
-        searchIndexFromto(0, xs->size());    //Using range.
+        searchIndexFromto(0, xs->size()-1);    //Last knot bounds the final interval.
     }
     delta = xvalue - xs->at(index);
 }

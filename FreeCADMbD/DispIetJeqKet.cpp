@@ -7,15 +7,17 @@
  ***************************************************************************/
 
 #include "DispIetJeqKet.h"
+#include <typeinfo>
 #include "EndFrameq.h"
 
 using namespace MbD;
 
-std::shared_ptr<DispIetJeqKet> DispIetJeqKet::With(EndFrmsptr frmi, EndFrmsptr frmj)
+std::shared_ptr<DispIetJeqKet> DispIetJeqKet::With(EndFrmsptr frmi, EndFrmsptr frmj, EndFrmsptr frmk)
 {
-    auto inst = std::make_shared<DispIetJeqKet>(frmi, frmj);
-    inst->initialize();
-    return inst;
+    auto inst = DispIeJeKe::With(frmi, frmj, frmk);
+    if (typeid(*inst) != typeid(DispIetJeqKet))
+        throw SimulationStoppingError("DispIetJeqKet received an incompatible end-frame combination.");
+    return std::static_pointer_cast<DispIetJeqKet>(inst);
 }
 
 FColDsptr DispIetJeqKet::getppVectorptpt()
@@ -26,12 +28,17 @@ FColDsptr DispIetJeqKet::getppVectorptpt()
 void DispIetJeqKet::preVelIC()
 {
     DispIeJeqKe::preVelIC();
-    calcpVectorpt();
 }
 
 void DispIetJeqKet::preAccIC()
 {
     DispIeJeqKe::preAccIC();
+}
+
+void DispIetJeqKet::simUpdateAll()
+{
+    DispIeJeqKe::simUpdateAll();
+    calcpVectorpt();
     calcppVectorpXJpt();
     calcppVectorpEJpt();
     calcppVectorptpt();

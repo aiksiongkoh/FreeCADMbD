@@ -1,0 +1,52 @@
+[
+    {
+        "File":  "TreePullerToDebug.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "69A7E50BAB172BA3724BC07CCB14C3E414D86829843E70FBA227612515D7BD6F",
+        "ConvertedSHA256":  "CC2B251C5409EF5B0CD5C77FD5962D29648B2678C537DAAAACEE4173277B559F",
+        "Details":  "PASS TreePullerToDebug.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 197 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "TreePullerToDebugX.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "352A69423E1FB55BFC3D24ECCD0B5BE3170BF31FA50104D02670D08DF6C4B220",
+        "ConvertedSHA256":  "532D27CE4A2CA34DBCFA3E46A03E273B26FFE2A57BA0342ACD17A1F5296F9805",
+        "Details":  "PASS TreePullerToDebugX.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "TreePullerToDebugXX.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "2AA5DC1352F90EE9008DDBD391B63E98F3803F5BBD0CAAC25EB13D7ECB7A0327",
+        "ConvertedSHA256":  "0F7F817D2F01469A12F45A4AF6CE3198F237217F82700CFC4589CDCA479DA6DE",
+        "Details":  "PASS TreePullerToDebugXX.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "TreePullerToDebugXXX.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "6A2264B87B3DEFFF1A0A34213C287C1328FD946047D007D02AE4156FC27D3B0B",
+        "ConvertedSHA256":  "A9EDA5501EE5D63E1433BB49DF2615FBA02074C667DB97428C602D90337B6174",
+        "Details":  "PASS TreePullerToDebugXXX.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 202 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "wobpump.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "6363D355116242D1A516A84B9E9DEB25D6ACFAAE9AE268674229E440A0B7357A",
+        "ConvertedSHA256":  "E31DB2481C36DAA8B841DE19FED3DAB5C47A7D5841E56A56C84361EA4AD1B99F",
+        "Details":  "PASS wobpump.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 52 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    }
+]

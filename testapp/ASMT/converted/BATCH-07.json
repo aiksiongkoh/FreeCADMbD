@@ -1,0 +1,102 @@
+[
+    {
+        "File":  "pistonKine.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "069A789C1248F3A7BA79F6566BD18F79E7AD003A0A5A1ACB5A1CF4D6A4DD9952",
+        "ConvertedSHA256":  "B84BC788EF0B22A8D59D72B7429CBD4CC9AEBF228F9815A370B6C349585D6C6A",
+        "Details":  "PASS pistonKine.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonKine2.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "069A789C1248F3A7BA79F6566BD18F79E7AD003A0A5A1ACB5A1CF4D6A4DD9952",
+        "ConvertedSHA256":  "B84BC788EF0B22A8D59D72B7429CBD4CC9AEBF228F9815A370B6C349585D6C6A",
+        "Details":  "PASS pistonKine2.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonKineXY.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "2D4E3B6D8B6B4A1E5BA454AC3AEED4816183075E3206F60C6EE0B5DFE3B7AF81",
+        "ConvertedSHA256":  "AF3634E61DD3B8DC75675F5C26D881CD4D47EF2BB338EF0B8CE0749FFEC1B62C",
+        "Details":  "PASS pistonKineXY.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonKineXZ.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "8EC56E5FB1B0C2F42CC9BF8E16EB7106E75E42EE2F16DD54D6CABA66E0C2BAFC",
+        "ConvertedSHA256":  "5502B170BCF92881367D5F3FAF4F0003B3D86505158B0D38A2CE87440EE64D1F",
+        "Details":  "PASS pistonKineXZ.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonKineYX.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "F1FD8B6C030C055905E43D1676F46D812049CF34109782F2A14FEA9CB63735B9",
+        "ConvertedSHA256":  "02E8F22106E17B63217578DEED069E46F74D39C67D1E6FCC3CADC58CB70B7134",
+        "Details":  "PASS pistonKineYX.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonKineYZ.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "2AAD7A8B5EC9A64271FAB6F4147975717A15E3BD3E1A436F91D908FA7F29EC11",
+        "ConvertedSHA256":  "19CB6D333CF58894E47F653AF858FCF26216F9259CF0B84799ED5EE34120436D",
+        "Details":  "PASS pistonKineYZ.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonKineZX.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "627E963E70AF3B23264DD1CC9FDDFE9C9E1F822860AC4EB22E22F232063D0792",
+        "ConvertedSHA256":  "D0800C149CFECC072E79F1FF07DF6B8E0173480433CB7BE21B627EF926172C54",
+        "Details":  "PASS pistonKineZX.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonKineZY.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "816C550B4BBB936004E3D29A255CC081CA8B3AF1C78B3AC0A1BEADFE6366DCEC",
+        "ConvertedSHA256":  "B385B1EEC0192730F245C58277F1CEF89DD612906AD73F0179832CC13E5A8624",
+        "Details":  "PASS pistonKineZY.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonXY.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "18E5AFC38FFAD29A3AE7084C9824229320D8B9485A8B7E5DD21244917F3F32EE",
+        "ConvertedSHA256":  "9148B4AC83433CA812C83D61F70E6526D83F4CFDF8B1D75B85669BDE123DCDF9",
+        "Details":  "PASS pistonXY.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "planarbug.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "ED4C0E507147D12D307280913A1DCFF09179E259F96207B9FCF3C4E3AA435E7E",
+        "ConvertedSHA256":  "039BBBBB45528C4776F03DF7453E1D4BEAE91FFBE529304871EDC87B97B22A09",
+        "Details":  "PASS planarbug.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 12 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    }
+]

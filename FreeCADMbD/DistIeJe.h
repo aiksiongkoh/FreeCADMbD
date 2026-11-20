@@ -29,6 +29,8 @@ namespace MbD {
         virtual FMatDsptr puIeJeOpE(SpatialContainerFrame* partFrame);
         FMatDsptr puIeJeOpEI() override;
         FMatDsptr puIeJeOpXI() override;
+        FMatDsptr puIeJeOpEJ() override;
+        FMatDsptr puIeJeOpXJ() override;
         FRowDsptr pvaluepEI() override;
         FRowDsptr pvaluepXI() override;
         

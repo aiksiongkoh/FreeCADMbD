@@ -39,6 +39,8 @@ namespace MbD {
         virtual void initppthe1x2y3zptptBlks();
         void postInput() override;
         void simUpdateAll() override;
+        FColDsptr vOeO() const override;
+        FColDsptr aOeO() const override;
         FRowDsptr ppriOeOpEpt(size_t i) const;
         FMatDsptr ppAjOepETpt(size_t j) const;
         void prePosIC() override;

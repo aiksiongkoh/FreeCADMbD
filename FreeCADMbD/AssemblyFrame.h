@@ -36,6 +36,12 @@ namespace MbD {
         MkrFrmsptr createMarkerFrame(const std::string& str) override;
         System* root() override;
         void simUpdateAll() override;
+        FColDsptr vOpO() override;
+        FColDsptr aOpO() override;
+        FColDsptr omeOpO() override;
+        FColDsptr alpOpO() override;
+        FMatDsptr aAdotOp() override;
+        FMatDsptr aAddotOp() override;
         void setAssembly(System* x);
         System* getAssembly() const;
 

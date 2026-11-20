@@ -1,0 +1,439 @@
+FreeCADMbD
+Assembly
+	Notes
+		(Text string: '' runs: (Core.RunArray new))
+	Name
+		MbDAssembly
+	Position3D
+		0.0	0.0	0.0
+	RotationMatrix
+		1.0	0.0	0.0
+		0.0	1.0	0.0
+		0.0	0.0	1.0
+	Velocity3D
+		0.0	0.0	0.0
+	Omega3D
+		0.0	0.0	0.0
+	RefPoints
+		RefPoint
+			Position3D
+				0.0	0.0	0.0
+			RotationMatrix
+				1.0	0.0	0.0
+				0.0	1.0	0.0
+				0.0	0.0	1.0
+			Markers
+				Marker
+					Name
+						Ground_MainBearingBush_MbDPart_MbDMarker
+					Position3D
+						0.0	0.0	0.0
+					RotationMatrix
+						1.0	0.0	0.0
+						0.0	1.0	0.0
+						0.0	0.0	1.0
+		RefPoint
+			Position3D
+				0.0	0.0	0.0
+			RotationMatrix
+				1.0	0.0	0.0
+				0.0	1.0	0.0
+				0.0	0.0	1.0
+			Markers
+				Marker
+					Name
+						Ground_CylinderHousing_MbDPart_MbDMarker008
+					Position3D
+						0.134664055073414	0.0	0.0
+					RotationMatrix
+						0.0	0.0	1.0
+						0.0	1.0	0.0
+						-1.0	0.0	0.0
+		RefPoint
+			Position3D
+				0.0	0.0	0.0
+			RotationMatrix
+				1.0	0.0	0.0
+				0.0	1.0	0.0
+				0.0	0.0	1.0
+			Markers
+				Marker
+					Name
+						Ground_CylinderHousing_MbDPart_MbDMarker011
+					Position3D
+						0.191	0.0	0.0
+					RotationMatrix
+						0.0	0.0	1.0
+						0.0	1.0	0.0
+						-1.0	0.0	0.0
+	RefCurves
+	RefSurfaces
+	Parts
+		Part
+			Name
+				ConnectingRod_MbDPart
+			Position3D
+				0.0172072930905314	0.0245745613286698	0.0
+			RotationMatrix
+				0.978806349857352	0.204788011072249	0.0
+				-0.204788011072249	0.978806349857352	0.0
+				0.0	0.0	1.0
+			Velocity3D
+				0.0	0.0	0.0
+			Omega3D
+				0.0	0.0	0.0
+			FeatureOrder
+			PrincipalMassMarker
+				Name
+					ConnectingRod_MbDPart_MassMarker
+				Position3D
+					0.0445298096097652	0.0	0.0
+				RotationMatrix
+					1.0	0.0	0.0
+					0.0	1.0	0.0
+					0.0	0.0	1.0
+				Mass
+					0.272605297343551
+				MomentOfInertias
+					2.38051734212514e-05	0.000606307762879567	0.000619853803596006
+				Density
+					7900.0
+			RefPoints
+				RefPoint
+					Position3D
+						0.0	0.0	0.0
+					RotationMatrix
+						1.0	0.0	0.0
+						0.0	1.0	0.0
+						0.0	0.0	1.0
+					Markers
+						Marker
+							Name
+								MbDMarker003
+							Position3D
+								0.0	0.0	0.0
+							RotationMatrix
+								0.978806349857352	-0.204788011072249	0.0
+								0.204788011072249	0.978806349857352	0.0
+								0.0	0.0	1.0
+				RefPoint
+					Position3D
+						0.0	0.0	0.0
+					RotationMatrix
+						1.0	0.0	0.0
+						0.0	1.0	0.0
+						0.0	0.0	1.0
+					Markers
+						Marker
+							Name
+								MbDMarker004
+							Position3D
+								0.12	0.0	0.0
+							RotationMatrix
+								0.978806349857352	-0.204788011072249	0.0
+								0.204788011072249	0.978806349857352	0.0
+								0.0	0.0	1.0
+			RefCurves
+			RefSurfaces
+		Part
+			Name
+				Crankshaft_MbDPart
+			Position3D
+				0.0	0.0	0.0
+			RotationMatrix
+				0.573576436351046	-0.819152044288992	0.0
+				0.819152044288992	0.573576436351046	0.0
+				0.0	0.0	1.0
+			Velocity3D
+				0.0	0.0	0.0
+			Omega3D
+				0.0	0.0	0.0
+			FeatureOrder
+			PrincipalMassMarker
+				Name
+					Crankshaft_MbDPart_MassMarker
+				Position3D
+					0.00482292520708842	-2.19740349165224e-05	-0.0218988937652704
+				RotationMatrix
+					0.790758666828253	-0.612126844990658	-0.00120684621521083
+					0.00183530687003819	0.00434242941566043	-0.999988887415987
+					0.612125283324171	0.790747664522984	0.00455725429946952
+				Mass
+					0.438009376516553
+				MomentOfInertias
+					0.000132233419138096	0.000212851624947877	0.000271335390281569
+				Density
+					7900.0
+			RefPoints
+				RefPoint
+					Position3D
+						0.0	0.0	0.0
+					RotationMatrix
+						1.0	0.0	0.0
+						0.0	1.0	0.0
+						0.0	0.0	1.0
+					Markers
+						Marker
+							Name
+								MbDMarker001
+							Position3D
+								0.0	0.0	0.0
+							RotationMatrix
+								0.573576436351046	0.819152044288992	0.0
+								-0.819152044288992	0.573576436351046	0.0
+								0.0	0.0	1.0
+				RefPoint
+					Position3D
+						0.0	0.0	0.0
+					RotationMatrix
+						1.0	0.0	0.0
+						0.0	1.0	0.0
+						0.0	0.0	1.0
+					Markers
+						Marker
+							Name
+								MbDMarker002
+							Position3D
+								0.03	0.0	0.0
+							RotationMatrix
+								0.573576436351046	0.819152044288992	0.0
+								-0.819152044288992	0.573576436351046	0.0
+								0.0	0.0	1.0
+			RefCurves
+			RefSurfaces
+		Part
+			Name
+				Piston_MbDPart
+			Position3D
+				0.134664055073414	0.0	0.0
+			RotationMatrix
+				1.0	0.0	0.0
+				0.0	1.0	0.0
+				0.0	0.0	1.0
+			Velocity3D
+				0.0	0.0	0.0
+			Omega3D
+				0.0	0.0	0.0
+			FeatureOrder
+			PrincipalMassMarker
+				Name
+					Piston_MbDPart_MassMarker
+				Position3D
+					0.0089275812494604	-9.9011244852028e-09	-6.82136940741696e-09
+				RotationMatrix
+					3.60559701473306e-06	-4.57921236079089e-06	-0.999999999983015
+					-7.61181518560986e-08	0.999999999989513	-4.57921263527202e-06
+					0.999999999993497	7.61346626502148e-08	3.60559666623406e-06
+				Mass
+					0.592129443913336
+				MomentOfInertias
+					0.0003293104642232	0.000335084626028087	0.000348440683800292
+				Density
+					7900.0
+			RefPoints
+				RefPoint
+					Position3D
+						0.0	0.0	0.0
+					RotationMatrix
+						1.0	0.0	0.0
+						0.0	1.0	0.0
+						0.0	0.0	1.0
+					Markers
+						Marker
+							Name
+								MbDMarker006
+							Position3D
+								0.0	0.0	0.0
+							RotationMatrix
+								1.0	0.0	0.0
+								0.0	1.0	0.0
+								0.0	0.0	1.0
+				RefPoint
+					Position3D
+						0.0	0.0	0.0
+					RotationMatrix
+						1.0	0.0	0.0
+						0.0	1.0	0.0
+						0.0	0.0	1.0
+					Markers
+						Marker
+							Name
+								MbDMarker009
+							Position3D
+								0.0	0.0	0.0
+							RotationMatrix
+								0.0	0.0	1.0
+								0.0	1.0	0.0
+								-1.0	0.0	0.0
+				RefPoint
+					Position3D
+						0.0	0.0	0.0
+					RotationMatrix
+						1.0	0.0	0.0
+						0.0	1.0	0.0
+						0.0	0.0	1.0
+					Markers
+						Marker
+							Name
+								MbDMarker010
+							Position3D
+								0.03	0.0	0.0
+							RotationMatrix
+								0.0	0.0	1.0
+								0.0	1.0	0.0
+								-1.0	0.0	0.0
+			RefCurves
+			RefSurfaces
+		Part
+			Name
+				WristPin_MbDPart
+			Position3D
+				0.134664055073414	0.0	0.0
+			RotationMatrix
+				1.0	0.0	0.0
+				0.0	1.0	0.0
+				0.0	0.0	1.0
+			Velocity3D
+				0.0	0.0	0.0
+			Omega3D
+				0.0	0.0	0.0
+			FeatureOrder
+			PrincipalMassMarker
+				Name
+					WristPin_MbDPart_MassMarker
+				Position3D
+					0.0	0.0	0.0
+				RotationMatrix
+					0.0	-0.00314353418998657	-0.999995059084192
+					0.0	0.999995059084192	-0.00314353418998657
+					1.0	0.0	0.0
+				Mass
+					0.036185492502578
+				MomentOfInertias
+					8.14173581308008e-07	9.20016146878044e-06	9.20016146878045e-06
+				Density
+					7900.0
+			RefPoints
+				RefPoint
+					Position3D
+						0.0	0.0	0.0
+					RotationMatrix
+						1.0	0.0	0.0
+						0.0	1.0	0.0
+						0.0	0.0	1.0
+					Markers
+						Marker
+							Name
+								MbDMarker005
+							Position3D
+								0.0	0.0	0.0
+							RotationMatrix
+								1.0	0.0	0.0
+								0.0	1.0	0.0
+								0.0	0.0	1.0
+				RefPoint
+					Position3D
+						0.0	0.0	0.0
+					RotationMatrix
+						1.0	0.0	0.0
+						0.0	1.0	0.0
+						0.0	0.0	1.0
+					Markers
+						Marker
+							Name
+								MbDMarker007
+							Position3D
+								0.0	0.0	0.0
+							RotationMatrix
+								1.0	0.0	0.0
+								0.0	1.0	0.0
+								0.0	0.0	1.0
+			RefCurves
+			RefSurfaces
+	KinematicIJs
+	ConstraintSets
+		Joints
+			RevoluteJoint
+				Name
+					MbDJoint
+				MarkerI
+					/MbDAssembly/Ground_MainBearingBush_MbDPart_MbDMarker
+				MarkerJ
+					/MbDAssembly/Crankshaft_MbDPart/MbDMarker001
+			RevoluteJoint
+				Name
+					MbDJoint001
+				MarkerI
+					/MbDAssembly/Crankshaft_MbDPart/MbDMarker002
+				MarkerJ
+					/MbDAssembly/ConnectingRod_MbDPart/MbDMarker003
+			RevoluteJoint
+				Name
+					MbDJoint002
+				MarkerI
+					/MbDAssembly/ConnectingRod_MbDPart/MbDMarker004
+				MarkerJ
+					/MbDAssembly/WristPin_MbDPart/MbDMarker005
+			FixedJoint
+				Name
+					MbDJoint003
+				MarkerI
+					/MbDAssembly/Piston_MbDPart/MbDMarker006
+				MarkerJ
+					/MbDAssembly/WristPin_MbDPart/MbDMarker007
+			TranslationalJoint
+				Name
+					MbDJoint004
+				MarkerI
+					/MbDAssembly/Ground_CylinderHousing_MbDPart_MbDMarker008
+				MarkerJ
+					/MbDAssembly/Piston_MbDPart/MbDMarker009
+		Motions
+			RotationalMotion
+				Name
+					CrankRotation
+				MotionJoint
+					/MbDAssembly/MbDJoint
+				RotationZ
+					(60)*2*pi/60*time
+		GeneralConstraintSets
+	ForceTorques
+		InLineForceTorque
+			Name
+				CompressorSpring
+			MarkerI
+				/MbDAssembly/Piston_MbDPart/MbDMarker010
+			MarkerJ
+				/MbDAssembly/Ground_CylinderHousing_MbDPart_MbDMarker011
+			tension
+				37699.1118430775*(rIJ(self) - 0.071)
+			twist
+				0
+	ConstantGravity
+		0.0	-9.81	0.0
+	SimulationParameters
+		tstart
+			0.0
+		tend
+			1.0
+		hmin
+			1.0e-09
+		hmax
+			0.1
+		hout
+			0.1
+		errorTol
+			1.0e-08
+	AnimationParameters
+		nframe
+			1000000
+		icurrent
+			2
+		istart
+			2
+		iend
+			1000000
+		isForward
+			true
+		framesPerSecond
+			2.0

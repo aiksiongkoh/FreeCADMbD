@@ -12,6 +12,7 @@
 #include "EndFrame.h"
 #include "SpatialContainerFrame.h"
 #include "MarkerFrame.h"
+#include "MarkerFrameq.h"
 #include "EndFrameq.h"
 #include "EndFramet.h"
 #include "SimulationStoppingError.h"
@@ -59,6 +60,7 @@ MarkerFrame *EndFrame::getMarkerFrame() const
 
 void EndFrame::initEndFrameqt()
 {
+    if (has_s()) throw SimulationStoppingError("Prescribed time motion of a contact frame is not supported.");
     endFramet = EndFramet::With(name.data());
     endFramet->setMarkerFrame(markerFrame);
 }
@@ -70,8 +72,8 @@ void EndFrame::initEndFrameqt2()
 
 void EndFrame::simUpdateAll()
 {
-    // rOeO = rOmO + aAOm*rmem
-    // aAOe = aAOm*aAme;
+    if (contactState_) contactState_->updateLocalFrame();
+    // rOeO = rOmO + aAOm*rmem; aAOe = aAOm*aAme;
     rOeO = markerFrame->rOmO->plusFullColumn(markerFrame->aAOm->timesFullColumn(rmem));
     aAOe = markerFrame->aAOm->timesFullMatrix(aAme);
 }
@@ -165,9 +167,19 @@ FMatDsptr EndFrame::getaBOp() const
     return aBOp();
 }
 
+void EndFrame::validateCopyEndFrameq() const
+{
+    if (has_s()) throw SimulationStoppingError("Copying a contact frame as a fixed-offset frame would lose its parameters.");
+    if (!dynamic_cast<MarkerFrameq*>(markerFrame))
+        throw SimulationStoppingError("Copying as EndFrameq requires a body-dependent marker frame.");
+}
+
 std::shared_ptr<EndFrameq> EndFrame::newCopyEndFrameq()
 {
+    validateCopyEndFrameq();
     auto eFrm = EndFrameq::With();
+    eFrm->rmem = rmem->copy();
+    eFrm->aAme = aAme->copy();
     markerFrame->addEndFrame(eFrm);
     return eFrm;
 }
@@ -194,7 +206,10 @@ std::shared_ptr<EulerParameters<double>> EndFrame::qEOe() const
 
 FColDsptr EndFrame::vOeO() const
 {
-    return markerFrame->vOmO();
+    auto result = markerFrame->vOmO();
+    if (has_qX()) result = result->plusFullColumn(getPartFrame()->aAdotOp()->timesFullColumn(
+        markerFrame->aApm->timesFullColumn(rmem)));
+    return result;
 }
 
 FMatDsptr EndFrame::getprOeOpE() const
@@ -264,7 +279,11 @@ FMatFColDsptr EndFrame::pAOeTpEtimesFullMatrix(FMatDsptr mat) const
 
 FColDsptr EndFrame::aOeO() const
 {
-    return markerFrame->aOmO();
+    if (!has_qX()) return FullColumn<double>::With(3,0.0);
+    auto result = markerFrame->aOmO();
+    if (has_qX()) result = result->plusFullColumn(getPartFrame()->aAddotOp()->timesFullColumn(
+        markerFrame->aApm->timesFullColumn(rmem)));
+    return result;
 }
 
 FMatDsptr EndFrame::pAjOepE(size_t j) const
@@ -272,13 +291,15 @@ FMatDsptr EndFrame::pAjOepE(size_t j) const
     throw SimulationStoppingError("To be implemented.");
 }
 
-FMatDsptr EndFrame::pAjOepET(size_t axis)
+FMatDsptr EndFrame::pAjOepET(size_t axis) const
 {
+    const auto derivatives = getpAOepE();
+    if (!derivatives) return nullptr;
     auto answer = FullMatrix<double>::With(4, 3);
     for (size_t i = 0; i < 4; i++)
     {
         auto answeri = answer->at(i);
-        auto pAOepEi = getpAOepE()->at(i);
+        auto pAOepEi = derivatives->at(i);
         for (size_t j = 0; j < 3; j++)
         {
             auto answerij = pAOepEi->at(j)->at(axis);
@@ -290,20 +311,45 @@ FMatDsptr EndFrame::pAjOepET(size_t axis)
 
 FColFMatDsptr EndFrame::getpAOepE() const
 {
-    // rOeO = rOmO + aAOm*rmem
-    // aAOe = aAOm*aAme;
-    auto pAOepE = std::make_shared<FullColumn<FMatDsptr>>(4);
-    auto mrkFrmc = static_cast<MarkerFrame *>(markerFrame);
-    for (size_t i = 0; i < 4; i++)
-    {
-        auto prOmOpEi = mrkFrmc->prOmOpE()->column(i);
-        auto pAOmpEi = mrkFrmc->pAOmpE()->at(i); // Make a copy
-        pAOepE->atiput(i, pAOmpEi->timesFullMatrix(aAme));
-    }
-    return pAOepE;
+    return nullptr; // No body orientation coordinates on a stationary frame.
 }
 
 FColDsptr EndFrame::omeOeO()
 {
-    return static_cast<MarkerFrame *>(markerFrame)->omeOmO();
+    auto result = markerFrame->omeOmO();
+    if (const auto explicitRotation = getpAOept()) {
+        // The axial vector of (partial A/partial t)*A^T is the
+        // prescribed angular velocity expressed in inertial coordinates.
+        const auto spin = explicitRotation->timesTransposeFullMatrix(aAOe);
+        result = result->plusFullColumn(std::make_shared<FullColumn<double>>(
+            ListD{(spin->at(2)->at(1)-spin->at(1)->at(2))/2,
+                  (spin->at(0)->at(2)-spin->at(2)->at(0))/2,
+                  (spin->at(1)->at(0)-spin->at(0)->at(1))/2}));
+    }
+    return result;
 }
+
+ContactFrameState& EndFrame::contactState() const
+{
+    if (!contactState_) throw SimulationStoppingError("This end frame has no contact parameters.");
+    return *contactState_;
+}
+void EndFrame::prePosIC()
+{
+    if (contactState_) contactState_->prePosIC();
+    Item::prePosIC();
+}
+void EndFrame::prePosKine() { prePosIC(); }
+void EndFrame::preStatic()
+{
+    if (contactState_) contactState_->preStatic();
+    Item::preStatic();
+}
+void EndFrame::preAccIC()
+{
+    if (contactState_) contactState_->preAccIC();
+    Item::preAccIC();
+}
+void EndFrame::postPosIC() { if (contactState_) contactState_->postPosIC(); }
+void EndFrame::postDynStep() { if (contactState_) contactState_->postDynStep(); }
+void EndFrame::postDynOutput() { simUpdateAll(); }

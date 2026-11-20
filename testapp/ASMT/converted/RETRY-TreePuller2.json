@@ -1,0 +1,12 @@
+[
+    {
+        "File":  "TreePuller2.asmt",
+        "Status":  "FAIL",
+        "SourceSHA256":  "D83843102E98A9E8FDA5F490A712FE63AA3F62BD5FE2B8DCD4206FD102DF710C",
+        "ConvertedSHA256":  null,
+        "Details":  "Native converter exit code 1. FAIL: Unnamed item in Markers",
+        "Repairs":  [
+
+                    ]
+    }
+]

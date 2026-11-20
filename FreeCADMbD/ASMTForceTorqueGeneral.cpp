@@ -19,6 +19,17 @@
 
 using namespace MbD;
 
+namespace
+{
+    std::string expressionWithoutIndentation(std::string line)
+    {
+        // Structural tabs belong to the file, not the expression. Retain spaces
+        // and internal/trailing whitespace so exporting does not change text.
+        const auto start = line.find_first_not_of('\t');
+        return start == std::string::npos ? "" : line.substr(start);
+    }
+}
+
 std::shared_ptr<ASMTForceTorqueGeneral> ASMTForceTorqueGeneral::With()
 {
     auto inst = std::make_shared<ASMTForceTorqueGeneral>();
@@ -46,12 +57,14 @@ void ASMTForceTorqueGeneral::storeOnLevel(std::ofstream &os, size_t level)
     storeOnLevelString(os, level + 2, aFIeKe->at(1));
     storeOnLevelString(os, level + 1, "FzOnI");
     storeOnLevelString(os, level + 2, aFIeKe->at(2));
-    storeOnLevelString(os, level + 1, "FxOnI");
+    storeOnLevelString(os, level + 1, "TxOnI");
     storeOnLevelString(os, level + 2, aTIeKe->at(0));
     storeOnLevelString(os, level + 1, "TyOnI");
     storeOnLevelString(os, level + 2, aTIeKe->at(1));
     storeOnLevelString(os, level + 1, "TzOnI");
     storeOnLevelString(os, level + 2, aTIeKe->at(2));
+    storeOnLevelString(os, level + 1, "MarkerK");
+    storeOnLevelString(os, level + 2, markerKSign);
 }
 
 void ASMTForceTorqueGeneral::storeOnTimeSeries(std::ofstream &os)
@@ -162,37 +175,37 @@ void ASMTForceTorqueGeneral::parseASMT(std::vector<std::string> &lines)
 void ASMTForceTorqueGeneral::readFxOnI(std::vector<std::string> &lines)
 {
     readStringNoSpacesOffTopEqualOrThrow(lines, "FxOnI");
-    aFIeKe->atiput(0, popOffTop(lines));
+    aFIeKe->atiput(0, expressionWithoutIndentation(popOffTop(lines)));
 }
 
 void ASMTForceTorqueGeneral::readFyOnI(std::vector<std::string> &lines)
 {
     readStringNoSpacesOffTopEqualOrThrow(lines, "FyOnI");
-    aFIeKe->atiput(1, popOffTop(lines));
+    aFIeKe->atiput(1, expressionWithoutIndentation(popOffTop(lines)));
 }
 
 void ASMTForceTorqueGeneral::readFzOnI(std::vector<std::string> &lines)
 {
     readStringNoSpacesOffTopEqualOrThrow(lines, "FzOnI");
-    aFIeKe->atiput(2, popOffTop(lines));
+    aFIeKe->atiput(2, expressionWithoutIndentation(popOffTop(lines)));
 }
 
 void ASMTForceTorqueGeneral::readTxOnI(std::vector<std::string> &lines)
 {
     readStringNoSpacesOffTopEqualOrThrow(lines, "TxOnI");
-    aTIeKe->atiput(0, popOffTop(lines));
+    aTIeKe->atiput(0, expressionWithoutIndentation(popOffTop(lines)));
 }
 
 void ASMTForceTorqueGeneral::readTyOnI(std::vector<std::string> &lines)
 {
     readStringNoSpacesOffTopEqualOrThrow(lines, "TyOnI");
-    aTIeKe->atiput(1, popOffTop(lines));
+    aTIeKe->atiput(1, expressionWithoutIndentation(popOffTop(lines)));
 }
 
 void ASMTForceTorqueGeneral::readTzOnI(std::vector<std::string> &lines)
 {
     readStringNoSpacesOffTopEqualOrThrow(lines, "TzOnI");
-    aTIeKe->atiput(2, popOffTop(lines));
+    aTIeKe->atiput(2, expressionWithoutIndentation(popOffTop(lines)));
 }
 
 void ASMTForceTorqueGeneral::readMarkerKSign(std::vector<std::string> &lines)

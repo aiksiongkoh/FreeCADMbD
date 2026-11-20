@@ -13,6 +13,7 @@
 namespace MbD {
     class ForceTorqueData;
 
+    // Common ASMT binding for maintained and intermittent contacts.
     class ASMTContact : public ASMTConstraintSet
     {
         //
@@ -22,6 +23,7 @@ namespace MbD {
         void storeOnLevel(std::ofstream& os, size_t level) override;
         void storeOnTimeSeries(std::ofstream& os) override;
         void createMbD() override;
+        void updateFromMbD() override;
 
         std::shared_ptr<std::vector<std::shared_ptr<ForceTorqueData>>> jointSeries;
 

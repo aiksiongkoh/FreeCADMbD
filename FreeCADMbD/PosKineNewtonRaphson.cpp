@@ -82,7 +82,6 @@ void PosKineNewtonRaphson::assignEquationNumbers()
 {
     //"Equation order is q,s,u."
     auto parts = system->parts();
-    //auto contactEndFrames = system->contactEndFrames();
     //auto uHolders = system->uHolders();
     auto constraints = system->allConstraints();
     size_t varNo = 0;
@@ -92,10 +91,8 @@ void PosKineNewtonRaphson::assignEquationNumbers()
         part->iqE(varNo);
         varNo = varNo + 4;
     }
-    //for (auto endFrm : *contactEndFrames) {
-    //    endFrm->is(varNo);
-    //    varNo = varNo + endFrm->sSize();
-    //}
+
+    varNo = system->numberContactParameters(varNo);
     //for (auto uHolder : *uHolders) {
     //    uHolder->iu(varNo);
     //    varNo += 1;

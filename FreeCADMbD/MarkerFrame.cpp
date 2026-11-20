@@ -11,7 +11,6 @@
 #include "MarkerFrame.h"
 #include "SpatialContainerFrame.h"
 #include "PartFrame.h"
-#include "AssemblyFrame.h"
  //#include "EndFrame.h"
 #include "EndFramet.h"
 #include "EulerParameters.h"
@@ -412,6 +411,7 @@ void MarkerFrame::postDynPredictor()
 
 void MarkerFrame::postDynOutput()
 {
+    simUpdateAll();
     CartesianFrame::postDynOutput();
     endFramesDo([&](EndFrmsptr endFrame) {
         endFrame->postDynOutput();
@@ -453,8 +453,7 @@ FColDsptr MarkerFrame::vOeO_of_rmem() const
 FMatDsptr MarkerFrame::prOmOpE() const
 {
     auto prOmOpE = FullMatrix<double>::With(3, 4);
-    auto asmFrmPtr = static_cast<AssemblyFrame*>(partFrame);
-    auto pAOppE = asmFrmPtr->pAOppE();
+    auto pAOppE = partFrame->pAOppE();
     for (size_t i = 0; i < 4; i++)
     {
         auto pAOppEi = pAOppE->at(i);
@@ -466,8 +465,7 @@ FMatDsptr MarkerFrame::prOmOpE() const
 FColFMatDsptr MarkerFrame::pAOmpE() const
 {
     auto pAOmpE = std::make_shared<FullColumn<FMatDsptr>>(4);
-    auto asmFrmPtr = static_cast<AssemblyFrame*>(partFrame);
-    auto pAOppE = asmFrmPtr->pAOppE();
+    auto pAOppE = partFrame->pAOppE();
     for (size_t i = 0; i < 4; i++)
     {
         auto pAOppEi = pAOppE->at(i);

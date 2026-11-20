@@ -188,6 +188,13 @@ FRowDsptr ForceTorqueFunction::pvaluepX(SpatialContainerFrame *partFrame)
             answer->equalSelfPlusFullRowtimes(pkineIJpX, pfpkineIJ);
         }
     }
+    // Velocity-dependent kinematics also change when the marker geometry moves.
+    for (size_t i = 0; i < kinedotIJs->size(); ++i)
+    {
+        auto derivative = kinedotIJs->at(i)->pvaluepX(partFrame);
+        if (derivative)
+            answer->equalSelfPlusFullRowtimes(derivative, pFTpkinedotIJFuncs->at(i)->getValue());
+    }
     // Must not return an empty std::shared_ptr
     return answer;
 }
@@ -204,6 +211,12 @@ FRowDsptr ForceTorqueFunction::pvaluepE(SpatialContainerFrame *partFrame)
         {
             answer->equalSelfPlusFullRowtimes(pkineIJpE, pfpkineIJ);
         }
+    }
+    for (size_t i = 0; i < kinedotIJs->size(); ++i)
+    {
+        auto derivative = kinedotIJs->at(i)->pvaluepE(partFrame);
+        if (derivative)
+            answer->equalSelfPlusFullRowtimes(derivative, pFTpkinedotIJFuncs->at(i)->getValue());
     }
     // Must not return an empty std::shared_ptr
     return answer;

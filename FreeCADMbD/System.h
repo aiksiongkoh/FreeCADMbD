@@ -31,6 +31,7 @@ namespace MbD {
     class Part;
     class AssemblyFrame;
     class JointIJ;
+    class ContactIJ;
     class ConstraintSet;
     class LimitIJ;
     class SystemSolver;
@@ -40,6 +41,7 @@ namespace MbD {
     class ForceTorqueIJ;
     class ExternalSystem;
     class SolverStatistics;
+    class EndFrames;
 
     class System : public Item
     {
@@ -77,6 +79,9 @@ namespace MbD {
         std::shared_ptr<std::vector<std::shared_ptr<Item>>> connectorList() const;
         void addPart(std::shared_ptr<Part> part);
         void addJoint(std::shared_ptr<JointIJ> joint);
+        void addContact(std::shared_ptr<ContactIJ> contact);
+        std::vector<std::shared_ptr<EndFrame>> contactEndFrames() const;
+        size_t numberContactParameters(size_t first) const;
         void addMotion(std::shared_ptr<PrescribedMotion> motion);
         void addLimit(std::shared_ptr<LimitIJ> limit);
         void addForceTorque(std::shared_ptr<ForceTorqueIJ> forTor);
@@ -101,6 +106,7 @@ namespace MbD {
         std::shared_ptr<std::vector<std::shared_ptr<DispIeJeO>>> dispIeJeOs;  //Avoid duplication when used a lot.
         std::shared_ptr<std::vector<std::shared_ptr<DispIeJeKe>>> dispIeJeKes;  //Avoid duplication when used a lot.
         std::shared_ptr<std::vector<std::shared_ptr<JointIJ>>> joints;
+        std::shared_ptr<std::vector<std::shared_ptr<ContactIJ>>> contacts;
         std::shared_ptr<std::vector<std::shared_ptr<PrescribedMotion>>> motions;
         std::shared_ptr<std::vector<std::shared_ptr<LimitIJ>>> limits;
         std::shared_ptr<std::vector<std::shared_ptr<ForceTorqueIJ>>> forcesTorques;

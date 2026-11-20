@@ -2,6 +2,7 @@
 #include <array>
 #include <cmath>
 #include <fstream>
+#include <filesystem>
 #include <iomanip>
 #include <iostream>
 #include <limits>
@@ -14,6 +15,20 @@
 #include <ASMTMarkerTemp.h>
 #include <ASMTConstantGravity.h>
 #include <ASMTTime.h>
+#include <ASMTRefPoint.h>
+#include <ASMTJoint.h>
+#include <ASMTMotion.h>
+#include <ASMTRotationLimit.h>
+#include <ASMTTranslationLimit.h>
+#include <ASMTRevoluteJoint.h>
+#include <ASMTRotationalMotion.h>
+#include <ASMTForceTorqueInLine.h>
+#include <ASMTForceTorqueGeneral.h>
+#include <ASMTGeneralMotion.h>
+#include <MBDynSystem.h>
+#include <MBDynRodJoint.h>
+#include <ForceTorqueData.h>
+#include <PosVelAccData.h>
 #include <GESpMatParPvPrecise.h>
 #include <MomentOfInertiaSolver.h>
 #include <BasicUserFunction.h>
@@ -21,6 +36,11 @@
 #include <EulerAngles.h>
 #include <ExactPendulum.h>
 #include <BasicDAEIntegrator.h>
+#include <DynIntegrator.h>
+#include <SystemSolver.h>
+#include <ForceTorqueIJ.h>
+#include <JointIJ.h>
+#include <ASMTRefItem.h>
 
 using namespace MbD;
 
@@ -798,6 +818,72 @@ TEST(FreeCADMbD, line2PendulumRevJtXYRegression)
     }
 }
 
+TEST(FreeCADMbD, linePendulumRevJtXZRegression)
+{
+    std::array<double, 4> coarseErrors{};
+    for (int idigit : {4, 6}) {
+        SCOPED_TRACE(::testing::Message() << "idigit=" << idigit);
+        auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/linePendulumRevJt_XZ.asmt");
+        ASSERT_EQ(1u, assembly->parts->size());
+        ASSERT_EQ(1u, assembly->joints->size());
+        auto pendulum = assembly->parts->front();
+        auto joint = assembly->joints->front();
+        ASSERT_NE(nullptr, joint->markerI);
+        ASSERT_NE(nullptr, joint->markerJ);
+        EXPECT_EQ("/Assembly1/Marker1", joint->markerI->fullName(""));
+        EXPECT_EQ("/Assembly1/Part1/Marker1", joint->markerJ->fullName(""));
+        ASSERT_EQ(102u, assembly->itimes->size());
+        EXPECT_DOUBLE_EQ(2.0, assembly->itimes->back());
+        EXPECT_EQ(102u, pendulum->dataSeriesIn->size());
+        EXPECT_EQ(102u, joint->dataSeriesIn->size());
+
+        // About the fixed pivot: I_p = I_cm + m*d^2 and theta'' = -m*g*d/I_p*sin(theta).
+        // theta is measured from downward -z toward +x, so omega_y = -theta'.
+        const auto mass = pendulum->principalMassMarker->mass;
+        const auto distance = pendulum->principalMassMarker->position3D->at(0);
+        const auto inertia = pendulum->principalMassMarker->momentOfInertias->at(1) + mass * distance * distance;
+        const auto gravity = -assembly->constantGravity->g->at(2);
+        ASSERT_GT(inertia, 0.0);
+        ASSERT_GT(gravity, 0.0);
+        const auto exact = ExactPendulum(std::numbers::pi / 2.0, 0.0, std::sqrt(mass * gravity * distance / inertia));
+        // Keep the file's 1e-8 default first; tighten to 1e-12 to verify convergence.
+        if (idigit == 6) assembly->simulationParameters->setAllTolForNDigit(idigit);
+        const auto tol = std::pow(10.0, -idigit);
+        std::array<double, 4> errors{};
+        assembly->runDYNAMIC(); // This catches solver errors internally; completion must be checked.
+        ASSERT_EQ(102u, assembly->times->size());
+        EXPECT_NEAR(2.0, assembly->times->back(), 1.0e-12);
+        ASSERT_EQ(assembly->times->size(), pendulum->omeys->size());
+        ASSERT_EQ(assembly->times->size(), pendulum->alpys->size());
+        for (size_t i = 1; i < assembly->times->size(); ++i) {
+            SCOPED_TRACE(::testing::Message() << "sample=" << i << ", time=" << assembly->times->at(i));
+            auto expected = exact.result(assembly->times->at(i));
+            auto rotation = pendulum->getRotationMatrix(i);
+            errors[0] = std::max({errors[0], std::abs(std::sin(expected.theta) - rotation->at(0)->at(0)),
+                std::abs(-std::cos(expected.theta) - rotation->at(2)->at(0))});
+            EXPECT_NEAR(0.0, rotation->at(1)->at(0), 1.0e-10);
+            errors[1] = std::max(errors[1], std::abs(-expected.omega - pendulum->omeys->at(i)));
+            errors[2] = std::max(errors[2], std::abs(-expected.alpha - pendulum->alpys->at(i)));
+            EXPECT_NEAR(0.0, pendulum->xs->at(i), 1.0e-6);
+            EXPECT_NEAR(0.0, pendulum->ys->at(i), 1.0e-10);
+            EXPECT_NEAR(0.0, pendulum->zs->at(i), 1.0e-6);
+            // The bar starts horizontal and stationary: kinetic + gravitational energy is zero.
+            const auto energy = 0.5 * inertia * std::pow(pendulum->omeys->at(i), 2) +
+                mass * gravity * distance * rotation->at(2)->at(0);
+            errors[3] = std::max(errors[3], std::abs(energy) / (mass * gravity * distance));
+        }
+        std::cout << "XZ pendulum idigit=" << idigit << " max direction/omega/alpha/relative-energy errors: "
+            << errors[0] << ", " << errors[1] << ", " << errors[2] << ", " << errors[3] << '\n';
+        // Match the tolerance scaling used by the existing XY pendulum regressions.
+        EXPECT_LE(errors[0], 5.0 * tol);
+        EXPECT_LE(errors[1], 20.0 * tol);
+        EXPECT_LE(errors[2], 300.0 * tol);
+        EXPECT_LE(errors[3], 5.0 * tol);
+        if (idigit == 4) coarseErrors = errors;
+        else for (size_t i = 0; i < errors.size(); ++i) EXPECT_LT(errors[i], 0.2 * coarseErrors[i]);
+    }
+}
+
 TEST(FreeCADMbD, blockPendulumRevJtXYRegression)
 {
     constexpr auto width = 0.02;
@@ -928,6 +1014,367 @@ TEST(FreeCADMbD, quasikine)
     EXPECT_TRUE(true);
 }
 
+TEST(FreeCADMbD, asmtStrictIndentationRejectsBeforeParsing)
+{
+    std::vector<std::string> empty;
+    EXPECT_THROW(ASMTAssembly::With()->parseASMT(empty), std::invalid_argument);
+    std::vector<std::string> truncated{"\tPosition3D"};
+    EXPECT_THROW(ASMTAssembly::With()->parseASMT(truncated), std::invalid_argument);
+    auto valid = ASMTAssembly::linesFromFile(std::string(TEST_DATA_PATH) + "/ASMT/converted/TreePuller2.asmt");
+    valid.erase(valid.begin()); // Assembly was consumed by the caller.
+    const std::vector<std::pair<std::string, int>> cases{
+        {"\tName", -1},
+        {"\t\t\t\tName", 1}, // PrincipalMassMarker field
+        {"\t\t\t\t\tMarkers", -1},
+        {"\t\t\t\t\t\tMarker", -1},
+        {"\t\tInLineForceTorque", 1},
+        {"\t\t\t\tMomentOfInertias", -1},
+    };
+    for (const auto& [target, delta] : cases) {
+        auto lines = valid;
+        auto it = std::find(lines.begin(), lines.end(), target);
+        ASSERT_NE(lines.end(), it) << target;
+        const auto index = static_cast<size_t>(it - lines.begin());
+        if (delta < 0) it->erase(0, 1); else it->insert(0, 1, '\t');
+        const auto malformed = lines;
+        auto assembly = ASMTAssembly::With();
+        assembly->name = "NotParsed";
+        try {
+            assembly->parseASMT(lines);
+            FAIL() << "Malformed indentation accepted for " << target;
+        }
+        catch (const std::invalid_argument& error) {
+            EXPECT_NE(std::string::npos, std::string(error.what()).find("line " + std::to_string(index + 3)));
+            EXPECT_NE(std::string::npos, std::string(error.what()).find("leading tabs"));
+        }
+        EXPECT_EQ(malformed, lines);
+        EXPECT_EQ("NotParsed", assembly->name);
+    }
+    for (const auto& replacement : {std::string(" Name"), std::string("\tName ")}) {
+        auto lines = valid;
+        *std::find(lines.begin(), lines.end(), "\tName") = replacement;
+        EXPECT_THROW(ASMTAssembly::With()->parseASMT(lines), std::invalid_argument);
+    }
+    // Values and saved-result rows must obey nesting too, not just keywords.
+    auto rows = ASMTAssembly::linesFromFile(std::string(TEST_DATA_PATH) + "/ASMT/piston.asmt");
+    rows.erase(rows.begin());
+    auto position = std::find(rows.begin(), rows.end(), "\tPosition3D");
+    ASSERT_NE(rows.end(), position);
+    (position + 1)->insert(0, 1, '\t');
+    EXPECT_THROW(ASMTAssembly::With()->parseASMT(rows), std::invalid_argument);
+    rows = ASMTAssembly::linesFromFile(std::string(TEST_DATA_PATH) + "/ASMT/piston.asmt");
+    rows.erase(rows.begin());
+    auto series = std::find(rows.begin(), rows.end(), "TimeSeries");
+    ASSERT_NE(rows.end(), series);
+    (series + 2)->insert(0, 1, '\t');
+    EXPECT_THROW(ASMTAssembly::With()->parseASMT(rows), std::invalid_argument);
+}
+
+TEST(FreeCADMbD, asmtStrictIndentationChecksFileRoot)
+{
+    const auto path = std::filesystem::current_path() / "asmt-strict-root-test.asmt";
+    {
+        std::ofstream os(path);
+        os << "OndselSolver\n\tAssembly\n";
+    }
+    EXPECT_THROW(ASMTAssembly::assemblyFromFile(path.string()), std::invalid_argument);
+    std::filesystem::remove(path);
+}
+
+TEST(FreeCADMbD, asmtStrictIndentationLoadsConvertedModelsAndEmptyMotionJoint)
+{
+    size_t count = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(std::string(TEST_DATA_PATH) + "/ASMT/converted")) {
+        if (entry.path().extension() != ".asmt") continue;
+        SCOPED_TRACE(entry.path().string());
+        EXPECT_NO_THROW(ASMTAssembly::assemblyFromFile(entry.path().string()));
+        ++count;
+    }
+    EXPECT_GT(count, 0u);
+    auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/runPreDrag.asmt");
+    ASSERT_EQ(2u, assembly->limits->size());
+    for (const auto& limit : *assembly->limits) {
+        EXPECT_TRUE(limit->motionJoint.empty());
+        EXPECT_NE(nullptr, limit->markerI);
+        EXPECT_NE(nullptr, limit->markerJ);
+    }
+}
+
+TEST(FreeCADMbD, asmtStrictIndentationWriterRoundTrip)
+{
+    for (const auto& name : {"robot", "mcpherson"}) {
+        SCOPED_TRACE(name);
+        auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/" + name + ".asmt");
+        const std::string expression = " -3500.0d +\t1000.0d*sin(6.0d*pi*time) \t ";
+        for (const auto& force : *assembly->forcesTorques) {
+            if (auto general = std::dynamic_pointer_cast<ASMTForceTorqueGeneral>(force)) {
+                general->aFIeKe->at(0) = expression;
+                general->aTIeKe->at(0) = "0.123d";
+                general->markerKSign = "J";
+            }
+        }
+        const auto path = std::filesystem::current_path() / (std::string("asmt-strict-roundtrip-") + name + ".asmt");
+        assembly->outputFile(path.string());
+        auto reloaded = ASMTAssembly::assemblyFromFile(path.string());
+        EXPECT_TRUE(assembly->reportComparisonWith(reloaded).empty()) << assembly->reportComparisonWith(reloaded);
+        for (const auto& motion : *reloaded->motions) {
+            if (auto general = std::dynamic_pointer_cast<ASMTGeneralMotion>(motion)) {
+                EXPECT_EQ((std::vector<size_t>{1, 2, 3}), *general->rotationOrder);
+            }
+        }
+        for (const auto& force : *reloaded->forcesTorques) {
+            if (auto general = std::dynamic_pointer_cast<ASMTForceTorqueGeneral>(force)) {
+                EXPECT_EQ(expression, general->aFIeKe->at(0));
+                EXPECT_EQ("0.123d", general->aTIeKe->at(0));
+                EXPECT_EQ("J", general->markerKSign);
+            }
+        }
+        std::filesystem::remove(path);
+    }
+}
+
+TEST(FreeCADMbD, mbdynRodForceResultExport)
+{
+    const std::vector<std::string> models{
+        "/MBDyn/markers.mbd",
+        "/MBDyn/General force using Rod joint/Bungee/MBDCase.mbd"};
+    for (const auto& model : models) {
+        SCOPED_TRACE(model);
+        auto system = MBDynSystem::fromFile(std::string(TEST_DATA_PATH) + model);
+        // Avoid MBDynSystem::runDYNAMIC's companion-file writes beside fixtures.
+        system->createASMT();
+        auto assembly = system->asmtAssembly();
+        const auto end = assembly->simulationParameters->tend;
+        const auto expectedCount = static_cast<size_t>(std::llround(
+            (end - assembly->simulationParameters->tstart) / assembly->simulationParameters->hout)) + 2;
+        assembly->runDYNAMIC();
+        ASSERT_EQ(expectedCount, assembly->times->size());
+        EXPECT_NEAR(end, assembly->times->back(), 1.0e-12);
+        size_t rodCount = 0;
+        for (const auto& joint : *system->joints) {
+            auto rod = std::dynamic_pointer_cast<MBDynRodJoint>(joint);
+            if (!rod) continue;
+            ++rodCount;
+            auto force = std::dynamic_pointer_cast<ASMTForceTorqueInLine>(rod->asmtItem);
+            ASSERT_NE(nullptr, force);
+            ASSERT_EQ(expectedCount, force->dataSeries->size());
+            double peakForce = 0.0;
+            auto markerPosition = [](const std::shared_ptr<ASMTMarker>& marker, size_t i) {
+                // Only bodies have sampled poses. Marker/ref-point offsets are
+                // fixed data, so do not ask them for nonexistent sampled poses.
+                auto* ref = static_cast<ASMTRefItem*>(marker->owner);
+                auto* body = ref->partOrAssembly();
+                auto local = ref->position3D->plusFullColumn(ref->rotationMatrix->timesFullColumn(marker->position3D));
+                // Use the recorded matrix, avoiding a lossy reconstruction from
+                // Bryant angles near the bungee model's Euler singularity.
+                auto pose = std::static_pointer_cast<PosVelAccData>(body->dataSeries->at(i));
+                return pose->rFfF->plusFullColumn(pose->aAFf->timesFullColumn(local));
+            };
+            for (size_t i = 0; i < expectedCount; ++i) {
+                // Independent constitutive check: F_I = k(l-l0) (r_J-r_I)/l.
+                // The zero-twist rod has no applied couple at its marker.
+                auto delta = markerPosition(force->markerJ, i)->minusFullColumn(markerPosition(force->markerI, i));
+                auto length = delta->length();
+                ASSERT_GT(length, 0.0);
+                auto analytic = delta->times(rod->stiffness * (length - rod->rodLength) / length);
+                auto data = std::dynamic_pointer_cast<ForceTorqueData>(force->dataSeries->at(i));
+                ASSERT_NE(nullptr, data);
+                for (size_t axis = 0; axis < 3; ++axis) {
+                    EXPECT_NEAR(analytic->at(axis), data->aFIO->at(axis), 1.0e-6 * std::max(1.0, analytic->length()));
+                    EXPECT_NEAR(0.0, data->aTIO->at(axis), 1.0e-12);
+                }
+                peakForce = std::max(peakForce, data->aFIO->length());
+            }
+            if (model.find("Bungee") != std::string::npos) EXPECT_GT(peakForce, 1.0);
+
+            const auto file = std::filesystem::current_path() / "mbdyn-rod-force-export-test.asmt";
+            std::string firstExport;
+            for (int repeat = 0; repeat < 2; ++repeat) {
+                // The serializer must rebuild these caches from actual records;
+                // neither empty caches nor repeated exports may lose samples.
+                if (repeat == 0) { force->cFIO->clear(); force->cTIO->clear(); }
+                { std::ofstream os(file); os << std::setprecision(17); force->storeOnTimeSeries(os); }
+                std::ifstream input(file);
+                std::string text((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+                if (repeat == 0) firstExport = text; else EXPECT_EQ(firstExport, text);
+                std::istringstream rows(text);
+                std::string line;
+                ASSERT_TRUE(static_cast<bool>(std::getline(rows, line))); // Series header.
+                const std::array<std::string, 6> labels{"FXonI", "FYonI", "FZonI", "TXonI", "TYonI", "TZonI"};
+                for (size_t row = 0; row < labels.size(); ++row) {
+                    ASSERT_TRUE(static_cast<bool>(std::getline(rows, line)));
+                    std::istringstream values(line);
+                    std::string label;
+                    values >> label;
+                    EXPECT_EQ(labels[row], label);
+                    double value;
+                    size_t count = 0;
+                    while (values >> value) {
+                        ASSERT_LT(count, expectedCount);
+                        EXPECT_TRUE(std::isfinite(value));
+                        auto record = std::static_pointer_cast<ForceTorqueData>(force->dataSeries->at(count));
+                        const auto reference = row < 3 ? record->aFIO->at(row) : record->aTIO->at(row - 3);
+                        EXPECT_DOUBLE_EQ(reference, value);
+                        ++count;
+                    }
+                    EXPECT_EQ(expectedCount, count);
+                }
+            }
+            std::filesystem::remove(file);
+        }
+        ASSERT_EQ(1u, rodCount);
+        const auto file = std::filesystem::current_path() / "mbdyn-rod-assembly-export-test.asmt";
+        assembly->outputFile(file.string());
+        auto loaded = ASMTAssembly::assemblyFromFile(file.string());
+        ASSERT_EQ(1u, loaded->forcesTorques->size());
+        EXPECT_EQ(expectedCount, loaded->forcesTorques->front()->dataSeriesIn->size());
+        EXPECT_EQ(expectedCount, loaded->itimes->size());
+        std::filesystem::remove(file);
+    }
+}
+
+TEST(FreeCADMbD, asmtLimitsResolveMarkersDuringRead)
+{
+    auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/pistonWithLimits.asmt");
+    ASSERT_EQ(2u, assembly->limits->size());
+    auto rotation = std::dynamic_pointer_cast<ASMTRotationLimit>(assembly->limits->at(0));
+    auto translation = std::dynamic_pointer_cast<ASMTTranslationLimit>(assembly->limits->at(1));
+    ASSERT_NE(nullptr, rotation);
+    ASSERT_NE(nullptr, translation);
+    EXPECT_EQ(assembly.get(), rotation->owner);
+    EXPECT_EQ(assembly.get(), translation->owner);
+    ASSERT_NE(nullptr, rotation->markerI);
+    ASSERT_NE(nullptr, rotation->markerJ);
+    ASSERT_NE(nullptr, translation->markerI);
+    ASSERT_NE(nullptr, translation->markerJ);
+    EXPECT_EQ("/Assembly1/Marker2", rotation->markerI->fullName(""));
+    EXPECT_EQ("/Assembly1/Part1/Marker1", rotation->markerJ->fullName(""));
+    EXPECT_EQ("/Assembly1/Part3/Marker2", translation->markerI->fullName(""));
+    EXPECT_EQ("/Assembly1/Marker1", translation->markerJ->fullName(""));
+    EXPECT_EQ("0.0", rotation->limit);
+    EXPECT_EQ("=>", rotation->type);
+    EXPECT_EQ("1.2", translation->limit);
+    EXPECT_EQ("=<", translation->type);
+}
+
+TEST(FreeCADMbD, asmtFloatingPointOutput)
+{
+    auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/piston.asmt");
+    EXPECT_DOUBLE_EQ(30.0, assembly->animationParameters->framesPerSecond);
+    assembly->runDYNAMIC();
+    // With simulation results present, serialization uses the first sample.
+    assembly->xs->at(0) = 0.0;
+    assembly->ys->at(0) = -2.0;
+    assembly->zs->at(0) = 1.25;
+    assembly->simulationParameters->tstart = -0.0;
+    assembly->simulationParameters->tend = 42.0;
+    assembly->simulationParameters->hmin = 1.0e-100;
+    assembly->simulationParameters->hmax = 1.0e100;
+    assembly->simulationParameters->hout = std::nextafter(1.0, 2.0);
+    assembly->animationParameters->nframe = 42;
+    assembly->animationParameters->framesPerSecond = 29.75;
+    const auto path = std::filesystem::current_path() / "asmt-float-output-test.asmt";
+    assembly->outputFile(path.string());
+    std::ifstream output(path);
+    ASSERT_TRUE(output.is_open());
+    std::string actual((std::istreambuf_iterator<char>(output)), std::istreambuf_iterator<char>());
+    EXPECT_NE(std::string::npos, actual.find("Position3D\n\t\t0.0\t-2.0\t1.25\n"));
+    EXPECT_NE(std::string::npos, actual.find("\t\t1.0\t0.0\t0.0\n"));
+    EXPECT_NE(std::string::npos, actual.find("tstart\n\t\t\t-0.0\n"));
+    EXPECT_NE(std::string::npos, actual.find("tend\n\t\t\t42.0\n"));
+    EXPECT_NE(std::string::npos, actual.find("hmin\n\t\t\t1.0e-100\n"));
+    EXPECT_NE(std::string::npos, actual.find("hmax\n\t\t\t1.0e+100\n"));
+    EXPECT_NE(std::string::npos, actual.find("hout\n\t\t\t1.0000000000000002\n"));
+    EXPECT_NE(std::string::npos, actual.find("nframe\n\t\t\t42\n"));
+    EXPECT_NE(std::string::npos, actual.find("framesPerSecond\n\t\t\t29.75\n"));
+    EXPECT_NE(std::string::npos, actual.find("Number\tInput\t1\t2\t"));
+    EXPECT_NE(std::string::npos, actual.find("X\t0.0\t0.0\t"));
+    auto reloaded = ASMTAssembly::assemblyFromFile(path.string());
+    EXPECT_DOUBLE_EQ(assembly->simulationParameters->hout, reloaded->simulationParameters->hout);
+    EXPECT_DOUBLE_EQ(1.0e-100, reloaded->simulationParameters->hmin);
+    EXPECT_DOUBLE_EQ(1.0e100, reloaded->simulationParameters->hmax);
+    EXPECT_DOUBLE_EQ(29.75, reloaded->animationParameters->framesPerSecond);
+    EXPECT_TRUE(assembly->animationParameters->reportComparisonWith(reloaded->animationParameters).empty());
+    reloaded->animationParameters->framesPerSecond = 29.5;
+    EXPECT_NE(std::string::npos, assembly->animationParameters->reportComparisonWith(reloaded->animationParameters).find("framesPerSecond"));
+    output.close();
+    std::filesystem::remove(path);
+}
+
+TEST(FreeCADMbD, asmtSectionsOrderedByName)
+{
+    auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/piston.asmt");
+    // Marker owners are observing pointers; retain the original parts while testing copies.
+    auto originalParts = *assembly->parts;
+    for (const auto& motion : *assembly->motions)
+        motion->initMarkers();
+    auto force = ASMTForceTorqueInLine::With();
+    force->markerI = assembly->joints->front()->markerI;
+    force->markerJ = assembly->joints->front()->markerJ;
+    assembly->addForceTorque(force);
+
+    const std::vector<std::string> inputNames{"Zulu", "Alpha2", "Alpha10", "alpha", "Alpha2"};
+    const std::vector<std::string> expectedNames{"Alpha10", "Alpha2", "Alpha2", "Zulu", "alpha"};
+    const auto path = std::filesystem::current_path() / "asmt-name-order-test.asmt";
+    auto checkSection = [&](auto items, auto prototype, auto writeSection, size_t nameLevel = 2) {
+        using ItemType = std::decay_t<decltype(*prototype)>;
+        items->clear();
+        for (const auto& name : inputNames) {
+            auto item = std::make_shared<ItemType>(*prototype);
+            item->setName(name);
+            items->push_back(item);
+        }
+        auto original = *items;
+        {
+            std::ofstream os(path);
+            writeSection(os);
+        }
+        std::ifstream is(path);
+        std::vector<std::string> actualNames;
+        std::string line;
+        while (std::getline(is, line)) {
+            if (line == std::string(nameLevel, '\t') + "Name" && std::getline(is, line)) {
+                actualNames.push_back(line.substr(nameLevel + 1));
+            }
+        }
+        EXPECT_EQ(expectedNames, actualNames);
+        EXPECT_EQ(original, *items);
+    };
+    checkSection(assembly->parts, assembly->parts->front(), [&](auto& os) { assembly->storeOnLevelParts(os, 0); });
+    auto joint = std::dynamic_pointer_cast<ASMTRevoluteJoint>(assembly->joints->front());
+    auto motion = std::dynamic_pointer_cast<ASMTRotationalMotion>(assembly->motions->front());
+    ASSERT_NE(nullptr, joint);
+    ASSERT_NE(nullptr, motion);
+    checkSection(assembly->joints, joint, [&](auto& os) { assembly->storeOnLevelJoints(os, 0); });
+    checkSection(assembly->motions, motion, [&](auto& os) { assembly->storeOnLevelMotions(os, 0); });
+    checkSection(assembly->forcesTorques, force, [&](auto& os) { assembly->storeOnLevelForceTorques(os, 0); });
+    auto refPoint = assembly->refPoints->front();
+    checkSection(refPoint->markers, refPoint->markers->front(), [&](auto& os) { refPoint->storeOnLevel(os, 0); }, 3);
+    std::filesystem::remove(path);
+}
+
+TEST(FreeCADMbD, asmtCombinedOutputOrdersOriginalText)
+{
+    const std::string first = "\t\tPart\n\t\t\tName\n\t\t\t\tAlpha\n\t\t\tPosition3D\n\t\t\t\t1.234567890123456789e-10\n";
+    const std::string last = "\t\tPart\n\t\t\tName\n\t\t\t\tZulu\n\t\t\tPosition3D\n\t\t\t\t9.876543210987654321e+10\n";
+    const std::string header = "OndselSolver\nAssembly\n\tParts\n";
+    const std::string results = "TimeSeries\ncalculated results\n";
+    const auto inputPath = std::filesystem::current_path() / "asmt-name-order-input.asmt";
+    {
+        std::ofstream input(inputPath);
+        input << header << last << first << "TimeSeries\nold results\n";
+        std::ofstream calculated("tempAssembly.asmt");
+        calculated << "unused initial conditions\n" << results;
+    }
+    auto assembly = ASMTAssembly::With();
+    assembly->inFileName = inputPath.string();
+    assembly->combineInputInitialConditionsWithCalculationResults();
+    std::ifstream output("tempAssembly2.asmt");
+    std::string actual((std::istreambuf_iterator<char>(output)), std::istreambuf_iterator<char>());
+    EXPECT_EQ(header + first + last + results, actual);
+    std::filesystem::remove(inputPath);
+}
+
 TEST(FreeCADMbD, piston)
 {
     ASMTAssembly::readWriteDynFile(std::string(TEST_DATA_PATH) + "/ASMT/piston.asmt");
@@ -968,6 +1415,14 @@ TEST(FreeCADMbD, pistonKineRegression)
     EXPECT_NEAR(5.0265482457437, piston->vys->at(last), 1.0e-5);
     EXPECT_NEAR(24.65727399679, piston->ays->at(last), 2.0e-3);
     EXPECT_NEAR(-1.5707963267949, piston->bryxs->at(last), 1.0e-12);
+}
+
+TEST(FreeCADMbD, SliderCrankCompressor)
+{
+    auto assembly = ASMTAssembly::readWriteDynFile(std::string(TEST_DATA_PATH) + "/ASMT/sliderCrankCompressor.asmt");
+    // runDYNAMIC catches SimulationStoppingError, so check that it actually finished.
+    ASSERT_FALSE(assembly->times->empty());
+    EXPECT_NEAR(1.0, assembly->times->back(), 1.0e-12);
 }
 
 TEST(FreeCADMbD, Springs)
@@ -1060,8 +1515,100 @@ TEST(FreeCADMbD, wobpump)
 
 TEST(FreeCADMbD, mcphersonX)
 {
-    ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/mcphersonX.asmt");
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/mcphersonX.asmt");
+    ASSERT_EQ(52u, assembly->times->size());
+    EXPECT_NEAR(1.0, assembly->times->back(), 1.0e-12);
+}
+
+TEST(FreeCADMbD, mcphersonPrescribedMotions)
+{
+    auto assembly = ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/mcpherson.asmt");
+    ASSERT_EQ(52u, assembly->times->size()); // input state plus 51 output samples
+    EXPECT_NEAR(1.0, assembly->times->back(), 1.0e-12);
+    auto rack = assembly->partNamed("/mcpherson/rack");
+    auto wheel = assembly->partNamed("/mcpherson/wheel");
+    auto carrier = assembly->partNamed("/mcpherson/wheelasm");
+    auto spin = std::find_if(assembly->joints->begin(), assembly->joints->end(), [](auto j) { return j->name == "Joint8"; });
+    ASSERT_NE(assembly->joints->end(), spin);
+    auto marker = (*spin)->markerI;
+    auto ref = static_cast<ASMTRefItem*>(marker->owner);
+    auto localAxis = ref->rotationMatrix->timesFullMatrix(marker->rotationMatrix)->timesFullColumn(std::make_shared<FullColumn<double>>(ListD{0.0, 0.0, 1.0}));
+    for (size_t i = 1; i < assembly->times->size(); ++i) {
+        const auto time = assembly->times->at(i);
+        SCOPED_TRACE(::testing::Message() << "time=" << time);
+        // Derivatives of the prescribed rack displacement, independently of stored results.
+        EXPECT_NEAR(-0.05 + 0.1 * std::sin(2.0 * std::numbers::pi * time), rack->xs->at(i), 1.0e-5);
+        EXPECT_NEAR(0.2 * std::numbers::pi * std::cos(2.0 * std::numbers::pi * time), rack->vxs->at(i), 1.0e-3);
+        EXPECT_NEAR(-0.4 * std::numbers::pi * std::numbers::pi * std::sin(2.0 * std::numbers::pi * time), rack->axs->at(i), 2.0e-2);
+        auto axis = carrier->getRotationMatrix(i)->timesFullColumn(localAxis);
+        const auto relativeSpin = (wheel->omexs->at(i) - carrier->omexs->at(i)) * axis->at(0) +
+            (wheel->omeys->at(i) - carrier->omeys->at(i)) * axis->at(1) +
+            (wheel->omezs->at(i) - carrier->omezs->at(i)) * axis->at(2);
+        EXPECT_NEAR(-12.0 * std::numbers::pi, relativeSpin, 1.0e-3);
+    }
+}
+
+TEST(FreeCADMbD, mcphersonConstraintAndDamperJacobians)
+{
+    auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/mcpherson.asmt");
+    assembly->simulationParameters->tend = 0.0; // initialize without integration
+    assembly->runDYNAMIC();
+    ASSERT_FALSE(assembly->times->empty());
+    auto system = assembly->mbdSystem->systemSolver;
+    auto dynamics = DynIntegrator::With();
+    dynamics->setSystem(system.get());
+    dynamics->assignEquationNumbers();
+    system->partsJointsMotionsLimitsForcesTorquesDo([](auto item) { item->useEquationNumbers(); });
+    dynamics->preRun();
+    const auto n = dynamics->neqn;
+    auto state = FullColumn<double>::With(n, 0.0);
+    auto rate = FullColumn<double>::With(n, 0.0);
+    dynamics->fillY(state);
+    dynamics->fillYdot(rate);
+    auto update = [&](auto q, auto v) {
+        dynamics->y(q);
+        dynamics->ydot(v);
+        dynamics->updateForDAECorrector();
+    };
+    update(state, rate);
+    std::vector<std::shared_ptr<Item>> targets;
+    for (auto joint : *assembly->mbdSystem->joints) if (joint->name == "/mcpherson/Joint7") targets.push_back(joint);
+    for (auto force : *assembly->mbdSystem->forcesTorques) if (force->name == "/mcpherson/Force1") targets.push_back(force);
+    ASSERT_EQ(2u, targets.size());
+    // Independently differentiate F(q, qdot), with dqdot/dq = alpha as in a BDF corrector.
+    // These checks exercise every matrix entry for the affected joint and spring/damper.
+    constexpr auto alpha = 10.0;
+    for (auto item : targets) {
+        SCOPED_TRACE(item->name);
+        auto jacobian = std::make_shared<SparseMatrix<double>>(n, n);
+        auto rateJacobian = std::make_shared<SparseMatrix<double>>(n, n);
+        item->fillpFpy(jacobian);
+        item->fillpFpydot(rateJacobian);
+        rateJacobian->magnifySelf(alpha);
+        jacobian = jacobian->plusSparseMatrix(rateJacobian);
+        double maxScaledError = 0.0;
+        for (size_t j = 0; j < n; ++j) {
+            const auto step = 1.0e-6 * std::max(std::abs(state->at(j)), 1.0e-3);
+            auto plusState = state->copy(), minusState = state->copy();
+            auto plusRate = rate->copy(), minusRate = rate->copy();
+            plusState->at(j) += step; minusState->at(j) -= step;
+            plusRate->at(j) += alpha * step; minusRate->at(j) -= alpha * step;
+            auto plus = FullColumn<double>::With(n, 0.0), minus = FullColumn<double>::With(n, 0.0);
+            update(plusState, plusRate); item->fillDynError(plus);
+            update(minusState, minusRate); item->fillDynError(minus);
+            update(state, rate);
+            for (size_t i = 0; i < n; ++i) {
+                const auto row = jacobian->at(i);
+                const auto found = row->find(j);
+                const auto analytic = found == row->end() ? 0.0 : found->second;
+                const auto numeric = (plus->at(i) - minus->at(i)) / (2.0 * step);
+                const auto error = std::abs(analytic - numeric) / std::max({1.0, std::abs(analytic), std::abs(numeric)});
+                ASSERT_TRUE(std::isfinite(error));
+                maxScaledError = std::max(maxScaledError, error);
+            }
+        }
+        EXPECT_LT(maxScaledError, 1.0e-4);
+    }
 }
 
 TEST(FreeCADMbD, torsionSprDmpTol8)

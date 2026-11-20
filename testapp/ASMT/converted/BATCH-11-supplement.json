@@ -1,0 +1,12 @@
+[
+    {
+        "File":  "TreePuller20260116c.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "861BF9CCE7B380FDA4FAB1B19F3F6B3CB1C4A348F42DB4EB8492C3C7D374EA3F",
+        "ConvertedSHA256":  "6293F6413F6072B1FF9D40C86DBDAF231AF5E094DF3281E83BACBEDB62F2AED7",
+        "Details":  "PASS TreePuller20260116c.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 202 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    }
+]

@@ -10,6 +10,7 @@
 
 #include "AnyGeneralSpline.h"
 #include "FullMatrix.h"
+#include <optional>
 
 namespace MbD {
     class GeneralSpline : public AnyGeneralSpline
@@ -25,6 +26,8 @@ namespace MbD {
         Symsptr differentiateWRTx() override;
         void arguments(Symsptr args) override;
         void initxdegreexsys(Symsptr arg, size_t order, std::shared_ptr<std::vector<double>> xarr, std::shared_ptr<std::vector<double>> yarr);
+        void initxdegreexsys(Symsptr arg, size_t order, std::shared_ptr<std::vector<double>> xarr,
+            std::shared_ptr<std::vector<double>> yarr, std::optional<bool> cyclic);
         void computeDerivatives();
         bool isCyclic() const;
         double derivativeAt(size_t derivativeOrder, double arg);
@@ -44,6 +47,8 @@ namespace MbD {
         FMatDsptr derivs;
         size_t degree = SIZE_MAX, index = SIZE_MAX;
         double delta = std::numeric_limits<double>::min();
+    private:
+        std::optional<bool> cyclic_;
     };
 }
 

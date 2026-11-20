@@ -18,9 +18,10 @@ namespace MbD {
         DispIetJeqKet() {}
         DispIetJeqKet(EndFrmsptr frmi, EndFrmsptr frmj) : DispIeJeqKe(frmi, frmj) {}
         DispIetJeqKet(EndFrmsptr frmi, EndFrmsptr frmj, EndFrmsptr frmk) : DispIeJeqKe(frmi, frmj, frmk) {}
-        static std::shared_ptr<DispIetJeqKet> With(EndFrmsptr frmi, EndFrmsptr frmj);
+        static std::shared_ptr<DispIetJeqKet> With(EndFrmsptr frmi, EndFrmsptr frmj, EndFrmsptr frmk = nullptr);
 
         void calcpVectorpt() override;
+        void simUpdateAll() override;
         void calcppVectorpXJpt() override;
         void calcppVectorpEJpt() override;
         void calcppVectorptpt() override;

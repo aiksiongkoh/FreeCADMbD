@@ -11,10 +11,13 @@
 #include "EndFramet.h"
 #include "EndFrameqt.h"
 #include "DispIeqJeKeq.h"
+#include "DispIeqJeqKe.h"
 #include "DispIeqJeqKeq.h"
 #include "DispIeqtJeqKeqt.h"
 #include "DispIeJeqKe.h"
 #include "DispIetJeqKet.h"
+#include "DispIeqsJeqsKeqs.h"
+#include "DispIesJeqsKes.h"
 #include "SimulationStoppingError.h"
 #include "System.h"
 
@@ -22,6 +25,15 @@ using namespace MbD;
 
 std::shared_ptr<DispIeJeKe> DispIeJeKe::With(EndFrmsptr frmi, EndFrmsptr frmj, EndFrmsptr frmk)
 {
+    if (!frmi || !frmj)
+        throw SimulationStoppingError("Displacement requires two end frames.");
+    if (!frmk) frmk = frmi;
+    if ((frmi && frmi->has_s()) || (frmj && frmj->has_s()) || (frmk && frmk->has_s())) {
+        auto reference = frmk ? frmk : frmi;
+        if (frmi && frmj && reference && !frmi->has_qX() && frmj->has_qX() && !reference->has_qX())
+            return DispIesJeqsKes::With(frmi,frmj,reference);
+        return DispIeqsJeqsKeqs::With(frmi,frmj,frmk);
+    }
     const auto factoryName = "DispIeJeKe::With";
     std::shared_ptr<DispIeJeKe> inst;
     if (std::dynamic_pointer_cast<EndFrameqt>(frmi)) {
@@ -29,6 +41,8 @@ std::shared_ptr<DispIeJeKe> DispIeJeKe::With(EndFrmsptr frmi, EndFrmsptr frmj, E
             throwUnsupportedFrameCombination(factoryName);
         }
         else if (std::dynamic_pointer_cast<EndFrameq>(frmj)) {
+            if (!std::dynamic_pointer_cast<EndFrameqt>(frmk))
+                throwUnsupportedFrameCombination(factoryName);
             inst = std::make_shared<DispIeqtJeqKeqt>(frmi, frmj, frmk);
         }
         else if (std::dynamic_pointer_cast<EndFramet>(frmj)) {
@@ -43,15 +57,19 @@ std::shared_ptr<DispIeJeKe> DispIeJeKe::With(EndFrmsptr frmi, EndFrmsptr frmj, E
             throwUnsupportedFrameCombination(factoryName);
         }
         else if (std::dynamic_pointer_cast<EndFrameq>(frmj)) {
-            assert(frmk->has_qX());
-            inst = std::make_shared<DispIeqJeqKeq>(frmi, frmj, frmk);
+            if (std::dynamic_pointer_cast<EndFrameqt>(frmk) || std::dynamic_pointer_cast<EndFramet>(frmk))
+                throwUnsupportedFrameCombination(factoryName);
+            if (frmk->has_qX()) inst = std::make_shared<DispIeqJeqKeq>(frmi, frmj, frmk);
+            else inst = std::make_shared<DispIeqJeqKe>(frmi, frmj, frmk);
         }
         else if (std::dynamic_pointer_cast<EndFramet>(frmj)) {
             throwUnsupportedFrameCombination(factoryName);
         }
         else if (std::dynamic_pointer_cast<EndFrame>(frmj)) {
-            assert(frmk->has_qX());
-            inst = std::make_shared<DispIeqJeKeq>(frmi, frmj, frmk);
+            if (std::dynamic_pointer_cast<EndFrameqt>(frmk) || std::dynamic_pointer_cast<EndFramet>(frmk))
+                throwUnsupportedFrameCombination(factoryName);
+            if (frmk->has_qX()) inst = std::make_shared<DispIeqJeKeq>(frmi, frmj, frmk);
+            else inst = std::make_shared<DispIeqJeKe>(frmi, frmj, frmk);
         }
     }
     else if (std::dynamic_pointer_cast<EndFramet>(frmi)) {
@@ -59,7 +77,8 @@ std::shared_ptr<DispIeJeKe> DispIeJeKe::With(EndFrmsptr frmi, EndFrmsptr frmj, E
             throwUnsupportedFrameCombination(factoryName);
         }
         else if (std::dynamic_pointer_cast<EndFrameq>(frmj)) {
-            assert(!frmk->has_qX());
+            if (!std::dynamic_pointer_cast<EndFramet>(frmk))
+                throwUnsupportedFrameCombination(factoryName);
             inst = std::make_shared<DispIetJeqKet>(frmi, frmj, frmk);
         }
         else if (std::dynamic_pointer_cast<EndFramet>(frmj)) {
@@ -74,7 +93,8 @@ std::shared_ptr<DispIeJeKe> DispIeJeKe::With(EndFrmsptr frmi, EndFrmsptr frmj, E
             throwUnsupportedFrameCombination(factoryName);
         }
         else if (std::dynamic_pointer_cast<EndFrameq>(frmj)) {
-            assert(!frmk->has_qX());
+            if (frmk->has_qX() || std::dynamic_pointer_cast<EndFramet>(frmk))
+                throwUnsupportedFrameCombination(factoryName);
             inst = std::make_shared<DispIeJeqKe>(frmi, frmj, frmk);
         }
         else if (std::dynamic_pointer_cast<EndFramet>(frmj)) {
@@ -84,24 +104,28 @@ std::shared_ptr<DispIeJeKe> DispIeJeKe::With(EndFrmsptr frmi, EndFrmsptr frmj, E
             throwUnsupportedFrameCombination(factoryName);
         }
     }
-    assert(inst);
+    if (!inst) throwUnsupportedFrameCombination(factoryName);
     inst->initialize();
     return inst;
 }
 
 void DispIeJeKe::initialize()
 {
+    Kinematic::initialize();
+    if (!eFrmI || !eFrmJ || !eFrmK)
+        throw SimulationStoppingError("Displacement requires end frames I, J, and K.");
     dispIeJeO = DispIeJeO::With(geteFrmI(), geteFrmJ());
     dispIeJeO->owner = this;
 }
 
 void DispIeJeKe::initializeGlobally()
 {
-    //Do nothing.
+    dispIeJeO->initializeGlobally();
 }
 
 void DispIeJeKe::simUpdateAll()
 {
+    dispIeJeO->simUpdateAll();
     calcVector();
 }
 
@@ -163,12 +187,12 @@ FMatDsptr DispIeJeKe::getppCompipEJpEJ(size_t axis)
 
 FColDsptr DispIeJeKe::getpVectorpt()
 {
-    return FColDsptr();
+    return FullColumn<double>::With(3, 0.0);
 }
 
 FColDsptr DispIeJeKe::getppVectorptpt()
 {
-    return FColDsptr();
+    return FullColumn<double>::With(3, 0.0);
 }
 
 bool DispIeJeKe::hasSameEndFrms(const std::shared_ptr<KinematicVectorIeJe> other) const
@@ -190,4 +214,109 @@ void DispIeJeKe::useUniqueDispIeJeO()
     else {
         dispIeJeO = *it;
     }
+}
+
+FMatFColDsptr DispIeJeKe::getppVectorpXIpXI()
+{
+    return dispIeJeO->getppVectorpXIpXI();
+}
+
+FMatFColDsptr DispIeJeKe::getppVectorpXIpEI()
+{
+    return dispIeJeO->getppVectorpXIpEI();
+}
+
+FMatFColDsptr DispIeJeKe::getppVectorpEIpEI()
+{
+    return dispIeJeO->getppVectorpEIpEI();
+}
+
+FMatFColDsptr DispIeJeKe::getppVectorpXIpXJ()
+{
+    return dispIeJeO->getppVectorpXIpXJ();
+}
+
+FMatFColDsptr DispIeJeKe::getppVectorpXIpEJ()
+{
+    return dispIeJeO->getppVectorpXIpEJ();
+}
+
+FMatFColDsptr DispIeJeKe::getppVectorpEIpXJ()
+{
+    return dispIeJeO->getppVectorpEIpXJ();
+}
+
+FMatFColDsptr DispIeJeKe::getppVectorpEIpEJ()
+{
+    return dispIeJeO->getppVectorpEIpEJ();
+}
+
+FMatFColDsptr DispIeJeKe::getppVectorpXJpXJ()
+{
+    return dispIeJeO->getppVectorpXJpXJ();
+}
+
+FMatFColDsptr DispIeJeKe::getppVectorpXJpEJ()
+{
+    return dispIeJeO->getppVectorpXJpEJ();
+}
+
+FMatFColDsptr DispIeJeKe::getppVectorpEJpEJ()
+{
+    return dispIeJeO->getppVectorpEJpEJ();
+}
+
+FMatDsptr DispIeJeKe::getpVectorpEK()
+{
+    return nullptr; // Fixed K; moving-K subclasses supply this derivative.
+}
+
+FMatFColDsptr DispIeJeKe::getppVectorpXIpEK()
+{
+    return nullptr; // Fixed K.
+}
+
+FMatFColDsptr DispIeJeKe::getppVectorpEIpEK()
+{
+    return nullptr; // Fixed K.
+}
+
+FMatFColDsptr DispIeJeKe::getppVectorpXJpEK()
+{
+    return nullptr; // Fixed K.
+}
+
+FMatFColDsptr DispIeJeKe::getppVectorpEJpEK()
+{
+    return nullptr; // Fixed K.
+}
+
+FMatFColDsptr DispIeJeKe::getppVectorpEKpEK()
+{
+    return nullptr; // Fixed K.
+}
+
+FMatDsptr DispIeJeKe::getppVectorpXIpt()
+{
+    return eFrmI->has_qX() ? FullMatrix<double>::With(3, 3) : nullptr;
+}
+
+FMatDsptr DispIeJeKe::getppVectorpEIpt()
+{
+    return eFrmI->has_qX() ? FullMatrix<double>::With(3, 4) : nullptr;
+}
+
+FMatDsptr DispIeJeKe::getppVectorpXJpt()
+{
+    return eFrmJ->has_qX() ? FullMatrix<double>::With(3, 3) : nullptr;
+}
+
+FMatDsptr DispIeJeKe::getppVectorpEJpt()
+{
+    return eFrmJ->has_qX() ? FullMatrix<double>::With(3, 4) : nullptr;
+}
+
+FMatDsptr DispIeJeKe::getppVectorpEKpt()
+{
+    return eFrmK->has_qX() ? FullMatrix<double>::With(3, 4) : nullptr;
 }

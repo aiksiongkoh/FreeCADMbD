@@ -220,6 +220,8 @@ Assembly
 					/bug3.iam/s430if1:1/Flush:11(Planar):MarkerI
 				MarkerJ
 					/bug3.iam/Flush:11(Planar):MarkerJ
+				offset
+					0.0
 			PlanarJoint
 				Name
 					Flush:12(Planar)
@@ -227,6 +229,8 @@ Assembly
 					/bug3.iam/Flush:12(Planar):MarkerI
 				MarkerJ
 					/bug3.iam/s430if1:1/Flush:12(Planar):MarkerJ
+				offset
+					0.0
 			PlanarJoint
 				Name
 					Mate:37(Planar)
@@ -234,6 +238,8 @@ Assembly
 					/bug3.iam/Mate:37(Planar):MarkerI
 				MarkerJ
 					/bug3.iam/s430if1:1/Mate:37(Planar):MarkerJ
+				offset
+					0.0
 		Motions
 		GeneralConstraintSets
 	ForceTorques

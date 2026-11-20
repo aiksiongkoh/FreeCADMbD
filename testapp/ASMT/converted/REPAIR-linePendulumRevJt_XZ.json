@@ -1,0 +1,23 @@
+{
+    "value":  [
+                  {
+                      "File":  "linePendulumRevJt_XZ.asmt",
+                      "Status":  "PASS",
+                      "SourceSHA256":  "2171ADC92DBBF8F6FC1AC4B067CB72697556E3ABE518909C910135CEBDEAD8DF",
+                      "ConvertedSHA256":  "8CABDDEE0228D5B81DD33C42173F5433C4D86AD5BA90AE50DF6EFD50B183477A",
+                      "Details":  "PASS linePendulumRevJt_XZ.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+                      "Repairs":  [
+                                      "Aligned MarkerI/MarkerJ and three saved-series paths from /Assembly to the declared /Assembly1 root.",
+                                      "Corrected Notes to X-Z swing plane, negative-Y revolute axis, and negative-Z gravity. Physical inputs, simulation settings, and saved numeric rows unchanged."
+                                  ],
+                      "SourceBeforeRepairSHA256":  "3B561C129490F9C0CB1E5B3C674218F8A12CAA22DFC116DB0C11CA0A4FA94F8E",
+                      "DynamicsVerification":  [
+                                                   "Debug build passed; linePendulumRevJtXZRegression and line2PendulumRevJtXYRegression both passed.",
+                                                   "XZ dynamics completed to t=2.0 at source errorTol=1e-8 and at tighter errorTol=1e-12; nonlinear pendulum, fixed pivot, and energy checks passed.",
+                                                   "Maximum direction error: 4.156370e-4 at default tolerance, 2.534302e-8 at tighter tolerance. Maximum normalized energy error: 2.392966e-4 and 3.548788e-8 respectively.",
+                                                   "Tighter settings are applied only by the regression test. Source settings and saved results were not regenerated."
+                                               ]
+                  }
+              ],
+    "Count":  1
+}

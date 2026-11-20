@@ -41,6 +41,7 @@ void EndFrameqt2::initppthe1x2y3zptptBlks()
 
 void EndFrameqt2::evalAme()
 {
+    if (!the1x2y3zBlks) return;
     auto eulerAngles = std::static_pointer_cast<EulerAngles<Symsptr>>(the1x2y3zBlks);
     eulerAngles->calc();
     aAme = eulerAngles->aA;
@@ -48,6 +49,7 @@ void EndFrameqt2::evalAme()
 
 void EndFrameqt2::evalpAmept()
 {
+    if (!pthe1x2y3zptBlks) return;
     auto eulerAnglesDot = std::static_pointer_cast<EulerAnglesDot<Symsptr>>(pthe1x2y3zptBlks);
     eulerAnglesDot->calc();
     pAmept = eulerAnglesDot->aAdot;
@@ -56,6 +58,7 @@ void EndFrameqt2::evalpAmept()
 
 void EndFrameqt2::evalppAmeptpt()
 {
+    if (!ppthe1x2y3zptptBlks) return;
     auto eulerAnglesDDot = std::static_pointer_cast<EulerAnglesDDot<Symsptr>>(ppthe1x2y3zptptBlks);
     eulerAnglesDDot->calc();
     ppAmeptpt = eulerAnglesDDot->aAddot;

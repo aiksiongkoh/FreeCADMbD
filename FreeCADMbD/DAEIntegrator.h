@@ -13,6 +13,7 @@
 #include "IntegratorInterface.h"
 #include "enum.h"
 #include "FullColumn.h"
+#include <stdexcept>
 
 namespace MbD {
     class DAEIntegrator : public IntegratorInterface
@@ -37,10 +38,10 @@ namespace MbD {
         void selectOrder() override;
         void checkForDiscontinuity() override;
         double suggestSmallerOrAcceptFirstStepSize(double hnew) override;
-        FColDsptr integrationRelativeTolerance();
-        FColDsptr integrationAbsoluteTolerance();
-        FColDsptr correctorRelativeTolerance();
-        FColDsptr correctorAbsoluteTolerance();
+        virtual FColDsptr integrationRelativeTolerance();
+        virtual FColDsptr integrationAbsoluteTolerance();
+        virtual FColDsptr correctorRelativeTolerance();
+        virtual FColDsptr correctorAbsoluteTolerance();
         void y(FColDsptr col) override;
         void ydot(FColDsptr col) override;
         virtual void preDAEOutput();
@@ -48,6 +49,16 @@ namespace MbD {
         void useTrialStepStats(std::shared_ptr<SolverStatistics> stats) override;
         void useDAEStepStats(std::shared_ptr<SolverStatistics> stats) override;
         void run() override;
+
+        // Common predictor/corrector protocol for time and impulse integration.
+        virtual void fillY(FColDsptr) { throw std::logic_error("DAE state reader is not implemented."); }
+        virtual void fillYdot(FColDsptr) { throw std::logic_error("DAE derivative reader is not implemented."); }
+        virtual void preDAEPredictor() {}
+        virtual void postDAEPredictor() {}
+        virtual void preDAECorrector() {}
+        virtual void postDAECorrector() {}
+        virtual void postDAEFirstStep() { checkForDiscontinuity(); }
+        virtual void postDAEStep() { checkForDiscontinuity(); }
 
         size_t neqn = SIZE_MAX, ncon = SIZE_MAX;
 

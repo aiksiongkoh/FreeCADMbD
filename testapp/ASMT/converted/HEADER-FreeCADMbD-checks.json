@@ -1,0 +1,1132 @@
+[
+    {
+        "File":  "__cubes.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "BDB3B308C6199028103FD8C2C73CB15F1886864A36B07786B970F3A8AF826C22",
+        "ConvertedSHA256":  "BDB3B308C6199028103FD8C2C73CB15F1886864A36B07786B970F3A8AF826C22",
+        "Details":  "PASS __cubes.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "00backhoe.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "A6C9859C18DA627DDA1F46961F9F3135EDDB80F3E6843953471416951A579A5A",
+        "ConvertedSHA256":  "A6C9859C18DA627DDA1F46961F9F3135EDDB80F3E6843953471416951A579A5A",
+        "Details":  "PASS 00backhoe.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 52 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "00backhoecpp.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "90C58261F75F626E2F6E56EF13E72C1F43D03F68450AEA8C24BCA7B0EF83F472",
+        "ConvertedSHA256":  "90C58261F75F626E2F6E56EF13E72C1F43D03F68450AEA8C24BCA7B0EF83F472",
+        "Details":  "PASS 00backhoecpp.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 52 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "00fourbot.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "B3A230376A646095D569B6816846EB63BC6B8A12490866632839E16067F66F26",
+        "ConvertedSHA256":  "B3A230376A646095D569B6816846EB63BC6B8A12490866632839E16067F66F26",
+        "Details":  "PASS 00fourbot.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 362 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "00fourbotcpp.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "6F4DD0F9A36C005C80F5E8525313BCC92C669C5C8F68C0B6A44BBC61ED59364F",
+        "ConvertedSHA256":  "6F4DD0F9A36C005C80F5E8525313BCC92C669C5C8F68C0B6A44BBC61ED59364F",
+        "Details":  "PASS 00fourbotcpp.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 362 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "aaaa.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "1F7CC0BBB789A7829C608E0654DEFBB492D1CD2C2D54BC4849E2A7AAEDC5D17F",
+        "ConvertedSHA256":  "1F7CC0BBB789A7829C608E0654DEFBB492D1CD2C2D54BC4849E2A7AAEDC5D17F",
+        "Details":  "PASS aaaa.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "anglejoint.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "13F84E4554AD01BC5529538AB4919DE23E28FF2DB6705B97F72853C9C84BADE3",
+        "ConvertedSHA256":  "13F84E4554AD01BC5529538AB4919DE23E28FF2DB6705B97F72853C9C84BADE3",
+        "Details":  "PASS anglejoint.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "Assembly1.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "C7FFA20AF144CB96A92AF9D1A68D1405B2863E68CA5ABEC54B961CF6DEABD4E2",
+        "ConvertedSHA256":  "C7FFA20AF144CB96A92AF9D1A68D1405B2863E68CA5ABEC54B961CF6DEABD4E2",
+        "Details":  "PASS Assembly1.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "assembly2.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "D72EB9C1B27CB554F86D26003BC4AC40073864163C6FBAC0DE886879E5A632D8",
+        "ConvertedSHA256":  "D72EB9C1B27CB554F86D26003BC4AC40073864163C6FBAC0DE886879E5A632D8",
+        "Details":  "PASS assembly2.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 802 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "blockPendulumRevJt_XY.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "F64B3F001CA2A01DBCC7677E7D83A95E7C49DA1DEC5A0B477615DB09D0B7247B",
+        "ConvertedSHA256":  "F64B3F001CA2A01DBCC7677E7D83A95E7C49DA1DEC5A0B477615DB09D0B7247B",
+        "Details":  "PASS blockPendulumRevJt_XY.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "blockPendulumRevJta.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "CAC8F4C3E5166CF7C7182814197CB0FD4ACD7C6131F2E9FB9EBF2A4E1C2C7E7C",
+        "ConvertedSHA256":  "CAC8F4C3E5166CF7C7182814197CB0FD4ACD7C6131F2E9FB9EBF2A4E1C2C7E7C",
+        "Details":  "PASS blockPendulumRevJta.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "circular.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "6DC89D170B919AD6BE7946E777D37672AB3745BDE14A17843B22B99501FF4BCF",
+        "ConvertedSHA256":  "6DC89D170B919AD6BE7946E777D37672AB3745BDE14A17843B22B99501FF4BCF",
+        "Details":  "PASS circular.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "circularPendulum.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "44B101A2866DEA6C3E08DEB1EBC29090A0B8CEDF7D44B7EF4E60C527F69375B0",
+        "ConvertedSHA256":  "44B101A2866DEA6C3E08DEB1EBC29090A0B8CEDF7D44B7EF4E60C527F69375B0",
+        "Details":  "PASS circularPendulum.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "circularPendulumTemp.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "13B4FB77018A8C0CD760C3905325C642C7C26EEEFFD3E8FDCCB9BC26F5BF4D54",
+        "ConvertedSHA256":  "13B4FB77018A8C0CD760C3905325C642C7C26EEEFFD3E8FDCCB9BC26F5BF4D54",
+        "Details":  "PASS circularPendulumTemp.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "circularPendulumTemp2.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "1A9E18D84C97F6B16DE306AC9BE2A800E2EC6667D5404DC4445D7A3CAB77C8F1",
+        "ConvertedSHA256":  "1A9E18D84C97F6B16DE306AC9BE2A800E2EC6667D5404DC4445D7A3CAB77C8F1",
+        "Details":  "PASS circularPendulumTemp2.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "cirpendu.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "B7DC1BB06FAA15DEFBCDA607CB0BCFEAFAC2CF9A8C3218FCAB3540B96E31452F",
+        "ConvertedSHA256":  "B7DC1BB06FAA15DEFBCDA607CB0BCFEAFAC2CF9A8C3218FCAB3540B96E31452F",
+        "Details":  "PASS cirpendu.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "cirpendu2.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "45250AD4ABD42CA3791F8F9070A42B58606B3F1D56198969F89A8FC866195A65",
+        "ConvertedSHA256":  "45250AD4ABD42CA3791F8F9070A42B58606B3F1D56198969F89A8FC866195A65",
+        "Details":  "PASS cirpendu2.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "coastharbor2.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "09F6A3E6B60E0E6868985F7594FCABB20EB44C459224032CEC41638673BA8B9C",
+        "ConvertedSHA256":  "09F6A3E6B60E0E6868985F7594FCABB20EB44C459224032CEC41638673BA8B9C",
+        "Details":  "PASS coastharbor2.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "CompoundPendulum.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "46E365C97CE1654F9085BCD28FC5E7892984EFB53A84583183D0C14B1EB856A8",
+        "ConvertedSHA256":  "46E365C97CE1654F9085BCD28FC5E7892984EFB53A84583183D0C14B1EB856A8",
+        "Details":  "PASS CompoundPendulum.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "CompoundPendulumX.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "1E95E0BAF0A8F1C5D5C437E82EF4413B62F471AE7C2CC1DCEBC55EEDAAADF306",
+        "ConvertedSHA256":  "1E95E0BAF0A8F1C5D5C437E82EF4413B62F471AE7C2CC1DCEBC55EEDAAADF306",
+        "Details":  "PASS CompoundPendulumX.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "constvel.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "26B3DC533823A0E1DA5C583225E35560057D9AFC87AE9D54AE9D892A3B237F3A",
+        "ConvertedSHA256":  "26B3DC533823A0E1DA5C583225E35560057D9AFC87AE9D54AE9D892A3B237F3A",
+        "Details":  "PASS constvel.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "crank_slider.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "51E5A526F8F727EE1D18C66690E33CF98D505C171D7B50934C82707A09C2B57E",
+        "ConvertedSHA256":  "51E5A526F8F727EE1D18C66690E33CF98D505C171D7B50934C82707A09C2B57E",
+        "Details":  "PASS crank_slider.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "CylSphJt.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "305DD54CD55FEC5836FF5507AFA64959963CF09B07A17885BEDF8D375F243E41",
+        "ConvertedSHA256":  "305DD54CD55FEC5836FF5507AFA64959963CF09B07A17885BEDF8D375F243E41",
+        "Details":  "PASS CylSphJt.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "dragCrankSlider.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "F2D572E012DC7E279187AF76E7F31219342F638B09BF0ECAA88792CCDE69A8CF",
+        "ConvertedSHA256":  "F2D572E012DC7E279187AF76E7F31219342F638B09BF0ECAA88792CCDE69A8CF",
+        "Details":  "PASS dragCrankSlider.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "dxfmotion.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "038F5202B418E96870F7EC8AE256190D57AE8658A72E2A1985BE4D4FD417E918",
+        "ConvertedSHA256":  "038F5202B418E96870F7EC8AE256190D57AE8658A72E2A1985BE4D4FD417E918",
+        "Details":  "PASS dxfmotion.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 252 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "dxftree.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "E5304A0D96682076E2C47BDD7493344DCCFB7636ADEE4320D9AFAA5E81189A62",
+        "ConvertedSHA256":  "E5304A0D96682076E2C47BDD7493344DCCFB7636ADEE4320D9AFAA5E81189A62",
+        "Details":  "PASS dxftree.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 202 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "engine1.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "3C715AE59548D32565B283AFBFA0EFBF52433DAC6575DA43298B43043CE5ABA4",
+        "ConvertedSHA256":  "3C715AE59548D32565B283AFBFA0EFBF52433DAC6575DA43298B43043CE5ABA4",
+        "Details":  "PASS engine1.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "fixplnplnpln.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "A61314F62B7B5E6FA7FDE9B0C921AB1D3FAD971127B75CABFFF40B9014C86C40",
+        "ConvertedSHA256":  "A61314F62B7B5E6FA7FDE9B0C921AB1D3FAD971127B75CABFFF40B9014C86C40",
+        "Details":  "PASS fixplnplnpln.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "fixplnplnplnNoOffset.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "A3405A5777A7360AF38B7B7E9912EF82F723906C07E8E8E496537456F60DBF6E",
+        "ConvertedSHA256":  "A3405A5777A7360AF38B7B7E9912EF82F723906C07E8E8E496537456F60DBF6E",
+        "Details":  "PASS fixplnplnplnNoOffset.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "fourbar.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "DD067225638A70FD6F3AEFCBEE437D4E5EAFC4DC92BB57710A700923A5D489EF",
+        "ConvertedSHA256":  "DD067225638A70FD6F3AEFCBEE437D4E5EAFC4DC92BB57710A700923A5D489EF",
+        "Details":  "PASS fourbar.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "fourbot.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "EC5280CFBE4F05320B0F80945541A831C74A9A5A235AB83ADBDFADCDA40E4AC3",
+        "ConvertedSHA256":  "EC5280CFBE4F05320B0F80945541A831C74A9A5A235AB83ADBDFADCDA40E4AC3",
+        "Details":  "PASS fourbot.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 362 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "fourbotcpp.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "6F4DD0F9A36C005C80F5E8525313BCC92C669C5C8F68C0B6A44BBC61ED59364F",
+        "ConvertedSHA256":  "6F4DD0F9A36C005C80F5E8525313BCC92C669C5C8F68C0B6A44BBC61ED59364F",
+        "Details":  "PASS fourbotcpp.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 362 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "Gears.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "46F80D17949E27B7998871A454400B6C3095332DD6CD9AEAA8FD9376AC871A05",
+        "ConvertedSHA256":  "46F80D17949E27B7998871A454400B6C3095332DD6CD9AEAA8FD9376AC871A05",
+        "Details":  "PASS Gears.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "gyro.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "5B1B534D88A656FD14455F6EC728A50983F5863EC1A55ED0439146C8A29DBE93",
+        "ConvertedSHA256":  "5B1B534D88A656FD14455F6EC728A50983F5863EC1A55ED0439146C8A29DBE93",
+        "Details":  "PASS gyro.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 202 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "JB_2bars.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "55BEB9C5693C3B54FE2617076FA9A9A06ABB3FDD9D7F9184C34EF7C4D29EFDF7",
+        "ConvertedSHA256":  "55BEB9C5693C3B54FE2617076FA9A9A06ABB3FDD9D7F9184C34EF7C4D29EFDF7",
+        "Details":  "PASS JB_2bars.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "limits.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "2325FAB9253FF5513DFD98E688BE3C348853CAC3D4C8F3019E7D259B116A55BD",
+        "ConvertedSHA256":  "2325FAB9253FF5513DFD98E688BE3C348853CAC3D4C8F3019E7D259B116A55BD",
+        "Details":  "PASS limits.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "linePendulumRevJt_XY.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "F2C3A1D0499CB4EAAC82EB572CFA0D9299786FB3ECD2E93441E07CC496E2C797",
+        "ConvertedSHA256":  "F2C3A1D0499CB4EAAC82EB572CFA0D9299786FB3ECD2E93441E07CC496E2C797",
+        "Details":  "PASS linePendulumRevJt_XY.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "linePendulumRevJt_XZ.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "9F90F8942B252DFC6A9CFB40CD69393D7791435B05E59643482C179E2E91FA59",
+        "ConvertedSHA256":  "9F90F8942B252DFC6A9CFB40CD69393D7791435B05E59643482C179E2E91FA59",
+        "Details":  "PASS linePendulumRevJt_XZ.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "linePendulumRevJta.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "E10D1DC4975999E06070781F21527A8F1A0B52D7342E8A01E641AFF51970E9A1",
+        "ConvertedSHA256":  "E10D1DC4975999E06070781F21527A8F1A0B52D7342E8A01E641AFF51970E9A1",
+        "Details":  "PASS linePendulumRevJta.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "mateproblembobcat.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "7B8ED60982A3F191930984BBEA04B29FB911412ED26854AB847268341D16985F",
+        "ConvertedSHA256":  "7B8ED60982A3F191930984BBEA04B29FB911412ED26854AB847268341D16985F",
+        "Details":  "PASS mateproblembobcat.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 2 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "mcpherson.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "625ACB2AD706C59D101837F3685467525C25347B085C6669F635FBCE6EC9A190",
+        "ConvertedSHA256":  "625ACB2AD706C59D101837F3685467525C25347B085C6669F635FBCE6EC9A190",
+        "Details":  "PASS mcpherson.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 52 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "mcphersonX.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "2A6C4CA19543B26607F664D1742B7B41342C82194BDFD42BF11A1BC4A6F8CA29",
+        "ConvertedSHA256":  "2A6C4CA19543B26607F664D1742B7B41342C82194BDFD42BF11A1BC4A6F8CA29",
+        "Details":  "PASS mcphersonX.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 52 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "parm.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "ED5AC8A108E5F3FE58E1918F55A2A6F93123B5F8BE8052929811C56DB3D5AB1C",
+        "ConvertedSHA256":  "ED5AC8A108E5F3FE58E1918F55A2A6F93123B5F8BE8052929811C56DB3D5AB1C",
+        "Details":  "PASS parm.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "part32.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "493175F0AF59BADDE9B2F01DECD656BC1E747D310967F652D9CF10318082C92F",
+        "ConvertedSHA256":  "493175F0AF59BADDE9B2F01DECD656BC1E747D310967F652D9CF10318082C92F",
+        "Details":  "PASS part32.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "piston.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "A63AF181D3001CF60C84C517C9116968AD15D6D6ED4FF08EAC5D72B4D5CFDF36",
+        "ConvertedSHA256":  "A63AF181D3001CF60C84C517C9116968AD15D6D6ED4FF08EAC5D72B4D5CFDF36",
+        "Details":  "PASS piston.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonAllowZRotation.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "25FEAFDC2C072EDEC4E16D7E242FB4AAC33B603BC46315CDD56996D25A56D98E",
+        "ConvertedSHA256":  "25FEAFDC2C072EDEC4E16D7E242FB4AAC33B603BC46315CDD56996D25A56D98E",
+        "Details":  "PASS pistonAllowZRotation.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonClean.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "ECA4CF0DF5A66A06D113F47D1DDC2A55BF7CC2521E0918CA72867B4220134D53",
+        "ConvertedSHA256":  "ECA4CF0DF5A66A06D113F47D1DDC2A55BF7CC2521E0918CA72867B4220134D53",
+        "Details":  "PASS pistonClean.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonClean2.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "13663B81001656BA611A8D732EA100088F806A9B5926CD719DD5ADDE4583559B",
+        "ConvertedSHA256":  "13663B81001656BA611A8D732EA100088F806A9B5926CD719DD5ADDE4583559B",
+        "Details":  "PASS pistonClean2.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonDyn.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "88746909157F22FCD8D4CCA75A1A24235098FCDDDEB5A568C2F5419989C6D0AE",
+        "ConvertedSHA256":  "88746909157F22FCD8D4CCA75A1A24235098FCDDDEB5A568C2F5419989C6D0AE",
+        "Details":  "PASS pistonDyn.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonDyn2.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "378177030B9367D71AC3066475A8393F26C7F162233FA5495553C01A8D42CFC7",
+        "ConvertedSHA256":  "378177030B9367D71AC3066475A8393F26C7F162233FA5495553C01A8D42CFC7",
+        "Details":  "PASS pistonDyn2.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonDynXY.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "DFE96EDB1F42E70F45EBD8F9270A6C194B01C6F7CC06CA66F4B1167B9DBF76D1",
+        "ConvertedSHA256":  "DFE96EDB1F42E70F45EBD8F9270A6C194B01C6F7CC06CA66F4B1167B9DBF76D1",
+        "Details":  "PASS pistonDynXY.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonDynXZ.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "FCF18E6BE307D5B29B1EB7ACE79F97D7B064305BE313F4C702C9DC947612CE5F",
+        "ConvertedSHA256":  "FCF18E6BE307D5B29B1EB7ACE79F97D7B064305BE313F4C702C9DC947612CE5F",
+        "Details":  "PASS pistonDynXZ.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonDynYX.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "539426AC603365C1D6D65800704749D4D899AFC93811803F0F3BF3C3DD807A74",
+        "ConvertedSHA256":  "539426AC603365C1D6D65800704749D4D899AFC93811803F0F3BF3C3DD807A74",
+        "Details":  "PASS pistonDynYX.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonDynYZ.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "C50263BED0C966505A4E48DB9DC85C1D4D67F6EA758D6A46F54ABDE9C429F9E9",
+        "ConvertedSHA256":  "C50263BED0C966505A4E48DB9DC85C1D4D67F6EA758D6A46F54ABDE9C429F9E9",
+        "Details":  "PASS pistonDynYZ.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonDynZX.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "2F0D5A9F975C5486E86899416FA2C6DD5F8FD05739A5BC02A5AC93F314829A8C",
+        "ConvertedSHA256":  "2F0D5A9F975C5486E86899416FA2C6DD5F8FD05739A5BC02A5AC93F314829A8C",
+        "Details":  "PASS pistonDynZX.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonDynZY.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "6520969628A24C30DBD6D182D7100B69B5A51795879C65915DC340E683B0AC0B",
+        "ConvertedSHA256":  "6520969628A24C30DBD6D182D7100B69B5A51795879C65915DC340E683B0AC0B",
+        "Details":  "PASS pistonDynZY.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonKine.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "93A7F2465B04FD923F01A9056735896595A77F816ED31C50820B3E1C87432DDC",
+        "ConvertedSHA256":  "93A7F2465B04FD923F01A9056735896595A77F816ED31C50820B3E1C87432DDC",
+        "Details":  "PASS pistonKine.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonKine2.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "93A7F2465B04FD923F01A9056735896595A77F816ED31C50820B3E1C87432DDC",
+        "ConvertedSHA256":  "93A7F2465B04FD923F01A9056735896595A77F816ED31C50820B3E1C87432DDC",
+        "Details":  "PASS pistonKine2.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonKineXY.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "E502E1E8822437DFB52A7F2DFD886889A8A1A4D732B963404C32D52622A33A88",
+        "ConvertedSHA256":  "E502E1E8822437DFB52A7F2DFD886889A8A1A4D732B963404C32D52622A33A88",
+        "Details":  "PASS pistonKineXY.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonKineXZ.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "8A31E61B8BBD6684C32B8556B1E9FF0587AF20BEAD795FB17E8925B2CC04EDC5",
+        "ConvertedSHA256":  "8A31E61B8BBD6684C32B8556B1E9FF0587AF20BEAD795FB17E8925B2CC04EDC5",
+        "Details":  "PASS pistonKineXZ.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonKineYX.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "2FC47FF1438B90094C3305FC4C7F3D463A3F77D78363C78B0C9858D95AAF51CA",
+        "ConvertedSHA256":  "2FC47FF1438B90094C3305FC4C7F3D463A3F77D78363C78B0C9858D95AAF51CA",
+        "Details":  "PASS pistonKineYX.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonKineYZ.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "7B3D12A3216BC846E569DFE311BFE49F050732C2FD2A8A33AF1822FDA5640AF2",
+        "ConvertedSHA256":  "7B3D12A3216BC846E569DFE311BFE49F050732C2FD2A8A33AF1822FDA5640AF2",
+        "Details":  "PASS pistonKineYZ.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonKineZX.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "A11767C91C8B2E6C7039F8FAA60B0F55C77828E3947C11784C7AA2B81835625A",
+        "ConvertedSHA256":  "A11767C91C8B2E6C7039F8FAA60B0F55C77828E3947C11784C7AA2B81835625A",
+        "Details":  "PASS pistonKineZX.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonKineZY.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "8C1C8CB93B6C60E1898C10FD407031B5179D82303AC2AD13DC445409267FFA39",
+        "ConvertedSHA256":  "8C1C8CB93B6C60E1898C10FD407031B5179D82303AC2AD13DC445409267FFA39",
+        "Details":  "PASS pistonKineZY.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonWithLimits.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "F0B357A6ECE6313C47012A1F697D31C7A1A82E012112AD967C4617D8D42BBD00",
+        "ConvertedSHA256":  "F0B357A6ECE6313C47012A1F697D31C7A1A82E012112AD967C4617D8D42BBD00",
+        "Details":  "PASS pistonWithLimits.asmt: native parser consumed all input; model/animation/notes/time comparison; 2 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pistonXY.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "248B7D4D671E353C4D5607F56F0A37B8A054F6AB1FFDCB953E1AFC95EEE8D254",
+        "ConvertedSHA256":  "248B7D4D671E353C4D5607F56F0A37B8A054F6AB1FFDCB953E1AFC95EEE8D254",
+        "Details":  "PASS pistonXY.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "planarbug.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "FFB14A208D986EE10D0D67559974F26B139C36AE8AFFADC7E4DC692AA2C3FCCB",
+        "ConvertedSHA256":  "FFB14A208D986EE10D0D67559974F26B139C36AE8AFFADC7E4DC692AA2C3FCCB",
+        "Details":  "PASS planarbug.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 12 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pointPendulumRevJt.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "F3EEF7DAD43D83A1B00C0E36EC3D4B2BED629D91AC4EB63517BD170A2C44535B",
+        "ConvertedSHA256":  "F3EEF7DAD43D83A1B00C0E36EC3D4B2BED629D91AC4EB63517BD170A2C44535B",
+        "Details":  "PASS pointPendulumRevJt.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pointPendulumRevJt_XY.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "A339CE27F4355776F94ED5005C9DCCD9298A8E3A1FEEC57528E18C3FE119DDFB",
+        "ConvertedSHA256":  "A339CE27F4355776F94ED5005C9DCCD9298A8E3A1FEEC57528E18C3FE119DDFB",
+        "Details":  "PASS pointPendulumRevJt_XY.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pointPendulumRevJt_XZ.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "A0E9BAD407F14671D0C1AD0D0C7587AACEC1084A08285D714FA512C3BC73C791",
+        "ConvertedSHA256":  "A0E9BAD407F14671D0C1AD0D0C7587AACEC1084A08285D714FA512C3BC73C791",
+        "Details":  "PASS pointPendulumRevJt_XZ.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pointPendulumRevJt_YX.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "63C01FD5C5A77BA74EC0EFDD12B953D1657D16BB5A1E87B7731B8DCCBF06A16F",
+        "ConvertedSHA256":  "63C01FD5C5A77BA74EC0EFDD12B953D1657D16BB5A1E87B7731B8DCCBF06A16F",
+        "Details":  "PASS pointPendulumRevJt_YX.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pointPendulumRevJt_YZ.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "2CFA8CDAEBDE9166524C4D51B474D6C1E4DA7D3E0C90583B3667F88B637F31B9",
+        "ConvertedSHA256":  "2CFA8CDAEBDE9166524C4D51B474D6C1E4DA7D3E0C90583B3667F88B637F31B9",
+        "Details":  "PASS pointPendulumRevJt_YZ.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pointPendulumRevJt_ZX.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "9ECC79098ECEC82DE63AC72279E5DA435D6BD3F2DB6F30DA3029C2A91711F09E",
+        "ConvertedSHA256":  "9ECC79098ECEC82DE63AC72279E5DA435D6BD3F2DB6F30DA3029C2A91711F09E",
+        "Details":  "PASS pointPendulumRevJt_ZX.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "pointPendulumRevJt_ZY.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "CC34281DFD81A9C1006D1FE2CECA9AAA5EDD4D10D0026D1479232FEC766CB831",
+        "ConvertedSHA256":  "CC34281DFD81A9C1006D1FE2CECA9AAA5EDD4D10D0026D1479232FEC766CB831",
+        "Details":  "PASS pointPendulumRevJt_ZY.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "quasikine.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "8121A2AF6F03917ACAA541FFBBBF5B95A0323C646403BDABE1B9EF00CC91508A",
+        "ConvertedSHA256":  "8121A2AF6F03917ACAA541FFBBBF5B95A0323C646403BDABE1B9EF00CC91508A",
+        "Details":  "PASS quasikine.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "rackPinion.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "4BE473DC9BD1067259306EC08B8456E08B13D7B3096063131467D538BD06F245",
+        "ConvertedSHA256":  "4BE473DC9BD1067259306EC08B8456E08B13D7B3096063131467D538BD06F245",
+        "Details":  "PASS rackPinion.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "rackPinion3.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "D68D8709D311447E9D2BA72ECD78DB8D8B53FD0C703D388866E6B151AC4C0567",
+        "ConvertedSHA256":  "D68D8709D311447E9D2BA72ECD78DB8D8B53FD0C703D388866E6B151AC4C0567",
+        "Details":  "PASS rackPinion3.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 2 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "rackscrew.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "BBFEF8093312C23282BA3C6F6CB5DE3DCBBCB7C3E46E5C979B139150E977DE38",
+        "ConvertedSHA256":  "BBFEF8093312C23282BA3C6F6CB5DE3DCBBCB7C3E46E5C979B139150E977DE38",
+        "Details":  "PASS rackscrew.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "RevCylJt.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "2692B26565227B5B81647EB598454BA6A7F78950CF75F5C2A3A48E024CF1A91A",
+        "ConvertedSHA256":  "2692B26565227B5B81647EB598454BA6A7F78950CF75F5C2A3A48E024CF1A91A",
+        "Details":  "PASS RevCylJt.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "RevRevJt.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "A23A4BB7BEC0C5F494A321B41C04F03103E15E1A9815800E6F4DAFDBEBE257B2",
+        "ConvertedSHA256":  "A23A4BB7BEC0C5F494A321B41C04F03103E15E1A9815800E6F4DAFDBEBE257B2",
+        "Details":  "PASS RevRevJt.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "robot.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "DA3B0375949296A2C9CAC8A08C25FAEF07EF2C40EA1C503D3DCC40EAE6529432",
+        "ConvertedSHA256":  "DA3B0375949296A2C9CAC8A08C25FAEF07EF2C40EA1C503D3DCC40EAE6529432",
+        "Details":  "PASS robot.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 202 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "rotatingCrank.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "E438C865BAD43155BB01BFB37816D73F4C7639A825E2B1FBD06E28421DE76CA6",
+        "ConvertedSHA256":  "E438C865BAD43155BB01BFB37816D73F4C7639A825E2B1FBD06E28421DE76CA6",
+        "Details":  "PASS rotatingCrank.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "rotatingCrank2.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "DB2055E7800E61583E9886E496E1644B373C411A8078B958D24E6F7F69F64263",
+        "ConvertedSHA256":  "DB2055E7800E61583E9886E496E1644B373C411A8078B958D24E6F7F69F64263",
+        "Details":  "PASS rotatingCrank2.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 27 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "runPreDrag.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "0DEE5C2A8C430884672BC5D72AD4DCDCCE62DE5F687564A5D17614AC079B68D9",
+        "ConvertedSHA256":  "0DEE5C2A8C430884672BC5D72AD4DCDCCE62DE5F687564A5D17614AC079B68D9",
+        "Details":  "PASS runPreDrag.asmt: native parser consumed all input; model/animation/notes/time comparison; 2 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "runPreDragBackhoe1.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "A17C24A9B848A2BA3AEF49D9255196FD31A14B136201810EF4023071A8963DAB",
+        "ConvertedSHA256":  "A17C24A9B848A2BA3AEF49D9255196FD31A14B136201810EF4023071A8963DAB",
+        "Details":  "PASS runPreDragBackhoe1.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 1 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "runPreDragBackhoe2.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "12DDA12BE327F8A39644A332BA3B0C350BCC5D9951164C143D472522ABF9C48A",
+        "ConvertedSHA256":  "12DDA12BE327F8A39644A332BA3B0C350BCC5D9951164C143D472522ABF9C48A",
+        "Details":  "PASS runPreDragBackhoe2.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 1 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "runPreDragBackhoe3.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "A21F0DC3C67AE3591455BDCF93DAE2810BEB646AA28782E6054EB603A37AB869",
+        "ConvertedSHA256":  "A21F0DC3C67AE3591455BDCF93DAE2810BEB646AA28782E6054EB603A37AB869",
+        "Details":  "PASS runPreDragBackhoe3.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 1 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "Schmidt_Coupling_Ass_1-1.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "1D51CB0EE5AAD45EAE529765C8EE213307546ACBD30F16ED50684E402EE302F0",
+        "ConvertedSHA256":  "1D51CB0EE5AAD45EAE529765C8EE213307546ACBD30F16ED50684E402EE302F0",
+        "Details":  "PASS Schmidt_Coupling_Ass_1-1.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "Schmidt_Coupling_Ass_1-2.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "4B7AE639DA9FF096C21306D2F4CF055BCA77BE23E2A6ADDE50DBF894C5F5D1D3",
+        "ConvertedSHA256":  "4B7AE639DA9FF096C21306D2F4CF055BCA77BE23E2A6ADDE50DBF894C5F5D1D3",
+        "Details":  "PASS Schmidt_Coupling_Ass_1-2.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "Schmidt_Coupling_Ass_1a.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "97EA347E22D6E82C00B64F12B2CA01BC7BCADA089670D70183D32F060C600780",
+        "ConvertedSHA256":  "97EA347E22D6E82C00B64F12B2CA01BC7BCADA089670D70183D32F060C600780",
+        "Details":  "PASS Schmidt_Coupling_Ass_1a.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "simplePendu.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "C5ABD1F249B4231B426F424741C9C3FF52C26D40E4A862232B623A307D7A97BA",
+        "ConvertedSHA256":  "C5ABD1F249B4231B426F424741C9C3FF52C26D40E4A862232B623A307D7A97BA",
+        "Details":  "PASS simplePendu.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "simplePendu2.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "CF7094BAE4F3607A9C3228C9E64B6F73A5F62E9E726591A984BDDCEAE0981F05",
+        "ConvertedSHA256":  "CF7094BAE4F3607A9C3228C9E64B6F73A5F62E9E726591A984BDDCEAE0981F05",
+        "Details":  "PASS simplePendu2.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "simplePendu3.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "38CEC64241002A20CA3E85FF4F66AA555A2930E78D22C5361643E57DF89D4E05",
+        "ConvertedSHA256":  "38CEC64241002A20CA3E85FF4F66AA555A2930E78D22C5361643E57DF89D4E05",
+        "Details":  "PASS simplePendu3.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "simplePendulumXYa.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "23769E9E62DFB9AB754A5AF3C8F6F8BE0CAD2D3523383630E21FC069668E4702",
+        "ConvertedSHA256":  "23769E9E62DFB9AB754A5AF3C8F6F8BE0CAD2D3523383630E21FC069668E4702",
+        "Details":  "PASS simplePendulumXYa.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "sliderCrankCompressor.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "33E472ADFD6A5E509C35FE36DC7558E8FE93FCD6DEAF533C25392C15C05E7F37",
+        "ConvertedSHA256":  "33E472ADFD6A5E509C35FE36DC7558E8FE93FCD6DEAF533C25392C15C05E7F37",
+        "Details":  "PASS sliderCrankCompressor.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "SphSphJt.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "8CCD25CF1F5A0822864445E8DDE1D16229EBC3240C30E7B832C3C0ED1C433644",
+        "ConvertedSHA256":  "8CCD25CF1F5A0822864445E8DDE1D16229EBC3240C30E7B832C3C0ED1C433644",
+        "Details":  "PASS SphSphJt.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "springdamper.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "5823FD76041382C97A585505AD6E5C279555194C42B617E6D024C68C47D063D0",
+        "ConvertedSHA256":  "5823FD76041382C97A585505AD6E5C279555194C42B617E6D024C68C47D063D0",
+        "Details":  "PASS springdamper.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "springdamper2.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "A6529CA73F416932F346517F94732E40A1C0E0F0350ECBF2E5D1870E4981E13F",
+        "ConvertedSHA256":  "A6529CA73F416932F346517F94732E40A1C0E0F0350ECBF2E5D1870E4981E13F",
+        "Details":  "PASS springdamper2.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "springs.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "2A66B462EC7F30AE02464BB4E8440AEAF226DE54BE0E8F42674B5897815CC2CE",
+        "ConvertedSHA256":  "2A66B462EC7F30AE02464BB4E8440AEAF226DE54BE0E8F42674B5897815CC2CE",
+        "Details":  "PASS springs.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "springsStatic.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "D1814BCCB218840DA64D0017E958E67D0D06BD48A8757AE0057BBD19BB3523A4",
+        "ConvertedSHA256":  "D1814BCCB218840DA64D0017E958E67D0D06BD48A8757AE0057BBD19BB3523A4",
+        "Details":  "PASS springsStatic.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "torsion.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "81364CC55973E85CA290DCA7EA7464008758272917E2CFD711ABE363EADAF42C",
+        "ConvertedSHA256":  "81364CC55973E85CA290DCA7EA7464008758272917E2CFD711ABE363EADAF42C",
+        "Details":  "PASS torsion.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "torsionSprDmpTol8.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "91234977267374E82FC7B7D232A358A8CE6BBE5403D1DEE23DBB877174314056",
+        "ConvertedSHA256":  "91234977267374E82FC7B7D232A358A8CE6BBE5403D1DEE23DBB877174314056",
+        "Details":  "PASS torsionSprDmpTol8.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "torsionTol8.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "68207E9EAD523B4688907CF187463EB8078249BA0615FD4BB8A39A9280744EB0",
+        "ConvertedSHA256":  "68207E9EAD523B4688907CF187463EB8078249BA0615FD4BB8A39A9280744EB0",
+        "Details":  "PASS torsionTol8.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "torsionXX.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "BF2ABB119B043A91DCB91C0D8192B432E725F3F6EBECC579D62FD7D5E9E56B55",
+        "ConvertedSHA256":  "BF2ABB119B043A91DCB91C0D8192B432E725F3F6EBECC579D62FD7D5E9E56B55",
+        "Details":  "PASS torsionXX.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "TreePuller.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "0D1CF65E42BF83FEC3CB1105E786A7BD0B400A3433377DD65E96666D1E5540A5",
+        "ConvertedSHA256":  "0D1CF65E42BF83FEC3CB1105E786A7BD0B400A3433377DD65E96666D1E5540A5",
+        "Details":  "PASS TreePuller.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 202 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "TreePuller1152026.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "7C7F0E40245AD230C2F297CF88E164DB353DEA4C812EA1A3432046B019D97C03",
+        "ConvertedSHA256":  "7C7F0E40245AD230C2F297CF88E164DB353DEA4C812EA1A3432046B019D97C03",
+        "Details":  "PASS TreePuller1152026.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 202 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "TreePuller2.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "93433F837AFEC2373854F64A043B33C43A033BD9EFC0DC39EE55F12A4B9D0A23",
+        "ConvertedSHA256":  "93433F837AFEC2373854F64A043B33C43A033BD9EFC0DC39EE55F12A4B9D0A23",
+        "Details":  "PASS TreePuller2.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "TreePuller20260116.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "F3DA3776332DA55463421617108316B61DF2D932E6DFCC6C8928165CAB88DA79",
+        "ConvertedSHA256":  "F3DA3776332DA55463421617108316B61DF2D932E6DFCC6C8928165CAB88DA79",
+        "Details":  "PASS TreePuller20260116.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 202 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "TreePuller20260116a.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "9B929B50133F99A3067EF9BA9F2B57FCCA7CD8A7E30E8F7ABEAF9FFA50891A45",
+        "ConvertedSHA256":  "9B929B50133F99A3067EF9BA9F2B57FCCA7CD8A7E30E8F7ABEAF9FFA50891A45",
+        "Details":  "PASS TreePuller20260116a.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "TreePuller20260116b.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "C227C3A0197DB4C7645A89037EBC43EE4D0D8211DA1A41B04DC5DA0B1D683B69",
+        "ConvertedSHA256":  "C227C3A0197DB4C7645A89037EBC43EE4D0D8211DA1A41B04DC5DA0B1D683B69",
+        "Details":  "PASS TreePuller20260116b.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "TreePuller20260116c.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "D987A74B81B2B2F25252444945257A0C415D9F71FE80F6B5A02CE236D4E7EE23",
+        "ConvertedSHA256":  "D987A74B81B2B2F25252444945257A0C415D9F71FE80F6B5A02CE236D4E7EE23",
+        "Details":  "PASS TreePuller20260116c.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 202 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "TreePuller-Handle.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "83CD704E27B7F2506390A4D493EE6CA50C5DCCBE5422A7216C351C354CF8D3B4",
+        "ConvertedSHA256":  "83CD704E27B7F2506390A4D493EE6CA50C5DCCBE5422A7216C351C354CF8D3B4",
+        "Details":  "PASS TreePuller-Handle.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 202 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "TreePullerInitialVel.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "135FEA2EA8C42D6A581BC96269ED9F864E2EBB3F62FDAB0E8F098B7B6E0D7278",
+        "ConvertedSHA256":  "135FEA2EA8C42D6A581BC96269ED9F864E2EBB3F62FDAB0E8F098B7B6E0D7278",
+        "Details":  "PASS TreePullerInitialVel.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    }
+]

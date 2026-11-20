@@ -158,7 +158,7 @@ void ASMTGeneralMotion::storeOnLevel(std::ofstream& os, size_t level)
     storeOnLevelString(os, level + 1, "angIJJ3");
     storeOnLevelString(os, level + 2, angIJJ->at(2));
     storeOnLevelString(os, level + 1, "RotationOrder");
-    storeOnLevelArray(os, level + 1, *rotationOrder);
+    storeOnLevelArray(os, level + 2, *rotationOrder);
 }
 
 void ASMTGeneralMotion::storeOnTimeSeries(std::ofstream& os)

@@ -9,9 +9,11 @@ std::enable_shared_from_this<ASMTItem>
    |- ASMTItemIJ
    |  |- ASMTConstraintSet
    |  |  |- ASMTContact
+   |  |  |  |- ASMTCVCVContact
    |  |  |  |- ASMTConeConeContact
    |  |  |  |- ASMTCylConeContact
-   |  |  |  `- ASMTCylCylContact
+   |  |  |  |- ASMTCylCylContact
+   |  |  |  `- ASMTIntermittentCurveCurveContact
    |  |  |- ASMTJoint
    |  |  |  |- ASMTAngleJoint
    |  |  |  |- ASMTAtPointJoint
@@ -84,24 +86,33 @@ std::enable_shared_from_this<Item>
    |  |- ConstraintIeJe
    |  |  |- AtPointConstraintIeJe
    |  |  |  |- AtPointConstraintIeJeq
-   |  |  |  |  `- AtPointConstraintIetJeq
+   |  |  |  |  |- AtPointConstraintIetJeq
+   |  |  |  |  `- AtPointConstraintIesJeqs
    |  |  |  `- AtPointConstraintIeqJe
+   |  |  |     |- AtPointConstraintIeqsJes
    |  |  |     `- AtPointConstraintIeqJeq
-   |  |  |        `- AtPointConstraintIeqtJeq
+   |  |  |        |- AtPointConstraintIeqtJeq
+   |  |  |        `- AtPointConstraintIeqsJeqs
    |  |  |- DirectionCosineConstraintIeJe
    |  |  |  |- DirectionCosineConstraintIeJeq
-   |  |  |  |  `- DirectionCosineConstraintIetJeq
-   |  |  |  |     `- AllowZRotationConstraintIetJeq
+   |  |  |  |  |- DirectionCosineConstraintIetJeq
+   |  |  |  |  |  `- AllowZRotationConstraintIetJeq
+   |  |  |  |  `- DirectionCosineConstraintIesJeqs
    |  |  |  `- DirectionCosineConstraintIeqJe
+   |  |  |     |- DirectionCosineConstraintIeqsJes
    |  |  |     `- DirectionCosineConstraintIeqJeq
-   |  |  |        `- DirectionCosineConstraintIeqtJeq
-   |  |  |           `- AllowZRotationConstraintIeqtJeq
+   |  |  |        |- DirectionCosineConstraintIeqtJeq
+   |  |  |        |  `- AllowZRotationConstraintIeqtJeq
+   |  |  |        `- DirectionCosineConstraintIeqsJeqs
    |  |  |- TranslationConstraintIeJe
    |  |  |  |- TranslationConstraintIeJeq
-   |  |  |  |  `- TranslationConstraintIetJeq
+   |  |  |  |  |- TranslationConstraintIetJeq
+   |  |  |  |  `- TranslationConstraintIesJeqs
    |  |  |  `- TranslationConstraintIeqJe
+   |  |  |     |- TranslationConstraintIeqsJes
    |  |  |     `- TranslationConstraintIeqJeq
-   |  |  |        `- TranslationConstraintIeqtJeq
+   |  |  |        |- TranslationConstraintIeqtJeq
+   |  |  |        `- TranslationConstraintIeqsJeqs
    |  |  |- AngleZConstraintIeJe
    |  |  |  |- AngleZConstraintIeJeq
    |  |  |  `- AngleZConstraintIeqJe
@@ -128,6 +139,9 @@ std::enable_shared_from_this<Item>
    |  |- EulerConstraint
    |  `- RedundantConstraint
    |- ConstraintSet
+   |  |- ContactIJ
+   |  |  |- CVCVContact
+   |  |  |  `- IntermittentCVCVContact
    |  |- JointIJ
    |  |  |- AngleJoint
    |  |  |- AtPointJoint
@@ -188,10 +202,13 @@ std::enable_shared_from_this<Item>
    |  |  |  `- DAngleYIeqJe
    |  |  |- DirectionCosineIeJe
    |  |  |  |- DirectionCosineIeJeq
-   |  |  |  |  `- DirectionCosineIetJeq
+   |  |  |  |  |- DirectionCosineIetJeq
+   |  |  |  |  `- DirectionCosineIesJeqs
    |  |  |  `- DirectionCosineIeqJe
+   |  |  |     |- DirectionCosineIeqsJes
    |  |  |     `- DirectionCosineIeqJeq
-   |  |  |        `- DirectionCosineIeqtJeq
+   |  |  |        |- DirectionCosineIeqtJeq
+   |  |  |        `- DirectionCosineIeqsJeqs
    |  |  |- DistIeJe
    |  |  |  |- DistIeqJe
    |  |  |  |  `- DistIeqJeq
@@ -221,9 +238,7 @@ std::enable_shared_from_this<Item>
    |  |        `- OrbitAngleZIeqJeq
    |  `- KinematicVectorIeJe
    |     |- DispIeJeKe
-   |     |  |- DispIeJeKeq
    |     |  |- DispIeJeqKe
-   |     |  |  |- DispIeJeqKeq
    |     |  |  `- DispIetJeqKet
    |     |  `- DispIeqJeKe
    |     |     |- DispIeqJeKeq
@@ -254,6 +269,7 @@ std::enable_shared_from_this<MbDMath>
    |  |     `- StableBackwardDifference
    |  |        `- StableStartingBDF
    |  |- Solver
+   |  |  |- CollisionDerivativeICSolver
    |  |  |- DifferentialAlgebraicEquationSolver
    |  |  |- Integrator
    |  |  |  |- BasicIntegrator
@@ -263,6 +279,7 @@ std::enable_shared_from_this<MbDMath>
    |  |  |  |  `- BasicQuasiIntegrator
    |  |  |  `- IntegratorInterface
    |  |  |     |- DAEIntegrator
+   |  |  |     |  |- CollisionIntegrator
    |  |  |     |  `- DynIntegrator
    |  |  |     `- QuasiIntegrator
    |  |  |        |- ICKineIntegrator

@@ -9,7 +9,6 @@
 #include "ASMTConstraintSet.h"
 #include "ASMTAssembly.h"
 #include "ASMTMarker.h"
-#include "JointIJ.h"
 #include "FullMatrix.h"
 #include "EndFrameq.h"
 #include "Part.h"
@@ -55,7 +54,7 @@ void ASMTConstraintSet::updateFromMbD()
     dataSeries->push_back(data);
 
     auto mbdUnts = mbdUnits();
-    auto mbdJoint = std::static_pointer_cast<JointIJ>(mbdObject);
+    auto mbdJoint = std::static_pointer_cast<ConstraintSet>(mbdObject);
     auto aFIeO = mbdJoint->aFX()->times(mbdUnts->force);
     auto aTIeO = mbdJoint->aTX()->times(mbdUnts->torque);
     auto rImIeO = mbdJoint->eFrmI->rmeO()->times(mbdUnts->length);

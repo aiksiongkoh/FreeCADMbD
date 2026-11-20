@@ -10,10 +10,13 @@
 
 #include "System.h"
 #include "Part.h"
+#include "PartFrame.h"
 #include "AssemblyFrame.h"
 #include "EndFrame.h"
 #include "EndFrameq.h"
+#include "EndFrames.h"
 #include "JointIJ.h"
+#include "ContactIJ.h"
 #include "LimitIJ.h"
 #include "ForceTorqueIJ.h"
 #include "SystemSolver.h"
@@ -51,6 +54,7 @@ void System::initialize()
     dispIeJeOs = std::make_shared<std::vector<std::shared_ptr<DispIeJeO>>>();
     dispIeJeKes = std::make_shared<std::vector<std::shared_ptr<DispIeJeKe>>>();
     joints = std::make_shared<std::vector<std::shared_ptr<JointIJ>>>();
+    contacts = std::make_shared<std::vector<std::shared_ptr<ContactIJ>>>();
     motions = std::make_shared<std::vector<std::shared_ptr<PrescribedMotion>>>();
     limits = std::make_shared<std::vector<std::shared_ptr<LimitIJ>>>();
     forcesTorques = std::make_shared<std::vector<std::shared_ptr<ForceTorqueIJ>>>();
@@ -77,8 +81,54 @@ void System::addPart(std::shared_ptr<Part> part)
 
 void System::addJoint(std::shared_ptr<JointIJ> joint)
 {
+    for (const auto& end : {joint->geteFrmI(),joint->geteFrmJ()})
+        if (end && end->has_s() && end->root() != this)
+            throw SimulationStoppingError("Contact joint support belongs to a different system.");
     joint->owner = this;
     joints->push_back(joint);
+}
+
+void System::addContact(std::shared_ptr<ContactIJ> contact)
+{
+    for (const auto& end : {contact->geteFrmI(), contact->geteFrmJ()})
+        if (end && end->has_s() && end->root() != this)
+            throw SimulationStoppingError("Contact support belongs to a different system.");
+    contact->owner = this;
+    contacts->push_back(contact);
+}
+
+std::vector<std::shared_ptr<EndFrame>> System::contactEndFrames() const
+{
+    std::vector<std::shared_ptr<EndFrame>> result;
+    auto collect = [&](const auto& joint) {
+        if (!joint->usesContactParameters()) return;
+        for (const auto& end : {joint->geteFrmI(), joint->geteFrmJ()}) {
+            auto frame = std::dynamic_pointer_cast<EndFrame>(end);
+            if (frame && frame->has_s() && std::find(result.begin(), result.end(), frame) == result.end()) result.push_back(frame);
+        }
+    };
+    for (const auto& joint : *joints) collect(joint);
+    for (const auto& contact : *contacts) collect(contact);
+    return result;
+}
+
+size_t System::numberContactParameters(size_t first) const
+{
+    // Clear stale indices on registered frames whose contact has been removed.
+    auto clear = [](std::shared_ptr<SpatialContainerFrame> support) {
+        support->markerFramesDo([](MkrFrmsptr marker) {
+            marker->endFramesDo([](EndFrmsptr end) {
+                if (end->has_s()) end->parameterIndex(SIZE_MAX);
+            });
+        });
+    };
+    clear(asmFrame);
+    for (const auto& part : *parts) clear(part->partFrame);
+    for (const auto& frame : contactEndFrames()) {
+        frame->parameterIndex(first);
+        first += frame->sSize();
+    }
+    return first;
 }
 
 void System::addMotion(std::shared_ptr<PrescribedMotion> motion)
@@ -254,6 +304,7 @@ void System::clear()
     dispIeJeOs->clear();
     dispIeJeKes->clear();
     joints->clear();
+    contacts->clear();
     motions->clear();
     forcesTorques->clear();
     fields->clear();
@@ -286,12 +337,23 @@ void System::runDragStep(std::shared_ptr<std::vector<std::shared_ptr<Part>>> dra
 
 std::shared_ptr<std::vector<std::string>> System::discontinuitiesAtIC()
 {
-    return std::make_shared<std::vector<std::string>>();
+    auto types = std::make_shared<std::vector<DiscontinuityType>>();
+    partsJointsMotionsLimitsForcesTorquesDo([&](auto item) { item->discontinuityAtICAddTo(types); });
+    auto result = std::make_shared<std::vector<std::string>>();
+    for (auto type : *types) {
+        switch (type) {
+        case LIFTOFF: result->push_back("LIFTOFF"); break;
+        case TOUCHDOWN: result->push_back("TOUCHDOWN"); break;
+        case REBOUND: result->push_back("REBOUND"); break;
+        }
+    }
+    return result;
 }
 
 void System::jointsMotionsLimitsDo(const std::function<void(std::shared_ptr<ConstraintSet>)>& f) const
 {
     for (const auto joint : *joints) f(joint);
+    for (const auto contact : *contacts) f(contact);
     for (const auto motion : *motions) f(motion);
     for (const auto limit : *limits) f(limit);
 }
@@ -303,6 +365,7 @@ void System::partsJointsMotionsLimitsDo(const std::function<void(std::shared_ptr
     for (const auto dispIeJeO : *dispIeJeOs) f(dispIeJeO);
     for (const auto dispIeJeKe : *dispIeJeKes) f(dispIeJeKe);
     for (const auto joint : *joints) f(joint);
+    for (const auto contact : *contacts) f(contact);
     for (const auto motion : *motions) f(motion);
     for (const auto limit : *limits) f(limit);
 }
@@ -314,6 +377,7 @@ void System::partsJointsMotionsLimitsForcesTorquesDo(const std::function<void(st
     for (const auto dispIeJeO : *dispIeJeOs) f(dispIeJeO);
     for (const auto dispIeJeKe : *dispIeJeKes) f(dispIeJeKe);
     for (const auto joint : *joints) f(joint);
+    for (const auto contact : *contacts) f(contact);
     for (const auto motion : *motions) f(motion);
     for (const auto limit : *limits) f(limit);
     for (const auto forceTorque : *forcesTorques) f(forceTorque);
@@ -384,6 +448,7 @@ std::shared_ptr<std::vector<std::shared_ptr<Item>>> System::connectorList() cons
 {
     auto list = std::make_shared<std::vector<std::shared_ptr<Item>>>();
     list->insert(list->end(), joints->begin(), joints->end());
+    list->insert(list->end(), contacts->begin(), contacts->end());
     list->insert(list->end(), motions->begin(), motions->end());
     list->insert(list->end(), limits->begin(), limits->end());
     list->insert(list->end(), forcesTorques->begin(), forcesTorques->end());

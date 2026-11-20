@@ -7,12 +7,15 @@
  ***************************************************************************/
 
 #include "AtPointConstraintIeJeq.h"
+#include "AtPointConstraintIesJeqs.h"
 #include "EndFrameq.h"
 
 using namespace MbD;
 
 std::shared_ptr<AtPointConstraintIeJeq> AtPointConstraintIeJeq::With(EndFrmsptr frmi, EndFrmsptr frmj, size_t axisO)
 {
+    if ((frmi && frmi->has_s()) || (frmj && frmj->has_s()))
+        return AtPointConstraintIesJeqs::With(frmi,frmj,axisO);
     auto inst = std::make_shared<AtPointConstraintIeJeq>(frmi, frmj, axisO);
     inst->initialize();
     return inst;

@@ -62,12 +62,15 @@ FRowDsptr DispCompiIeJeIe::pvaluepEI()
     // rIeJeIe = aAOIeT * rIeJeO
     // prIeJeIepEI = pAOIeTpEI * rIeJeO + aAOIeT * prIeJeOpEI
     auto term1 = componentRowFrom(kineVector()->getpVectorpEI());
+    if (!term1 || dispIeJeIe->usesPhysicalCoordinates()) return term1;
     auto term2 = componentRowFrom(kineVector()->getpVectorpEK());
     return term1->plusFullRow(term2);
 }
 
 FMatDsptr DispCompiIeJeIe::ppvaluepXIpEI()
 {
+    if (dispIeJeIe->usesPhysicalCoordinates())
+        return componentMatrixFrom(kineVector()->getppVectorpXIpEI());
     // rIeJeIe = aAOIeT * rIeJeO
     // prIeJeIepXI = aAOIeT * prIeJeOpXI
     // pprIeJeIepXIpEI = pAOIeTpEI * prIeJeOpXI
@@ -80,6 +83,7 @@ FMatDsptr DispCompiIeJeIe::ppvaluepEIpEI()
     // prIeJeIepEI = pAOIeTpEI * rIeJeO + aAOIeT * prIeJeOpEI
     // pprIeJeIepEIpEI = ppAOIeTpEIpEI * rIeJeO + pAOIeTpEI * prIeJeOpEI + (pAOIeTpEI * prIeJeOpEI)T + aAOIeT * pprIeJeOpEIpEI
     auto term1 = componentMatrixFrom(kineVector()->getppVectorpEIpEI());
+    if (!term1 || dispIeJeIe->usesPhysicalCoordinates()) return term1;
     auto term2 = componentMatrixFrom(kineVector()->getppVectorpEIpEK());
     auto term3 = componentMatrixFrom(kineVector()->getppVectorpEKpEK());
     return term1->plusFullMatrix(term2)->plusFullMatrix(term2->transpose())->plusFullMatrix(term3);
@@ -87,18 +91,24 @@ FMatDsptr DispCompiIeJeIe::ppvaluepEIpEI()
 
 FMatDsptr DispCompiIeJeIe::ppvaluepEIpXJ()
 {
+    if (dispIeJeIe->usesPhysicalCoordinates())
+        return componentMatrixFrom(kineVector()->getppVectorpEIpXJ());
     // rIeJeIe = aAOIeT * rIeJeO
     // prIeJeIepXJ = aAOIeT * prIeJeOpXJ
     // pprIeJeIepEIpXJ = pAOIeTpEI * prIeJeOpXJ
-    return componentMatrixFrom(kineVector()->getppVectorpXJpEK())->transpose();
+    auto block = componentMatrixFrom(kineVector()->getppVectorpXJpEK());
+    return block ? block->transpose() : nullptr;
 }
 
 FMatDsptr DispCompiIeJeIe::ppvaluepEIpEJ()
 {
+    if (dispIeJeIe->usesPhysicalCoordinates())
+        return componentMatrixFrom(kineVector()->getppVectorpEIpEJ());
     // rIeJeIe = aAOIeT * rIeJeO
     // prIeJeIepEJ = aAOIeT * prIeJeOpEJ
     // pprIeJeIepEIpEJ = pAOIeTpEI * prIeJeOpEJ
-    return componentMatrixFrom(kineVector()->getppVectorpEJpEK())->transpose();
+    auto block = componentMatrixFrom(kineVector()->getppVectorpEJpEK());
+    return block ? block->transpose() : nullptr;
 }
 
 FRowDsptr DispCompiIeJeIe::ppvaluepXIpt()
@@ -115,6 +125,7 @@ FRowDsptr DispCompiIeJeIe::ppvaluepEIpt()
     // prIeJeIepEI = pAOIeEI * rIeJeO + aAOIeT * prIeJeOpEI
     // prIeJeIepEIpt = ppAOIeEIpt * rIeJeO + pAOIeEI * prIeJeOpt +  + pAOIeTpt * prIeJeOpEI + aAOIeT * pprIeJeOpEIpt
     auto term1 = componentRowFrom(kineVector()->getppVectorpEIpt());
+    if (!term1 || dispIeJeIe->usesPhysicalCoordinates()) return term1;
     auto term2 = componentRowFrom(kineVector()->getppVectorpEKpt());
     return term1->plusFullRow(term2);
 }

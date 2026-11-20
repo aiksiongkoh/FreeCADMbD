@@ -9,6 +9,7 @@
 #include "ScrewJoint.h"
 #include "System.h"
 #include "ScrewConstraintIeJe.h"
+#include "SimulationStoppingError.h"
 
 using namespace MbD;
 
@@ -46,6 +47,9 @@ void ScrewJoint::connectsItoJ(EndFrmsptr frmi, EndFrmsptr frmj)
     //"Subsequent prescribed motions may make frmi, frmj become prescribed end frames."
     //"Use newCopyEndFrameq to prevent efrms from becoming EndFrameqt."
 
+    if (!frmi || !frmj) throw SimulationStoppingError("Joint endpoints must not be null.");
+    frmi->validateCopyEndFrameq();
+    frmj->validateCopyEndFrameq();
     eFrmI = frmi->newCopyEndFrameq();
     eFrmJ = frmj->newCopyEndFrameq();
 }

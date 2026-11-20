@@ -17,6 +17,7 @@
 #include "EndFrameqt2.h"
 #include "EndFrameqccq.h"
 #include "EndFrameccq.h"
+#include "SpatialContainerFrame.h"
 
 using namespace MbD;
 
@@ -61,6 +62,7 @@ void EndFrameq::initializeGlobally()
 
 void EndFrameq::initEndFrameqt()
 {
+    if (has_s()) throw SimulationStoppingError("Prescribed time motion of a contact frame is not supported.");
     endFrameqt = EndFrameqt::With(name.data());
     endFrameqt->prOeOpE = prOeOpE;
     endFrameqt->pprOeOpEpE = pprOeOpEpE;
@@ -71,6 +73,7 @@ void EndFrameq::initEndFrameqt()
 
 void EndFrameq::initEndFrameqt2()
 {
+    if (has_s()) throw SimulationStoppingError("Prescribed time motion of a contact frame is not supported.");
     endFrameqt = EndFrameqt2::With(name.data());
     endFrameqt->prOeOpE = prOeOpE;
     endFrameqt->pprOeOpEpE = pprOeOpEpE;
@@ -219,17 +222,40 @@ bool EndFrameq::isEndFrameq()
 
 FMatDsptr EndFrameq::pvOeOpE()
 {
-    return static_cast<MarkerFrameq *>(markerFrame)->pvOmOpE();
+    const auto derivatives = getPartFrame()->pAdotOppE();
+    const auto offset = rpep();
+    auto result = FullMatrix<double>::With(3,4);
+    for (size_t i = 0; i < 4; ++i)
+        result->atijputFullColumn(0,i,derivatives->at(i)->timesFullColumn(offset));
+    if (const auto explicitMotion = getpprOeOpEpt())
+        for (size_t k = 0; k < 3; ++k)
+            for (size_t i = 0; i < 4; ++i)
+                result->at(k)->at(i) += explicitMotion->at(k)->at(i);
+    return result;
 }
 
 FColDsptr EndFrameq::omeOeO()
 {
-    return static_cast<MarkerFrameq *>(markerFrame)->omeOmO();
+    return EndFrame::omeOeO();
 }
 
 FMatDsptr EndFrameq::pomeOeOpE()
 {
-    return static_cast<MarkerFrameq *>(markerFrame)->pomeOmOpE();
+    auto result = markerFrame->pomeOmOpE();
+    if (const auto explicitRotation = getpAOept()) {
+        const auto mixedRotation = getppAOepEpt();
+        const auto orientation = getpAOepE();
+        for (size_t i = 0; i < 4; ++i) {
+            // Differentiate the same spin matrix used by omeOeO():
+            // d[(partial A/partial t)*A^T]/dE_i.
+            const auto spinDerivative = mixedRotation->at(i)->timesTransposeFullMatrix(aAOe)
+                ->plusFullMatrix(explicitRotation->timesTransposeFullMatrix(orientation->at(i)));
+            result->at(0)->at(i) += (spinDerivative->at(2)->at(1)-spinDerivative->at(1)->at(2))/2;
+            result->at(1)->at(i) += (spinDerivative->at(0)->at(2)-spinDerivative->at(2)->at(0))/2;
+            result->at(2)->at(i) += (spinDerivative->at(1)->at(0)-spinDerivative->at(0)->at(1))/2;
+        }
+    }
+    return result;
 }
 
 FMatDsptr EndFrameq::pomeOeOpEdot()
@@ -237,22 +263,9 @@ FMatDsptr EndFrameq::pomeOeOpEdot()
     return static_cast<MarkerFrameq *>(markerFrame)->pomeOmOpEdot();
 }
 
-EndFrmsptr EndFrameq::followEndFrame(EndFrmsptr frmi)
+EndFrmsptr EndFrameq::followEndFrame(EndFrmsptr)
 {
-    EndFrmsptr endFrm;
-    if (std::dynamic_pointer_cast<EndFrameq>(frmi))
-    {
-
-        endFrm = EndFrameqccq::With();
-    }
-    else if (std::dynamic_pointer_cast<EndFrame>(frmi))
-    {
-        endFrm = EndFrameccq::With();
-    }
-    endFrm->name = name;
-    markerFrame->addEndFrame(endFrm);
-    endFrm->setTargetFrame(frmi);
-    return endFrm;
+    throw SimulationStoppingError("Following end-frame kinematics is not implemented.");
 }
 
 bool EndFrameq::has_qX() const

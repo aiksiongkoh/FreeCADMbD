@@ -1,0 +1,102 @@
+[
+    {
+        "File":  "torsionSprDmpTol8.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "0C25683F8E952A982CF1597AD2A061FFF0C856902B91D62BECACDFC638E20C6B",
+        "ConvertedSHA256":  "C133305E32CBCDC49D1A47B731C444DA768DD1CDF670A2C8150447DF5C37A457",
+        "Details":  "PASS torsionSprDmpTol8.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "torsionTol8.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "B9A9CA5740245FD9E48364D8CDF41BC9B814B8898A6984DB23D668947F6923B0",
+        "ConvertedSHA256":  "CC6DB618D4ECF6E4C4177C0966B2A36D3DD97A3753344BF80E28E368D293EC0E",
+        "Details":  "PASS torsionTol8.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "torsionXX.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "FC323F2DA74169CC07F9D234F8BA24E38D904C9B03614107B72C9DF6DCF1C524",
+        "ConvertedSHA256":  "F36C83236FCEB152864E8B8A877154734F9F9911649849C2CF94D477B7C2E3E4",
+        "Details":  "PASS torsionXX.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "TreePuller.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "3CDCB73F6BD33232A19F0849D42863CF393BC685FB11D27357286C57F2E591DF",
+        "ConvertedSHA256":  "B4F47C3D4000FBDC4BBD6A7C6652C6F0FA816C5EA278FDDE2A22A86DD83C84F2",
+        "Details":  "PASS TreePuller.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 202 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "TreePuller1152026.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "C0EE3E5507FEF79A9025BED4A17BABC4C07242D14C455E9176DA8C4C8944D168",
+        "ConvertedSHA256":  "238BFA2CE0C4FF98307B9FA8F47BF145B45E54281F78293D2449B4D513ED9949",
+        "Details":  "PASS TreePuller1152026.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 202 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "TreePuller2.asmt",
+        "Status":  "FAIL",
+        "SourceSHA256":  "731972F41D70CBD545EE50F3FB9DE0603F8ECF952741DAB991E598F2A42603A3",
+        "ConvertedSHA256":  null,
+        "Details":  "Native converter exit code 1. FAIL: Unnamed item in ForceTorques",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "TreePuller20260116.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "9ABF7462919296A9DD0B1FBBA46135B0B6C47092B513FF806426EA95C402996F",
+        "ConvertedSHA256":  "91D9EA29C0E8419DB398B80BCD0B1D7E20D2BA6C473E272AEB60E188FFA711C7",
+        "Details":  "PASS TreePuller20260116.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 202 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "TreePuller20260116a.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "91C63A496BB6E3D3933C40B4C95CB7AF30130B82FABDE5A28D465735728AC019",
+        "ConvertedSHA256":  "EECA833C8C86479056C9132A25766BE6B8604C3159459379D57929FBB24713DF",
+        "Details":  "PASS TreePuller20260116a.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "TreePuller20260116b.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "83AB172CF43B73F5808D1D2139067AC0497D168CF0066B959C0D3BDD117B52F2",
+        "ConvertedSHA256":  "CBD709B226EA3003BA825C950D396F776B522308DD307E4DA69DC43AE5D2B0A2",
+        "Details":  "PASS TreePuller20260116b.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "TreePuller-Handle.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "3108CC0AA83F96B4F2C6F02D1B06CCA00B9A94F2143111922BD8EFD91F754220",
+        "ConvertedSHA256":  "9B8788A197D1602489839F8D9D0AB4E0B5907FF82D3BDA747A1219AA6171FECB",
+        "Details":  "PASS TreePuller-Handle.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 202 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    }
+]

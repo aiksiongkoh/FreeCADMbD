@@ -1,4 +1,5 @@
 #include "EndFrameqccq.h"
+#include "SimulationStoppingError.h"
 
 using namespace MbD;
 
@@ -11,5 +12,5 @@ std::shared_ptr<EndFrameqccq> EndFrameqccq::With()
 
 void EndFrameqccq::setTargetFrame(EndFrmsptr targetFrm)
 {
-    targetFrame = targetFrm;
+    throw SimulationStoppingError("Following end-frame kinematics is not implemented.");
 }

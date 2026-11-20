@@ -16,18 +16,6 @@ CartesianFrame::CartesianFrame(const std::string& str) : Item(str)
     //Do nothing.
 }
 
-std::shared_ptr<CartesianFrame> CartesianFrame::With(const std::string& str)
-{
-    auto inst = std::make_shared<CartesianFrame>(str);
-    inst->initialize();
-    return inst;
-}
-
-void CartesianFrame::initialize()
-{
-    throw SimulationStoppingError("To be implemented.");
-}
-
 bool CartesianFrame::has_qX() const
 {
     //qX is vector of positional states

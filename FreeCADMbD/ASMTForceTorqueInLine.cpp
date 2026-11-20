@@ -13,6 +13,7 @@
 #include "SymbolicParser.h"
 #include "BasicUserFunction.h"
 #include "Constant.h"
+#include "ForceTorqueData.h"
 
 using namespace MbD;
 
@@ -56,6 +57,17 @@ void ASMTForceTorqueInLine::storeOnLevel(std::ofstream& os, size_t level)
 
 void ASMTForceTorqueInLine::storeOnTimeSeries(std::ofstream& os)
 {
+    // The shared IJ serializer reads component arrays, not dataSeries.
+    // Rebuild them so repeated exports retain exactly one entry per state.
+    cFIO->clear();
+    cTIO->clear();
+    cFIO->reserve(dataSeries->size());
+    cTIO->reserve(dataSeries->size());
+    for (const auto& data : *dataSeries) {
+        auto forceTorqueData = std::static_pointer_cast<ForceTorqueData>(data);
+        cFIO->push_back(forceTorqueData->aFIO);
+        cTIO->push_back(forceTorqueData->aTIO);
+    }
     os << "InLineForceTorqueSeries\t" << fullName("") << std::endl;
     ASMTItemIJ::storeOnTimeSeries(os);
 }

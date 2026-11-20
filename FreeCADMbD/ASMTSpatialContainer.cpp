@@ -131,9 +131,13 @@ void ASMTSpatialContainer::readRefCurves(std::vector<std::string> &lines)
     lines.erase(lines.begin(), it);
 }
 
-void ASMTSpatialContainer::readRefCurve(std::vector<std::string> &)
+void ASMTSpatialContainer::readRefCurve(std::vector<std::string> &lines)
 {
-    throw SimulationStoppingError("To be implemented.");
+    readStringNoSpacesOffTopEqualOrThrow(lines,"RefCurve");
+    auto curve = ASMTRefCurve::With();
+    curve->owner = this;
+    curve->parseASMT(lines);
+    refCurves->push_back(curve);
 }
 
 void ASMTSpatialContainer::readRefSurfaces(std::vector<std::string> &lines)
@@ -472,6 +476,8 @@ std::shared_ptr<std::vector<std::shared_ptr<ASMTMarker>>> ASMTSpatialContainer::
         auto refmarkers = refPoint->markers;
         markers->insert(markers->end(), refmarkers->begin(), refmarkers->end());
     }
+    for (auto curve : *refCurves)
+        markers->insert(markers->end(),curve->markers->begin(),curve->markers->end());
     return markers;
 }
 
@@ -562,7 +568,7 @@ void ASMTSpatialContainer::storeOnLevelOmega(std::ofstream &os, size_t level)
 void ASMTSpatialContainer::storeOnLevelRefPoints(std::ofstream &os, size_t level)
 {
     storeOnLevelString(os, level, "RefPoints");
-    for (auto refPoint : *refPoints)
+    for (auto refPoint : itemsByName(*refPoints))
     {
         refPoint->storeOnLevel(os, level + 1);
     }
@@ -571,16 +577,16 @@ void ASMTSpatialContainer::storeOnLevelRefPoints(std::ofstream &os, size_t level
 void ASMTSpatialContainer::storeOnLevelRefCurves(std::ofstream &os, size_t level)
 {
     storeOnLevelString(os, level, "RefCurves");
-    for (auto refCurve : *refCurves)
+    for (auto refCurve : itemsByName(*refCurves))
     {
-        refCurve->storeOnLevel(os, level);
+        refCurve->storeOnLevel(os, level + 1);
     }
 }
 
 void ASMTSpatialContainer::storeOnLevelRefSurfaces(std::ofstream &os, size_t level)
 {
     storeOnLevelString(os, level, "RefSurfaces");
-    for (auto refSurface : *refSurfaces)
+    for (auto refSurface : itemsByName(*refSurfaces))
     {
         refSurface->storeOnLevel(os, level);
     }
@@ -636,6 +642,7 @@ void ASMTSpatialContainer::updateFromInputState()
     {
         refPoint->updateFromInputState();
     }
+    for (auto curve : *refCurves) curve->updateFromInputState();
 }
 
 std::shared_ptr<StateData> ASMTSpatialContainer::dataFromMbD()

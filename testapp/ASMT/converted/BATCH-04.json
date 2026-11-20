@@ -1,0 +1,116 @@
+{
+    "value":  [
+                  {
+                      "File":  "__cubes.asmt",
+                      "Status":  "PASS",
+                      "SourceSHA256":  "583B1C6699DB39EA631385E10BCB5635F82C36516088330269D21EE1A29CC387",
+                      "ConvertedSHA256":  "119FF92FE7C2A09BC3265B7421FF12AC7C37B951DCB37E4EC03F3DCCE86F3DBC",
+                      "Details":  "PASS __cubes.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+                      "Repairs":  [
+
+                                  ]
+                  },
+                  {
+                      "File":  "CylSphJt.asmt",
+                      "Status":  "PASS",
+                      "SourceSHA256":  "3DFC2AC790F72B021C515A2854BF2B90CD2C1DAF69B1135D81D307F68D4DEB22",
+                      "ConvertedSHA256":  "03739BD7AA4CB78B715EA09AD7DC4597F9A372B5FD9664C640FBA54958864279",
+                      "Details":  "PASS CylSphJt.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+                      "Repairs":  [
+
+                                  ]
+                  },
+                  {
+                      "File":  "dragCrankSlider.asmt",
+                      "Status":  "PASS",
+                      "SourceSHA256":  "4E272229FF182421CAD0832728018B78C6BE1C8D8EBA5B70AFCB2E298D66A377",
+                      "ConvertedSHA256":  "94FB2F97CD07792C3B22D3A14ACE821F6B355FFA825BF9C698ADFF91174DD6FA",
+                      "Details":  "PASS dragCrankSlider.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+                      "Repairs":  [
+
+                                  ]
+                  },
+                  {
+                      "File":  "dxfmotion.asmt",
+                      "Status":  "PASS",
+                      "SourceSHA256":  "2169B0F471B7F7F68BD0A88AB845B6AFB882181F8E90B18FBE72CBB694827E33",
+                      "ConvertedSHA256":  "048595399E2AEE7140BC8C9F58D07D511F5FC163F76F617599AAC6C6A68B0FC7",
+                      "Details":  "PASS dxfmotion.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 252 loaded time entries; exact binary64 content; stable second conversion",
+                      "Repairs":  [
+
+                                  ]
+                  },
+                  {
+                      "File":  "dxftree.asmt",
+                      "Status":  "PASS",
+                      "SourceSHA256":  "85C36A61276106FA912E6D7EC5D9FF1F51E188C9570C1EE1A8B333EEEED7E96E",
+                      "ConvertedSHA256":  "F6C5CBDD60700E30D995E97ED87D516E573F9182E73D202B2799BF03B28F5929",
+                      "Details":  "PASS dxftree.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 202 loaded time entries; exact binary64 content; stable second conversion",
+                      "Repairs":  [
+
+                                  ]
+                  },
+                  {
+                      "File":  "engine1.asmt",
+                      "Status":  "PASS",
+                      "SourceSHA256":  "F7B1AB8A6769443EAC5B2322E2F3C82198E23CE598A1E6C9D09F17979D309064",
+                      "ConvertedSHA256":  "AEF0BC9D4F994FF32AE3ABCF5E3125D70859CC4910B3B5ED1FFDAB8DAD042420",
+                      "Details":  "PASS engine1.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+                      "Repairs":  [
+
+                                  ]
+                  },
+                  {
+                      "File":  "fixplnplnpln.asmt",
+                      "Status":  "PASS",
+                      "SourceSHA256":  "2F7C4A536F9041080491E14B7B61F1E9DA65EA4ADDED8567EBD45396401EC40A",
+                      "ConvertedSHA256":  "2922832EE46500D5F7C39FA98725989814991135F8321456F00C39E47A7A56C5",
+                      "Details":  "PASS fixplnplnpln.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 0 loaded time entries; exact binary64 content; stable second conversion",
+                      "Repairs":  [
+
+                                  ]
+                  },
+                  {
+                      "File":  "fixplnplnplnNoOffset.asmt",
+                      "Status":  "FAIL",
+                      "SourceSHA256":  "AB194A7C1910448A8C58A663474342894D87D42E0CFF04FAC34F5B99968BFA86",
+                      "ConvertedSHA256":  null,
+                      "Details":  "Native converter exit code -1073740791. C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\include\\vector(1939) : Assertion failed: vector subscript out of range",
+                      "Repairs":  [
+
+                                  ],
+                      "Review":  "Native reader reports vector subscript out of range. ASMTInPlaneJoint::readOffset accesses lines[0] without checking for an empty vector when the final planar joint has no optional offset. Deferred without modifying the source or producing output."
+                  },
+                  {
+                      "File":  "fourbar.asmt",
+                      "Status":  "PASS",
+                      "SourceSHA256":  "136EC6124160E9AF4D9B76E67193BE1B39D2457B1E5E7EA364885B4696C89037",
+                      "ConvertedSHA256":  "34FDB8C429D5F8BB5BE25B49C6A83512ADB4D3CF2FA38C2934DF4112A1EC62F5",
+                      "Details":  "PASS fourbar.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+                      "Repairs":  [
+
+                                  ]
+                  },
+                  {
+                      "File":  "fourbot.asmt",
+                      "Status":  "PASS",
+                      "SourceSHA256":  "823DDC6762F307DA60FD42ED5B42C5A6C2F4A29D0DA22116E1C7864BE242DBF6",
+                      "ConvertedSHA256":  "6A9A7885AB7D124587F330C0C496881311FF416ABFE768BB8E4371D9F54252C2",
+                      "Details":  "PASS fourbot.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 362 loaded time entries; exact binary64 content; stable second conversion",
+                      "Repairs":  [
+
+                                  ]
+                  },
+                  {
+                      "File":  "fourbotcpp.asmt",
+                      "Status":  "PASS",
+                      "SourceSHA256":  "23BB595367543465A4AF9E3269259206C0DB256D8CE5D7A8D530C9843ED2E168",
+                      "ConvertedSHA256":  "ABE8FF0DF4B969DECCD8F9A2CAA20551E9B22FA86300923B3006E7A631C10117",
+                      "Details":  "PASS fourbotcpp.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 362 loaded time entries; exact binary64 content; stable second conversion",
+                      "Repairs":  [
+
+                                  ]
+                  }
+              ],
+    "Count":  11
+}

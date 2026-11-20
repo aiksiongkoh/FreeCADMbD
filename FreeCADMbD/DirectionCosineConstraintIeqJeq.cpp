@@ -7,6 +7,7 @@
  ***************************************************************************/
 
 #include "DirectionCosineConstraintIeqJeq.h"
+#include "DirectionCosineConstraintIeqsJeqs.h"
 #include "DirectionCosineIeqJeq.h"
 #include "EndFrameq.h"
 
@@ -14,6 +15,8 @@ using namespace MbD;
 
 std::shared_ptr<DirectionCosineConstraintIeqJeq> DirectionCosineConstraintIeqJeq::With(EndFrmsptr frmi, EndFrmsptr frmj, size_t axisi, size_t axisj)
 {
+    if ((frmi && frmi->has_s()) || (frmj && frmj->has_s()))
+        return DirectionCosineConstraintIeqsJeqs::With(frmi,frmj,axisi,axisj);
     auto inst = std::make_shared<DirectionCosineConstraintIeqJeq>(frmi, frmj, axisi, axisj);
     inst->initialize();
     return inst;
@@ -29,6 +32,8 @@ void DirectionCosineConstraintIeqJeq::simUpdateAll()
 
 void DirectionCosineConstraintIeqJeq::initaAijIeJe()
 {
+    if ((eFrmI && eFrmI->has_s()) || (eFrmJ && eFrmJ->has_s()))
+        throw SimulationStoppingError("Construct a parameterized direction-cosine constraint for contact frames.");
     aAijIeJe = DirectionCosineIeqJeq::With(eFrmI, eFrmJ, axisI, axisJ);
 }
 

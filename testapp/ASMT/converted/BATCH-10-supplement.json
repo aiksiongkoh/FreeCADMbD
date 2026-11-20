@@ -1,0 +1,22 @@
+[
+    {
+        "File":  "springsStatic.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "41CCCCFFD7A325936B0FE4D4D2BE2049324F0CC77076D16BAFD11BFC81915754",
+        "ConvertedSHA256":  "3C7EC7950F2567D8A9956636BB4CCCACBC97BC232F9A5C2FC5E1BEBBA9E813A1",
+        "Details":  "PASS springsStatic.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    },
+    {
+        "File":  "torsion.asmt",
+        "Status":  "PASS",
+        "SourceSHA256":  "AD01BE48951F86085EF4A682598B7A8E27FC71F19B158240954FD6CFE6B25483",
+        "ConvertedSHA256":  "2794E82ADACA519AABBD214BCA047DBE38172D8083E26D6C642E05FC0C720FCC",
+        "Details":  "PASS torsion.asmt: native parser consumed all input; model/animation/notes/time comparison; 0 limits; 102 loaded time entries; exact binary64 content; stable second conversion",
+        "Repairs":  [
+
+                    ]
+    }
+]

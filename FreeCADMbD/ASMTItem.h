@@ -102,6 +102,17 @@ namespace MbD
         std::shared_ptr<Item> mbdObject;
         std::shared_ptr<std::vector<std::shared_ptr<StateData>>> dataSeries = std::make_shared<std::vector<std::shared_ptr<StateData>>>();
         std::shared_ptr<std::vector<std::shared_ptr<StateData>>> dataSeriesIn = std::make_shared<std::vector<std::shared_ptr<StateData>>>();
+
+    protected:
+        template <typename T>
+        static std::vector<std::shared_ptr<T>> itemsByName(std::vector<std::shared_ptr<T>> items)
+        {
+            // Sort a copy so serialization does not change simulation order.
+            std::stable_sort(items.begin(), items.end(), [](const auto& a, const auto& b) {
+                return a->name < b->name;
+            });
+            return items;
+        }
     };
 
     template <typename T>

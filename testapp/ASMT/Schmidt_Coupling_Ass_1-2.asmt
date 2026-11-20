@@ -999,105 +999,105 @@ Assembly
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Body008/FixingMarker
 			RevoluteJoint
 				Name
-					
+					Revolute
 				MarkerI
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Part003004/Schmidt_Coupling_Ass_1#Revolute
 				MarkerJ
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Body/Schmidt_Coupling_Ass_1#Revolute
 			RevoluteJoint
 				Name
-					
+					Revolute001
 				MarkerI
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Part003001/Schmidt_Coupling_Ass_1#Revolute001
 				MarkerJ
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Part003004/Schmidt_Coupling_Ass_1#Revolute001
 			RevoluteJoint
 				Name
-					
+					Revolute002
 				MarkerI
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Part003003/Schmidt_Coupling_Ass_1#Revolute002
 				MarkerJ
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Part003004/Schmidt_Coupling_Ass_1#Revolute002
 			RevoluteJoint
 				Name
-					
+					Revolute003
 				MarkerI
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Body007/Schmidt_Coupling_Ass_1#Revolute003
 				MarkerJ
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Part003001/Schmidt_Coupling_Ass_1#Revolute003
 			CylindricalJoint
 				Name
-					
+					Cylindrical
 				MarkerI
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Body007/Schmidt_Coupling_Ass_1#Cylindrical
 				MarkerJ
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Part003003/Schmidt_Coupling_Ass_1#Cylindrical
 			RevoluteJoint
 				Name
-					
+					Revolute004
 				MarkerI
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Part003004/Schmidt_Coupling_Ass_1#Revolute004
 				MarkerJ
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Part003002/Schmidt_Coupling_Ass_1#Revolute004
 			RevoluteJoint
 				Name
-					
+					Revolute005
 				MarkerI
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Link001001/Schmidt_Coupling_Ass_1#Revolute005
 				MarkerJ
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Body007/Schmidt_Coupling_Ass_1#Revolute005
 			RevoluteJoint
 				Name
-					
+					Revolute006
 				MarkerI
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Body007/Schmidt_Coupling_Ass_1#Revolute006
 				MarkerJ
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Link002/Schmidt_Coupling_Ass_1#Revolute006
 			RevoluteJoint
 				Name
-					
+					Revolute007
 				MarkerI
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Body007/Schmidt_Coupling_Ass_1#Revolute007
 				MarkerJ
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Body006/Schmidt_Coupling_Ass_1#Revolute007
 			RevoluteJoint
 				Name
-					
+					Revolute008
 				MarkerI
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Body005/Schmidt_Coupling_Ass_1#Revolute008
 				MarkerJ
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Link001001/Schmidt_Coupling_Ass_1#Revolute008
 			CylindricalJoint
 				Name
-					
+					Cylindrical001
 				MarkerI
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Body005/Schmidt_Coupling_Ass_1#Cylindrical001
 				MarkerJ
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Link002/Schmidt_Coupling_Ass_1#Cylindrical001
 			CylindricalJoint
 				Name
-					
+					Cylindrical002
 				MarkerI
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Body006/Schmidt_Coupling_Ass_1#Cylindrical002
 				MarkerJ
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Body005/Schmidt_Coupling_Ass_1#Cylindrical002
 			CylindricalJoint
 				Name
-					
+					Cylindrical003
 				MarkerI
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Part003002/Schmidt_Coupling_Ass_1#Cylindrical003
 				MarkerJ
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Body007/Schmidt_Coupling_Ass_1#Cylindrical003
 			CylindricalJoint
 				Name
-					
+					Cylindrical004
 				MarkerI
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Body005/Schmidt_Coupling_Ass_1#Cylindrical004
 				MarkerJ
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Body008/Schmidt_Coupling_Ass_1#Cylindrical004
 			FixedJoint
 				Name
-					
+					Fixed
 				MarkerI
 					/OndselAssembly/Schmidt_Coupling_Ass_1#Body005/Schmidt_Coupling_Ass_1#Fixed
 				MarkerJ
