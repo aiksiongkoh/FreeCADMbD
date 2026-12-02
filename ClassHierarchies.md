@@ -4,7 +4,8 @@
 
 Scope: inheritance in namespace `MbD` (including nested namespaces), from all 442
 headers in `FreeCADMbD/*.h`, parsed together with Clang 20.1.8,
-targeting Windows x64/MSVC, with C++20, `_USE_MATH_DEFINES`, and delayed template-body parsing.
+targeting Windows x64/MSVC, with C++20, `_USE_MATH_DEFINES`, delayed template-body parsing,
+and the MSVC STL compiler-version mismatch opt-in.
 This is a declaration documentation profile, not a check of template bodies or every build configuration.
 Standalone classes without bases or descendants are omitted. External bases are roots.
 Template families are grouped; differing base arguments are shown on the edge.

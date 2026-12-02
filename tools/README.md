@@ -48,7 +48,9 @@ only in `.cpp` files are outside this scope. All listed headers must compile in 
 profile; none are silently skipped. The standard prelude supplies `<algorithm>`,
 `<cmath>`, `<cstddef>`, `<limits>`, `<memory>`, `<string>`, and `<vector>` for legacy
 headers that are not self-contained. Compiler flags are C++20,
-`_USE_MATH_DEFINES`, and delayed template-body parsing to match MSVC compatibility.
+`_USE_MATH_DEFINES`, delayed template-body parsing, and
+`_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH` so the pinned Clang parser can use a
+newer MSVC standard library on the GitHub runner.
 The latter avoids evaluating unused template bodies (including the dormant matrix
 expression in `EulerAngleszxzDDot.h`); this tool verifies declarations, not method
 bodies, numerical behavior, or all build configurations. It uses an isolated
