@@ -109,7 +109,7 @@ void ASMTGeneralMotion::createMbD()
     auto zBlk = geoZ->simplified(geoZ);
 
     auto xyzBlkList = std::initializer_list<Symsptr>{ xBlk, yBlk, zBlk };
-    fullMotion->frIJI = std::make_shared<FullColumn<Symsptr>>(xyzBlkList);
+    fullMotion->dispIJIBlks = std::make_shared<FullColumn<Symsptr>>(xyzBlkList);
 
     //angIJJ
     userFunc = std::make_shared<BasicUserFunction>(angIJJ->at(0), 1.0);
@@ -134,9 +134,9 @@ void ASMTGeneralMotion::createMbD()
     auto the3Blk = geoPsi->simplified(geoPsi);
 
     auto xyzRotBlkList = std::initializer_list<Symsptr>{ the1Blk, the2Blk, the3Blk };
-    auto fangIJJ = std::make_shared<EulerAngles<Symsptr>>(xyzRotBlkList);
-    fangIJJ->axisOrder = rotationOrder;
-    fullMotion->fangIJJ = fangIJJ;
+    auto eulerAngleIJJBlks = std::make_shared<EulerAngles<Symsptr>>(xyzRotBlkList);
+    eulerAngleIJJBlks->axisOrder = rotationOrder;
+    fullMotion->eulerAngleIJJBlks = eulerAngleIJJBlks;
 }
 
 void ASMTGeneralMotion::storeOnLevel(std::ofstream& os, size_t level)

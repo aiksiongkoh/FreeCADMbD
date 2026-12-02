@@ -1,4 +1,10 @@
 #include "pch.h"
+#include "GearJoint.h"
+#include "RevRevJoint.h"
+#include "SphSphJoint.h"
+#include "ScrewConstraintIeJe.h"
+#include "RackPinConstraintIeJe.h"
+
 #include "ContactGeometry.h"
 #include "GeneralSpline.h"
 #include "EndFrames.h"
@@ -17,22 +23,12 @@
 #include "PlanarJoint.h"
 #include "Constraint.h"
 #include "AtPointConstraintIeJe.h"
-#include "AtPointConstraintIesJeqs.h"
-#include "AtPointConstraintIeqsJes.h"
-#include "AtPointConstraintIeqsJeqs.h"
-#include "AtPointConstraintIetJeq.h"
-#include "AtPointConstraintIeqtJeq.h"
-#include "TranslationConstraintIesJeqs.h"
-#include "TranslationConstraintIeqsJes.h"
-#include "TranslationConstraintIeqsJeqs.h"
-#include "TranslationConstraintIeqtJeq.h"
-#include "TranslationConstraintIetJeq.h"
+#include "TranslationConstraintIeJe.h"
 #include "DirectionCosineConstraintIeJe.h"
-#include "DirectionCosineConstraintIesJeqs.h"
-#include "DirectionCosineConstraintIeqsJes.h"
-#include "DirectionCosineConstraintIeqsJeqs.h"
-#include "DirectionCosineConstraintIeqtJeq.h"
-#include "DirectionCosineConstraintIetJeq.h"
+#include "AllowZRotation.h"
+#include "ZRotation.h"
+#include "AllowZRotationConstraintIeJe.h"
+#include "RedundantConstraint.h"
 #include "JointIJ.h"
 #include "DirectionCosineIesJeqs.h"
 #include "DirectionCosineIeqsJes.h"
@@ -54,6 +50,17 @@
 #include "DispIesJeqsKes.h"
 #include "DispCompiIeJeKe.h"
 #include "DispCompiIeJeIe.h"
+#include "DispIeJeIe.h"
+#include "DispIeqJeIeq.h"
+#include "DispIeqJeqIeq.h"
+#include "DispIeqtJeqIeqt.h"
+#include "DispIeJeqIe.h"
+#include "DispIetJeqIet.h"
+#include "DispIeqsJeqsIeqs.h"
+#include "DispIeqsJesIeqs.h"
+#include "DispIesJeqsIes.h"
+#include "DistxyIeJe.h"
+#include "DistancexyConstraintIeJe.h"
 #include "DispIeqJeKeq.h"
 #include "DispIeqJeqKe.h"
 #include "DispIeqtJeqKeqt.h"
@@ -64,16 +71,56 @@
 #include "EndFrameccq.h"
 #include "EndFrameqccq.h"
 #include "EndFrameqt.h"
+#include "FullMotion.h"
 #include "EndFramet.h"
-#include "EndFrameqt2.h"
 #include "ScrewJoint.h"
 #include "ConstantVelocityJoint.h"
+#include "ConstVelConstraintIeJe.h"
 #include "RackPinJoint.h"
 #include "SymTime.h"
 #include "Constant.h"
 #include "EulerAngles.h"
 #include <type_traits>
 #include "VelRadIeJe.h"
+#include "DispIeqJeqO.h"
+#include "ASMTvrIJ.h"
+#include "DispIeqJeqO.h"
+#include "VelIeJeO.h"
+#include "VelIeJeqO.h"
+#include "VelIeqJeO.h"
+#include "VelIeqJeqO.h"
+#include "VelIeJeKe.h"
+#include "OmeIeJeO.h"
+#include "OmeIeJeqO.h"
+#include "OmeIeqJeO.h"
+#include "OmeIeqJeqO.h"
+#include "OmeIeJeKe.h"
+#include "OmeCompiIeJeKe.h"
+#include "VelCompiIeJeKe.h"
+#include "ASMTvIJKi.h"
+#include "OmeCompiIeJeO.h"
+#include "VelCompiIeJeO.h"
+#include "ASMTOmegaIJKi.h"
+#include "VelTotalIeJeO.h"
+#include "VelTotalIeJeKe.h"
+#include "OmeTotalIeJeO.h"
+#include "OmeTotalIeJeKe.h"
+#include "DistIeJe.h"
+#include "DistanceConstraintIeJe.h"
+#include "ForceTorqueInLine.h"
+#include "AngleZIeJe.h"
+#include "AngleZConstraintIeJe.h"
+#include "RotationLimitIJ.h"
+#include "OrbitAngleZIeJe.h"
+#include "GearConstraintIeJe.h"
+#include "DAngleXIeJe.h"
+#include "DAngleYIeJe.h"
+#include "ASMTdAngleIJy.h"
+#include "ASMTdAngleIJx.h"
+#include "DirectionCosineIeJeq.h"
+#include "DirectionCosineIeqJeq.h"
+#include "ASMTAngleIJz.h"
+#include "ForceTorqueGeneral.h"
 #include <numbers>
 #include <sstream>
 #include <filesystem>
@@ -187,10 +234,85 @@ namespace {
         }
     };
 
+    void systemPhase(std::shared_ptr<System> system, void(Item::*phase)()) {
+        system->partsJointsMotionsLimitsDo([&](auto item) { (item.get()->*phase)(); });
+    }
+
+    // Individual numerical tests still use System's dependency schedule. Register
+    // their quantities/constraints before dispatching the requested lifecycle phase.
+    void systemLifecycle(std::shared_ptr<Item> target,
+                         void(Item::*phase)() = &Item::postPosICIteration) {
+        const auto constraintTarget=std::dynamic_pointer_cast<ConstraintIeJe>(target);
+        const auto frameI=constraintTarget ? constraintTarget->eFrmI : target->geteFrmI();
+        const auto frameJ=constraintTarget ? constraintTarget->eFrmJ : target->geteFrmJ();
+        auto system=frameI->root();
+        struct TemporaryRegistration {
+            System* system;
+            std::vector<std::shared_ptr<DispIeJeO>> worlds;
+            std::vector<std::shared_ptr<DispIeJeKe>> locals;
+            std::vector<std::shared_ptr<DispIeJeIe>> inI;
+            bool restore;
+            ~TemporaryRegistration() {
+                if(restore) { *system->dispIeJeOs=std::move(worlds); *system->dispIeJeKes=std::move(locals); *system->dispIeJeIes=std::move(inI); }
+            }
+        } registration{system,*system->dispIeJeOs,*system->dispIeJeKes,*system->dispIeJeIes,
+                       bool(std::dynamic_pointer_cast<KinematicVectorIeJe>(target))};
+        bool added=false;
+        for(auto frame : {frameI,frameJ,target->geteFrmK()}) {
+            if(!frame) continue;
+            auto& endpoints=*frame->getMarkerFrame()->endFrames;
+            if(std::find(endpoints.begin(),endpoints.end(),frame)==endpoints.end()) {
+                endpoints.push_back(frame);
+                frame->initializeLocally();
+            }
+        }
+        const auto addWorld=[&](std::shared_ptr<DispIeJeO> world) {
+            auto& worlds=*system->dispIeJeOs;
+            if(std::find(worlds.begin(),worlds.end(),world)==worlds.end()) {
+                world->owner=system; worlds.push_back(world); added=true;
+            }
+        };
+        if(auto local=std::dynamic_pointer_cast<DispIeJeKe>(target)) {
+            addWorld(local->dispIeJeO);
+            auto& locals=*system->dispIeJeKes;
+            if(std::find(locals.begin(),locals.end(),local)==locals.end()) {
+                local->owner=system; locals.push_back(local); added=true;
+            }
+        } else if(auto local=std::dynamic_pointer_cast<DispIeJeIe>(target)) {
+            addWorld(local->dispIeJeO);
+            auto& locals=*system->dispIeJeIes;
+            if(std::find(locals.begin(),locals.end(),local)==locals.end()) {
+                local->owner=system; locals.push_back(local); added=true;
+            }
+        } else if(auto world=std::dynamic_pointer_cast<DispIeJeO>(target)) addWorld(world);
+        else if(auto constraint=std::dynamic_pointer_cast<ConstraintIeJe>(target)) {
+            bool registered=false;
+            for(auto joint : *system->joints)
+                if(std::find(joint->constraints->begin(),joint->constraints->end(),constraint)!=joint->constraints->end())
+                    registered=true;
+            if(!registered) {
+                auto joint=JointIJ::With(); system->addJoint(joint);
+                joint->addConstraint(constraint); added=true;
+            }
+        } else throw SimulationStoppingError("Expected a displacement or displacement constraint in the test schedule.");
+        const auto dispatch=[&](void(Item::*message)()) {
+            system->partsJointsMotionsLimitsDo([&](auto item) {
+                try { (item.get()->*message)(); }
+                catch(const std::exception& error) {
+                    throw SimulationStoppingError(std::string("Test lifecycle at ")+typeid(*item).name()+": "+error.what());
+                }
+            });
+        };
+        const auto vectorTarget=std::dynamic_pointer_cast<KinematicVectorIeJe>(target);
+        const bool initialized=vectorTarget && bool(vectorTarget->getVector());
+        if((added && !initialized) || phase==&Item::initializeGlobally) dispatch(&Item::initializeGlobally);
+        if(phase!=&Item::initializeGlobally) dispatch(phase);
+    }
+
     template<class Displacement>
     void checkDisplacementDerivatives(DisplacementFixture& fixture, std::shared_ptr<Displacement> displacement) {
         const auto state=fixture.state();
-        displacement->useEquationNumbers();
+        systemLifecycle(displacement,&Item::useEquationNumbers);
         const auto columns=displacement->coordinateIndices();
         const auto exact=std::array{displacement->component(0),displacement->component(1),displacement->component(2)};
         const double h=1e-6;
@@ -198,10 +320,10 @@ namespace {
             SCOPED_TRACE(columns[coordinate]);
             auto plus=state->copy(), minus=state->copy();
             plus->at(columns[coordinate])+=h; minus->at(columns[coordinate])-=h;
-            fixture.apply(plus); displacement->simUpdateAll();
+            fixture.apply(plus); systemLifecycle(displacement,&Item::postPosICIteration);
             const auto plusValue=displacement->getVector()->copy();
             const auto plusGradient=std::array{displacement->component(0).gradient,displacement->component(1).gradient,displacement->component(2).gradient};
-            fixture.apply(minus); displacement->simUpdateAll();
+            fixture.apply(minus); systemLifecycle(displacement,&Item::postPosICIteration);
             for (size_t axis=0; axis<3; ++axis) {
                 SCOPED_TRACE(axis);
                 EXPECT_NEAR(exact[axis].gradient[coordinate],(plusValue->at(axis)-displacement->getVector()->at(axis))/(2*h),2e-8);
@@ -213,7 +335,1274 @@ namespace {
                 }
             }
         }
-        fixture.apply(state); displacement->simUpdateAll();
+        fixture.apply(state); systemLifecycle(displacement,&Item::postPosICIteration);
+    }
+}
+
+namespace {
+    void checkVelocityVectorDerivatives(DisplacementFixture& f, EndFrmsptr i, EndFrmsptr j, EndFrmsptr k = nullptr,
+                                       std::shared_ptr<KinematicVectorRateIeJe> velocity = nullptr) {
+        if(!velocity) {
+            if(k) velocity=VelIeJeKe::With(i,j,k);
+            else velocity=VelIeJeO::With(i,j);
+        }
+        std::shared_ptr<KinematicVectorRateIeJe> rateVector=velocity;
+        const auto state=f.state();
+        auto rates=FullColumn<double>::With(f.stateSize,0);
+        for(auto part : f.parts) part->fillqsudot(rates);
+        auto update=[&]() { i->simUpdateAll(); j->simUpdateAll(); if(k) k->simUpdateAll(); velocity->simUpdateAll(); };
+        auto applyRates=[&](FColDsptr value) {
+            for(auto part : f.parts) part->setqsudot(value);
+            f.apply(state); update();
+        };
+        update();
+        const double h=1e-6;
+        for(size_t body=0;body<3;++body) for(size_t q=0;q<7;++q) {
+            SCOPED_TRACE(body);
+            SCOPED_TRACE(q);
+            auto frame=f.parts[body]->partFrame.get();
+            auto coordinate=q<3 ? rateVector->getpVectorpX(frame) : rateVector->getpVectorpE(frame);
+            auto rate=q<3 ? rateVector->getpVectorpXdot(frame) : rateVector->getpVectorpEdot(frame);
+            const auto a=coordinate ? coordinate->copy() : nullptr;
+            const auto b=rate ? rate->copy() : nullptr;
+            const auto column=q<3 ? q : q-3;
+            auto plus=state->copy(),minus=state->copy();
+            plus->at(7*body+q)+=h; minus->at(7*body+q)-=h;
+            f.apply(plus); update(); const auto vp=velocity->getVector()->copy();
+            f.apply(minus); update(); const auto vm=velocity->getVector()->copy();
+            for(size_t axis=0;axis<3;++axis)
+                EXPECT_NEAR(a ? a->at(axis)->at(column) : 0,(vp->at(axis)-vm->at(axis))/(2*h),3e-8);
+            f.apply(state); update();
+            plus=rates->copy(); minus=rates->copy();
+            plus->at(7*body+q)+=h; minus->at(7*body+q)-=h;
+            applyRates(plus); const auto rp=velocity->getVector()->copy();
+            applyRates(minus); const auto rm=velocity->getVector()->copy();
+            for(size_t axis=0;axis<3;++axis)
+                EXPECT_NEAR(b ? b->at(axis)->at(column) : 0,(rp->at(axis)-rm->at(axis))/(2*h),3e-8);
+            applyRates(rates);
+        }
+    }
+}
+
+TEST(VelocityVector, FactorySelectsEndpointCoordinateHierarchy) {
+    static_assert(std::is_base_of_v<VelIeJeO,VelIeJeqO>);
+    static_assert(std::is_base_of_v<VelIeJeO,VelIeqJeO>);
+    static_assert(std::is_base_of_v<VelIeqJeO,VelIeqJeqO>);
+    DisplacementFixture f;
+    auto support=marker(f.system->asmFrame,"velocityHierarchyGround");
+    auto fixed=support->endFrames->at(0);
+    auto moving=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    f.parts[0]->setqE(col({0,0,0,1}));
+    f.parts[0]->setqXdot(col({1,2,3}));
+    f.parts[0]->setomeOpO(col({0,0,0}));
+    f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally();
+    f.system->asmFrame->postPosICIteration();
+    f.parts[0]->initializeLocally(); f.parts[0]->initializeGlobally();
+    f.parts[0]->postPosICIteration();
+
+    auto base=VelIeJeO::With(fixed,fixed);
+    auto j=VelIeJeO::With(fixed,moving);
+    auto i=VelIeJeO::With(moving,fixed);
+    auto both=VelIeJeO::With(moving,moving);
+    EXPECT_EQ(typeid(*base),typeid(VelIeJeO));
+    EXPECT_EQ(typeid(*j),typeid(VelIeJeqO));
+    EXPECT_EQ(typeid(*i),typeid(VelIeqJeO));
+    EXPECT_EQ(typeid(*both),typeid(VelIeqJeqO));
+    for(auto v : {base,j,i,both}) v->simUpdateAll();
+    for(size_t axis=0;axis<3;++axis) {
+        EXPECT_DOUBLE_EQ(base->getVector()->at(axis),0);
+        EXPECT_NEAR(j->getVector()->at(axis),double(axis+1),1e-12);
+        EXPECT_NEAR(i->getVector()->at(axis),-double(axis+1),1e-12);
+        EXPECT_DOUBLE_EQ(both->getVector()->at(axis),0);
+        for(size_t column=0;column<3;++column) {
+            EXPECT_DOUBLE_EQ(j->getpVectorpXdotJ()->at(axis)->at(column),axis==column ? 1 : 0);
+            EXPECT_DOUBLE_EQ(i->getpVectorpXdotI()->at(axis)->at(column),axis==column ? -1 : 0);
+        }
+    }
+    EXPECT_EQ(j->getpVectorpEI(),nullptr);
+    EXPECT_EQ(i->getpVectorpEJ(),nullptr);
+    EXPECT_EQ(j->getpVectorpXdotI(),nullptr);
+    EXPECT_EQ(i->getpVectorpXdotJ(),nullptr);
+    EXPECT_DOUBLE_EQ(both->getpVectorpXdot(f.parts[0]->partFrame.get())->maxMagnitude(),0);
+    EXPECT_DOUBLE_EQ(both->getpVectorpEdot(f.parts[0]->partFrame.get())->maxMagnitude(),0);
+    EXPECT_NE(VelIeJeqO::With(fixed,moving),nullptr);
+    EXPECT_NE(VelIeqJeO::With(moving,fixed),nullptr);
+    EXPECT_NE(VelIeqJeqO::With(moving,moving),nullptr);
+}
+
+TEST(VelocityVector, HierarchyAnalyticRigidMotionAndConstructionContracts) {
+    static_assert(std::is_abstract_v<KinematicVectorRateIeJe>);
+    static_assert(std::is_base_of_v<KinematicVectorIeJe,VelIeJeO>);
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    for(size_t n=0;n<2;++n) {
+        f.parts[n]->setqE(col({0,0,0,1}));
+        f.frames[n]->getMarkerFrame()->rpmp=col({0,0,0});
+    }
+    f.parts[0]->setqXdot(col({1,0,0})); f.parts[0]->setomeOpO(col({0,0,2}));
+    f.parts[1]->setqXdot(col({0,3,0})); f.parts[1]->setomeOpO(col({0,0,-1}));
+    i->rmem=col({1,0,0}); j->rmem=col({0,2,0});
+    for(size_t n=0;n<2;++n) { f.parts[n]->initializeLocally(); f.parts[n]->initializeGlobally(); f.parts[n]->postPosICIteration(); }
+    auto v=VelIeJeO::With(i,j);
+    std::shared_ptr<Item> item=v;
+    EXPECT_FALSE(item->isKineIJ()); EXPECT_TRUE(item->isKinedotIJ());
+    item->preVelIC(); // Inherited lifecycle dispatch must update the vector.
+    for(size_t axis=0;axis<3;++axis) EXPECT_NEAR(v->getVector()->at(axis),axis<2 ? 1 : 0,1e-12);
+    EXPECT_EQ(v->getpVectorpEK(),nullptr); EXPECT_EQ(v->getppVectorpEKpt(),nullptr);
+    EXPECT_THROW(VelIeJeO::With(nullptr,j),SimulationStoppingError);
+    EXPECT_THROW(VelIeJeO::With(i,nullptr),SimulationStoppingError);
+    EXPECT_THROW(VelIeJeO::With(EndFrame::With(),j),SimulationStoppingError);
+    DisplacementFixture other;
+    EXPECT_THROW(VelIeJeO::With(i,other.frames[0]),SimulationStoppingError);
+    auto zero=VelIeJeO::With(i,i); zero->simUpdateAll();
+    EXPECT_DOUBLE_EQ(zero->getVector()->length(),0);
+    EXPECT_DOUBLE_EQ(zero->getpVectorpE(f.parts[0]->partFrame.get())->maxMagnitude(),0);
+    EXPECT_DOUBLE_EQ(zero->getpVectorpXdot(f.parts[0]->partFrame.get())->maxMagnitude(),0);
+    EXPECT_DOUBLE_EQ(zero->getpVectorpEdot(f.parts[0]->partFrame.get())->maxMagnitude(),0);
+}
+
+TEST(VelocityVector, BodyCoordinateAndRateJacobiansMatchFiniteDifferences) {
+    DisplacementFixture f;
+    auto support=marker(f.system->asmFrame,"velocityGround");
+    auto fixed=support->endFrames->at(0);
+    f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally();
+    f.system->asmFrame->postPosICIteration();
+    for(bool parameterized : {false,true}) {
+        auto i=parameterized ? f.frames[0] : f.frames[0]->getMarkerFrame()->endFrames->at(0);
+        auto j=parameterized ? f.frames[1] : f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        checkVelocityVectorDerivatives(f,i,j);
+        checkVelocityVectorDerivatives(f,fixed,j);
+        checkVelocityVectorDerivatives(f,i,fixed);
+    }
+    auto v=VelIeJeO::With(fixed,fixed); v->simUpdateAll();
+    EXPECT_DOUBLE_EQ(v->getVector()->length(),0);
+    EXPECT_EQ(v->getpVectorpEI(),nullptr); EXPECT_EQ(v->getpVectorpEdotJ(),nullptr);
+    auto sameBodySupport=marker(f.parts[0]->partFrame,"velocitySameBody");
+    sameBodySupport->rpmp=col({0.5,0.2,-0.3});
+    f.parts[0]->initializeLocally(); f.parts[0]->initializeGlobally(); f.parts[0]->postPosICIteration();
+    checkVelocityVectorDerivatives(f,f.frames[0]->getMarkerFrame()->endFrames->at(0),sameBodySupport->endFrames->at(0));
+}
+
+TEST(VelocityVector, ContactParameterRatesDoNotEnterMaterialVelocity) {
+    Roller r; r.initialize();
+    auto v=VelIeJeO::With(r.track,r.roller);
+    for(double rate : {-10.0,0.0,7.0}) {
+        r.roller->setParameterRates({rate}); r.track->setParameterRates({-2*rate});
+        v->simUpdateAll();
+        EXPECT_NEAR(v->getVector()->at(0),2,1e-12);
+        EXPECT_NEAR(v->getVector()->at(1),0,1e-12);
+        EXPECT_DOUBLE_EQ(v->getpVectorpSdotI()->maxMagnitude(),0);
+        EXPECT_DOUBLE_EQ(v->getpVectorpSdotJ()->maxMagnitude(),0);
+    }
+    r.part->setomeOpO(col({0,0,3})); r.part->postPosICIteration();
+    for(double s : {0.1,0.7}) {
+        r.roller->setParameters({s}); r.roller->simUpdateAll(); v->simUpdateAll();
+        EXPECT_NEAR(v->getVector()->at(0),2-3*std::sin(s),1e-12);
+        EXPECT_NEAR(v->getVector()->at(1),3*std::cos(s),1e-12);
+        auto ds=v->getpVectorpSJ();
+        EXPECT_NEAR(ds->at(0)->at(0),-3*std::cos(s),1e-12);
+        EXPECT_NEAR(ds->at(1)->at(0),-3*std::sin(s),1e-12);
+    }
+}
+
+TEST(VelocityVector, PrescribedMotionOnEitherEndpointContributesToValueAndJacobians) {
+    DisplacementFixture f;
+    auto i=EndFrameqt::With("velocityQT_I"),j=EndFrameqt::With("velocityQT_J");
+    i->setMarkerFrame(f.frames[0]->getMarkerFrame()); j->setMarkerFrame(f.frames[1]->getMarkerFrame());
+    auto time=f.system->time; auto zero=Constant::With(0);
+    auto square=Symbolic::times(time,time);
+    i->rmemBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{square,zero,zero});
+    j->rmemBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,square,zero});
+    i->initializeLocally(); i->initializeGlobally(); j->initializeLocally(); j->initializeGlobally();
+    for(double t : {0.2,0.8}) {
+        f.system->mbdTimeValue(t);
+        checkVelocityVectorDerivatives(f,i,j);
+    }
+    auto support=marker(f.system->asmFrame,"prescribedVelocityGround");
+    auto stationary=EndFramet::With("velocityT"); stationary->setMarkerFrame(support.get());
+    stationary->rmemBlks=i->rmemBlks;
+    stationary->initializeLocally(); stationary->initializeGlobally();
+    f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally(); f.system->asmFrame->postPosICIteration();
+    stationary->simUpdateAll();
+    auto v=VelIeJeO::With(support->endFrames->at(0),stationary); v->simUpdateAll();
+    EXPECT_NEAR(v->getVector()->at(0),1.6,1e-12);
+    EXPECT_EQ(v->getpVectorpEJ(),nullptr);
+    EXPECT_EQ(v->getpVectorpXdotJ(),nullptr);
+}
+
+TEST(LocalVelocityVector, ProjectionHasNoTransportVelocityAndReportsItsReferenceFrame) {
+    static_assert(std::is_base_of_v<KinematicVectorRateIeJe,VelIeJeKe>);
+    static_assert(!std::is_base_of_v<VelIeJeO,VelIeJeKe>);
+    DisplacementFixture f;
+    for(size_t n=0;n<3;++n) {
+        f.parts[n]->setqE(col({0,0,0,1}));
+        f.parts[n]->setqXdot(col({0,0,0})); f.parts[n]->setomeOpO(col({0,0,0}));
+        f.frames[n]->getMarkerFrame()->rpmp=col({0,0,0});
+    }
+    const double halfRoot=std::sqrt(0.5);
+    f.parts[2]->setqE(col({0,0,halfRoot,halfRoot}));
+    f.parts[1]->setqXdot(col({1,2,3}));
+    f.parts[2]->setomeOpO(col({0,0,5}));
+    for(auto p : f.parts) { p->initializeLocally(); p->initializeGlobally(); p->postPosICIteration(); }
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto k=f.frames[2]->getMarkerFrame()->endFrames->at(0);
+    auto v=VelIeJeKe::With(i,j,k);
+    std::shared_ptr<Item> item=v;
+    EXPECT_EQ(item->geteFrmK(),k);
+    EXPECT_EQ(VelIeJeKe::With(i,j)->geteFrmK(),i);
+    item->preVelIC();
+    EXPECT_NEAR(v->getVector()->at(0),2,1e-12);
+    EXPECT_NEAR(v->getVector()->at(1),-1,1e-12);
+    EXPECT_NEAR(v->getVector()->at(2),3,1e-12);
+    EXPECT_NEAR(v->getVector()->length(),std::sqrt(14.0),1e-12);
+    EXPECT_DOUBLE_EQ(v->getpVectorpEdotK()->maxMagnitude(),0);
+    EXPECT_DOUBLE_EQ(v->getpVectorpEdot(f.parts[2]->partFrame.get())->maxMagnitude(),0);
+    f.parts[2]->setomeOpO(col({0,0,-7})); f.parts[2]->postPosICIteration();
+    v->simUpdateAll(); EXPECT_NEAR(v->getVector()->at(0),2,1e-12);
+    auto a=marker(f.system->asmFrame,"velocityStationaryA");
+    auto b=marker(f.system->asmFrame,"velocityStationaryB"); b->rpmp=col({2,1,0});
+    f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally(); f.system->asmFrame->postPosICIteration();
+    auto stationary=VelIeJeKe::With(a->endFrames->at(0),b->endFrames->at(0),k);
+    stationary->simUpdateAll(); EXPECT_DOUBLE_EQ(stationary->getVector()->length(),0);
+    EXPECT_THROW(VelIeJeKe::With(nullptr,j,k),SimulationStoppingError);
+    EXPECT_THROW(VelIeJeKe::With(i,nullptr,k),SimulationStoppingError);
+    EXPECT_THROW(VelIeJeKe::With(i,j,EndFrame::With()),SimulationStoppingError);
+    DisplacementFixture other;
+    EXPECT_THROW(VelIeJeKe::With(i,j,other.frames[0]),SimulationStoppingError);
+}
+
+TEST(LocalVelocityVector, PhysicalBodyJacobiansHandleIndependentAliasedAndSharedBodyReferences) {
+    DisplacementFixture f;
+    auto support=marker(f.parts[0]->partFrame,"localVelocitySharedBody");
+    support->rpmp=col({0.4,0.2,-0.3});
+    auto shared=EndFrames::With(support,std::make_shared<EllipseContactGeometry>(0.6,1.2),{0.7});
+    f.parts[0]->initializeLocally(); f.parts[0]->initializeGlobally(); f.parts[0]->postPosICIteration();
+    auto ground=marker(f.system->asmFrame,"localVelocityFixedK");
+    f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally(); f.system->asmFrame->postPosICIteration();
+    for(bool parameterized : {false,true}) {
+        SCOPED_TRACE(parameterized);
+        auto i=parameterized ? f.frames[0] : f.frames[0]->getMarkerFrame()->endFrames->at(0);
+        auto j=parameterized ? f.frames[1] : f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        auto third=parameterized ? f.frames[2] : f.frames[2]->getMarkerFrame()->endFrames->at(0);
+        auto sameBody=parameterized ? shared : support->endFrames->at(0);
+        for(auto k : {i,j,third,sameBody,ground->endFrames->at(0)})
+            checkVelocityVectorDerivatives(f,i,j,k);
+    }
+    auto first=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    checkVelocityVectorDerivatives(f,first,support->endFrames->at(0),first);
+}
+
+TEST(LocalVelocityVector, ContactParameterJacobiansIncludeReferenceBasisAndIgnoreParameterRates) {
+    DisplacementFixture f;
+    auto surfaceSupport=marker(f.parts[2]->partFrame,"localVelocitySurface");
+    auto surface=EndFrames::With(surfaceSupport,std::make_shared<SaddleGeometry>(),{0.2,-0.3});
+    f.parts[2]->initializeLocally(); f.parts[2]->initializeGlobally(); f.parts[2]->postPosICIteration();
+    auto fixedSupport=marker(f.system->asmFrame,"localVelocityParameterReference");
+    auto fixed=EndFrames::With(fixedSupport,std::make_shared<CircleContactGeometry>(1),{0.4});
+    f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally(); f.system->asmFrame->postPosICIteration();
+    auto i=f.frames[0],j=f.frames[1];
+    checkVelocityVectorDerivatives(f,i,j,surface);
+    for(auto k : {i,j,f.frames[2],surface,fixed}) {
+        auto v=VelIeJeKe::With(i,j,k);
+        auto update=[&]() { for(auto frame : {i,j,k}) frame->simUpdateAll(); v->simUpdateAll(); };
+        update();
+        const auto value=v->getVector()->copy();
+        for(auto frame : {i,j,k}) {
+            // Each shared frame parameter receives all of its I/J/K role terms.
+            FMatDsptr exact;
+            for(auto term : {frame==i ? v->getpVectorpSI() : nullptr,
+                             frame==j ? v->getpVectorpSJ() : nullptr,
+                             frame==k ? v->getpVectorpSK() : nullptr})
+                if(term) exact=exact ? exact->plusFullMatrix(term) : term;
+            ASSERT_TRUE(exact);
+            const auto parameters=frame->parameters();
+            for(size_t s=0;s<parameters.size();++s) {
+                auto plus=parameters,minus=parameters; plus[s]+=1e-6; minus[s]-=1e-6;
+                frame->setParameters(plus); update(); const auto vp=v->getVector()->copy();
+                frame->setParameters(minus); update();
+                for(size_t axis=0;axis<3;++axis) EXPECT_NEAR(exact->at(axis)->at(s),(vp->at(axis)-v->getVector()->at(axis))/(2e-6),3e-8);
+                frame->setParameters(parameters); update();
+            }
+            frame->setParameterRates(std::vector<double>(frame->sSize(),9)); update();
+            for(size_t axis=0;axis<3;++axis) EXPECT_NEAR(v->getVector()->at(axis),value->at(axis),1e-12);
+        }
+        EXPECT_DOUBLE_EQ(v->getpVectorpSdotK()->maxMagnitude(),0);
+    }
+}
+
+TEST(LocalVelocityVector, PrescribedReferenceRotationAndEndpointMotionRefreshTogether) {
+    DisplacementFixture f;
+    auto i=EndFrameqt::With("localVelocityQT_I"),j=EndFrameqt::With("localVelocityQT_J"),k=EndFrameqt::With("localVelocityQT_K");
+    i->setMarkerFrame(f.frames[0]->getMarkerFrame()); j->setMarkerFrame(f.frames[1]->getMarkerFrame()); k->setMarkerFrame(f.frames[2]->getMarkerFrame());
+    auto time=f.system->time; auto zero=Constant::With(0); auto square=Symbolic::times(time,time);
+    i->rmemBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{square,zero,zero});
+    j->rmemBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,square,zero});
+    k->the1x2y3zBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,time});
+    for(auto frame : {i,j,k}) { frame->initializeLocally(); frame->initializeGlobally(); }
+    for(double t : {0.2,0.8}) { f.system->mbdTimeValue(t); checkVelocityVectorDerivatives(f,i,j,k); }
+}
+
+TEST(AngularVelocityVector, FactorySelectsEndpointCoordinateHierarchy) {
+    static_assert(std::is_base_of_v<OmeIeJeO,OmeIeJeqO>);
+    static_assert(std::is_base_of_v<OmeIeJeO,OmeIeqJeO>);
+    static_assert(std::is_base_of_v<OmeIeqJeO,OmeIeqJeqO>);
+    DisplacementFixture f;
+    auto support=marker(f.system->asmFrame,"angularHierarchyGround");
+    auto fixed=support->endFrames->at(0);
+    auto moving=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    f.parts[0]->setqE(col({0,0,0,1}));
+    f.parts[0]->setomeOpO(col({1,2,3}));
+    f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally();
+    f.system->asmFrame->postPosICIteration();
+    f.parts[0]->initializeLocally(); f.parts[0]->initializeGlobally();
+    f.parts[0]->postPosICIteration();
+
+    auto base=OmeIeJeO::With(fixed,fixed);
+    auto j=OmeIeJeO::With(fixed,moving);
+    auto i=OmeIeJeO::With(moving,fixed);
+    auto both=OmeIeJeO::With(moving,moving);
+    EXPECT_EQ(typeid(*base),typeid(OmeIeJeO));
+    EXPECT_EQ(typeid(*j),typeid(OmeIeJeqO));
+    EXPECT_EQ(typeid(*i),typeid(OmeIeqJeO));
+    EXPECT_EQ(typeid(*both),typeid(OmeIeqJeqO));
+    for(auto w : {base,j,i,both}) w->simUpdateAll();
+    for(size_t axis=0;axis<3;++axis) {
+        EXPECT_DOUBLE_EQ(base->getVector()->at(axis),0);
+        EXPECT_NEAR(j->getVector()->at(axis),double(axis+1),1e-12);
+        EXPECT_NEAR(i->getVector()->at(axis),-double(axis+1),1e-12);
+        EXPECT_DOUBLE_EQ(both->getVector()->at(axis),0);
+    }
+    EXPECT_EQ(j->getpVectorpEI(),nullptr);
+    EXPECT_EQ(i->getpVectorpEJ(),nullptr);
+    EXPECT_NE(j->getpVectorpEdotJ(),nullptr);
+    EXPECT_NE(i->getpVectorpEdotI(),nullptr);
+    EXPECT_DOUBLE_EQ(both->getpVectorpEdot(f.parts[0]->partFrame.get())->maxMagnitude(),0);
+    EXPECT_NE(OmeIeJeqO::With(fixed,moving),nullptr);
+    EXPECT_NE(OmeIeqJeO::With(moving,fixed),nullptr);
+    EXPECT_NE(OmeIeqJeqO::With(moving,moving),nullptr);
+}
+
+TEST(AngularVelocityVector, AnalyticRigidMotionAndConstructionContracts) {
+    static_assert(std::is_base_of_v<KinematicVectorRateIeJe,OmeIeJeO>);
+    DisplacementFixture f;
+    auto i=f.frames[0],j=f.frames[1];
+    for(size_t n=0;n<2;++n) f.parts[n]->setqE(col({0,0,0,1}));
+    f.parts[0]->setomeOpO(col({1,2,3})); f.parts[1]->setomeOpO(col({-2,4,1}));
+    for(size_t n=0;n<2;++n) {
+        f.parts[n]->initializeLocally(); f.parts[n]->initializeGlobally(); f.parts[n]->postPosICIteration();
+    }
+    auto w=OmeIeJeO::With(i,j);
+    std::shared_ptr<Item> item=w;
+    EXPECT_FALSE(item->isKineIJ()); EXPECT_TRUE(item->isKinedotIJ());
+    item->preVelIC();
+    const auto expected=col({-3,2,-2});
+    for(size_t axis=0;axis<3;++axis) EXPECT_NEAR(w->getVector()->at(axis),expected->at(axis),1e-12);
+    EXPECT_EQ(w->getpVectorpEK(),nullptr); EXPECT_EQ(w->getppVectorpEKpt(),nullptr);
+    EXPECT_EQ(w->getpVectorpEdotK(),nullptr);
+    EXPECT_THROW(OmeIeJeO::With(nullptr,j),SimulationStoppingError);
+    EXPECT_THROW(OmeIeJeO::With(i,nullptr),SimulationStoppingError);
+    EXPECT_THROW(OmeIeJeO::With(EndFrame::With(),j),SimulationStoppingError);
+    DisplacementFixture other;
+    EXPECT_THROW(OmeIeJeO::With(i,other.frames[0]),SimulationStoppingError);
+    auto zero=OmeIeJeO::With(i,i); zero->simUpdateAll();
+    EXPECT_DOUBLE_EQ(zero->getVector()->length(),0);
+    EXPECT_DOUBLE_EQ(zero->getpVectorpE(f.parts[0]->partFrame.get())->maxMagnitude(),0);
+    EXPECT_DOUBLE_EQ(zero->getpVectorpEdot(f.parts[0]->partFrame.get())->maxMagnitude(),0);
+}
+
+TEST(AngularVelocityVector, BodyCoordinateAndRateJacobiansMatchFiniteDifferences) {
+    DisplacementFixture f;
+    auto support=marker(f.system->asmFrame,"angularGround");
+    auto fixed=support->endFrames->at(0);
+    f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally();
+    f.system->asmFrame->postPosICIteration();
+    for(bool parameterized : {false,true}) {
+        auto i=parameterized ? f.frames[0] : f.frames[0]->getMarkerFrame()->endFrames->at(0);
+        auto j=parameterized ? f.frames[1] : f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        checkVelocityVectorDerivatives(f,i,j,nullptr,OmeIeJeO::With(i,j));
+        checkVelocityVectorDerivatives(f,fixed,j,nullptr,OmeIeJeO::With(fixed,j));
+        checkVelocityVectorDerivatives(f,i,fixed,nullptr,OmeIeJeO::With(i,fixed));
+    }
+    auto sameBody=marker(f.parts[0]->partFrame,"angularSameBody")->endFrames->at(0);
+    f.parts[0]->initializeLocally(); f.parts[0]->initializeGlobally(); f.parts[0]->postPosICIteration();
+    checkVelocityVectorDerivatives(f,f.frames[0],sameBody,nullptr,OmeIeJeO::With(f.frames[0],sameBody));
+    auto zero=OmeIeJeO::With(fixed,fixed); zero->simUpdateAll();
+    EXPECT_DOUBLE_EQ(zero->getVector()->length(),0);
+    EXPECT_EQ(zero->getpVectorpEI(),nullptr); EXPECT_EQ(zero->getpVectorpEdotJ(),nullptr);
+}
+
+TEST(AngularVelocityVector, ContactParameterPositionsAndRatesDoNotEnterMaterialSpin) {
+    Roller r; r.initialize();
+    r.part->setomeOpO(col({0,0,3})); r.part->postPosICIteration();
+    auto w=OmeIeJeO::With(r.track,r.roller);
+    for(double s : {0.1,0.7}) for(double rate : {-10.0,0.0,7.0}) {
+        r.roller->setParameters({s}); r.roller->setParameterRates({rate});
+        r.track->setParameters({2*s}); r.track->setParameterRates({-2*rate});
+        r.roller->simUpdateAll(); r.track->simUpdateAll(); w->simUpdateAll();
+        for(size_t axis=0;axis<3;++axis) EXPECT_NEAR(w->getVector()->at(axis),axis==2 ? 3 : 0,1e-12);
+        EXPECT_DOUBLE_EQ(w->getpVectorpSI()->maxMagnitude(),0);
+        EXPECT_DOUBLE_EQ(w->getpVectorpSJ()->maxMagnitude(),0);
+        EXPECT_DOUBLE_EQ(w->getpVectorpSdotI()->maxMagnitude(),0);
+        EXPECT_DOUBLE_EQ(w->getpVectorpSdotJ()->maxMagnitude(),0);
+    }
+}
+
+TEST(AngularVelocityVector, PrescribedRotationContributesToValueAndJacobians) {
+    DisplacementFixture f;
+    auto i=EndFrameqt::With("angularQT_I"),j=EndFrameqt::With("angularQT_J");
+    i->setMarkerFrame(f.frames[0]->getMarkerFrame()); j->setMarkerFrame(f.frames[1]->getMarkerFrame());
+    auto time=f.system->time; auto zero=Constant::With(0); auto square=Symbolic::times(time,time);
+    i->the1x2y3zBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{time,square,zero});
+    j->the1x2y3zBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,time,square});
+    for(auto frame : {i,j}) { frame->initializeLocally(); frame->initializeGlobally(); }
+    for(double t : {0.2,0.8}) {
+        f.system->mbdTimeValue(t);
+        checkVelocityVectorDerivatives(f,i,j,nullptr,OmeIeJeO::With(i,j));
+        checkVelocityVectorDerivatives(f,i,i,nullptr,OmeIeJeO::With(i,i));
+    }
+    auto support=marker(f.system->asmFrame,"prescribedAngularGround");
+    auto stationary=EndFramet::With("angularT"); stationary->setMarkerFrame(support.get());
+    stationary->the1x2y3zBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,square});
+    stationary->initializeLocally(); stationary->initializeGlobally();
+    f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally(); f.system->asmFrame->postPosICIteration();
+    stationary->simUpdateAll();
+    auto w=OmeIeJeO::With(support->endFrames->at(0),stationary); w->simUpdateAll();
+    for(size_t axis=0;axis<3;++axis) EXPECT_NEAR(w->getVector()->at(axis),axis==2 ? 1.6 : 0,1e-12);
+    EXPECT_EQ(w->getpVectorpEJ(),nullptr); EXPECT_EQ(w->getpVectorpEdotJ(),nullptr);
+}
+
+TEST(LocalAngularVelocityVector, ProjectionHasNoTransportSpinAndReportsItsReferenceFrame) {
+    static_assert(std::is_base_of_v<KinematicVectorRateIeJe,OmeIeJeKe>);
+    static_assert(!std::is_base_of_v<OmeIeJeO,OmeIeJeKe>);
+    DisplacementFixture f;
+    f.parts[1]->setomeOpO(col({0.7,-0.4,0.9})); f.parts[1]->postPosICIteration();
+    for(size_t n=0;n<3;++n) {
+        f.parts[n]->setqE(col({0,0,0,1}));
+        f.parts[n]->setqXdot(col({0,0,0})); f.parts[n]->setomeOpO(col({0,0,0}));
+        f.frames[n]->getMarkerFrame()->rpmp=col({0,0,0});
+    }
+    const double halfRoot=std::sqrt(0.5);
+    f.parts[2]->setqE(col({0,0,halfRoot,halfRoot}));
+    f.parts[1]->setomeOpO(col({1,2,3}));
+    f.parts[2]->setomeOpO(col({0,0,5}));
+    for(auto p : f.parts) { p->initializeLocally(); p->initializeGlobally(); p->postPosICIteration(); }
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto k=f.frames[2]->getMarkerFrame()->endFrames->at(0);
+    auto v=OmeIeJeKe::With(i,j,k);
+    std::shared_ptr<Item> item=v;
+    EXPECT_EQ(item->geteFrmK(),k);
+    EXPECT_EQ(OmeIeJeKe::With(i,j)->geteFrmK(),i);
+    item->preVelIC();
+    EXPECT_NEAR(v->getVector()->at(0),2,1e-12);
+    EXPECT_NEAR(v->getVector()->at(1),-1,1e-12);
+    EXPECT_NEAR(v->getVector()->at(2),3,1e-12);
+    EXPECT_NEAR(v->getVector()->length(),std::sqrt(14.0),1e-12);
+    EXPECT_DOUBLE_EQ(v->getpVectorpEdotK()->maxMagnitude(),0);
+    EXPECT_DOUBLE_EQ(v->getpVectorpEdot(f.parts[2]->partFrame.get())->maxMagnitude(),0);
+    f.parts[2]->setomeOpO(col({0,0,-7})); f.parts[2]->postPosICIteration();
+    v->simUpdateAll(); EXPECT_NEAR(v->getVector()->at(0),2,1e-12);
+    auto a=marker(f.system->asmFrame,"angularStationaryA");
+    auto b=marker(f.system->asmFrame,"angularStationaryB"); b->rpmp=col({2,1,0});
+    f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally(); f.system->asmFrame->postPosICIteration();
+    auto stationary=OmeIeJeKe::With(a->endFrames->at(0),b->endFrames->at(0),k);
+    stationary->simUpdateAll(); EXPECT_DOUBLE_EQ(stationary->getVector()->length(),0);
+    EXPECT_THROW(OmeIeJeKe::With(nullptr,j,k),SimulationStoppingError);
+    EXPECT_THROW(OmeIeJeKe::With(i,nullptr,k),SimulationStoppingError);
+    EXPECT_THROW(OmeIeJeKe::With(i,j,EndFrame::With()),SimulationStoppingError);
+    DisplacementFixture other;
+    EXPECT_THROW(OmeIeJeKe::With(i,j,other.frames[0]),SimulationStoppingError);
+}
+
+TEST(LocalAngularVelocityVector, PhysicalBodyJacobiansHandleIndependentAliasedAndSharedBodyReferences) {
+    DisplacementFixture f;
+    f.parts[1]->setomeOpO(col({0.7,-0.4,0.9})); f.parts[1]->postPosICIteration();
+    auto support=marker(f.parts[0]->partFrame,"localAngularVelocitySharedBody");
+    support->rpmp=col({0.4,0.2,-0.3});
+    auto shared=EndFrames::With(support,std::make_shared<EllipseContactGeometry>(0.6,1.2),{0.7});
+    f.parts[0]->initializeLocally(); f.parts[0]->initializeGlobally(); f.parts[0]->postPosICIteration();
+    auto ground=marker(f.system->asmFrame,"localAngularVelocityFixedK");
+    f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally(); f.system->asmFrame->postPosICIteration();
+    for(bool parameterized : {false,true}) {
+        SCOPED_TRACE(parameterized);
+        auto i=parameterized ? f.frames[0] : f.frames[0]->getMarkerFrame()->endFrames->at(0);
+        auto j=parameterized ? f.frames[1] : f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        auto third=parameterized ? f.frames[2] : f.frames[2]->getMarkerFrame()->endFrames->at(0);
+        auto sameBody=parameterized ? shared : support->endFrames->at(0);
+        for(auto k : {i,j,third,sameBody,ground->endFrames->at(0)})
+            checkVelocityVectorDerivatives(f,i,j,k,OmeIeJeKe::With(i,j,k));
+    }
+    auto first=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    checkVelocityVectorDerivatives(f,first,support->endFrames->at(0),first,OmeIeJeKe::With(first,support->endFrames->at(0),first));
+}
+
+TEST(LocalAngularVelocityVector, ContactParameterJacobiansIncludeReferenceBasisAndIgnoreParameterRates) {
+    DisplacementFixture f;
+    f.parts[1]->setomeOpO(col({0.7,-0.4,0.9})); f.parts[1]->postPosICIteration();
+    auto surfaceSupport=marker(f.parts[2]->partFrame,"localAngularVelocitySurface");
+    auto surface=EndFrames::With(surfaceSupport,std::make_shared<SaddleGeometry>(),{0.2,-0.3});
+    f.parts[2]->initializeLocally(); f.parts[2]->initializeGlobally(); f.parts[2]->postPosICIteration();
+    auto fixedSupport=marker(f.system->asmFrame,"localAngularVelocityParameterReference");
+    auto fixed=EndFrames::With(fixedSupport,std::make_shared<CircleContactGeometry>(1),{0.4});
+    f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally(); f.system->asmFrame->postPosICIteration();
+    auto i=f.frames[0],j=f.frames[1];
+    checkVelocityVectorDerivatives(f,i,j,surface,OmeIeJeKe::With(i,j,surface));
+    for(auto k : {i,j,f.frames[2],surface,fixed}) {
+        auto v=OmeIeJeKe::With(i,j,k);
+        auto update=[&]() { for(auto frame : {i,j,k}) frame->simUpdateAll(); v->simUpdateAll(); };
+        update();
+        const auto value=v->getVector()->copy();
+        for(auto frame : {i,j,k}) {
+            // Each shared frame parameter receives all of its I/J/K role terms.
+            FMatDsptr exact;
+            for(auto term : {frame==i ? v->getpVectorpSI() : nullptr,
+                             frame==j ? v->getpVectorpSJ() : nullptr,
+                             frame==k ? v->getpVectorpSK() : nullptr})
+                if(term) exact=exact ? exact->plusFullMatrix(term) : term;
+            ASSERT_TRUE(exact);
+            const auto parameters=frame->parameters();
+            for(size_t s=0;s<parameters.size();++s) {
+                auto plus=parameters,minus=parameters; plus[s]+=1e-6; minus[s]-=1e-6;
+                frame->setParameters(plus); update(); const auto vp=v->getVector()->copy();
+                frame->setParameters(minus); update();
+                for(size_t axis=0;axis<3;++axis) EXPECT_NEAR(exact->at(axis)->at(s),(vp->at(axis)-v->getVector()->at(axis))/(2e-6),3e-8);
+                frame->setParameters(parameters); update();
+            }
+            frame->setParameterRates(std::vector<double>(frame->sSize(),9)); update();
+            for(size_t axis=0;axis<3;++axis) EXPECT_NEAR(v->getVector()->at(axis),value->at(axis),1e-12);
+        }
+        EXPECT_DOUBLE_EQ(v->getpVectorpSdotK()->maxMagnitude(),0);
+    }
+}
+
+TEST(LocalAngularVelocityVector, PrescribedReferenceRotationAndEndpointMotionRefreshTogether) {
+    DisplacementFixture f;
+    f.parts[1]->setomeOpO(col({0.7,-0.4,0.9})); f.parts[1]->postPosICIteration();
+    auto i=EndFrameqt::With("localAngularVelocityQT_I"),j=EndFrameqt::With("localAngularVelocityQT_J"),k=EndFrameqt::With("localAngularVelocityQT_K");
+    i->setMarkerFrame(f.frames[0]->getMarkerFrame()); j->setMarkerFrame(f.frames[1]->getMarkerFrame()); k->setMarkerFrame(f.frames[2]->getMarkerFrame());
+    auto time=f.system->time; auto zero=Constant::With(0); auto square=Symbolic::times(time,time);
+    i->the1x2y3zBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{time,square,zero});
+    j->the1x2y3zBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,time,square});
+    k->the1x2y3zBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,time});
+    for(auto frame : {i,j,k}) { frame->initializeLocally(); frame->initializeGlobally(); }
+    for(double t : {0.2,0.8}) { f.system->mbdTimeValue(t); checkVelocityVectorDerivatives(f,i,j,k,OmeIeJeKe::With(i,j,k)); }
+}
+
+TEST(AngularVelocityComponent, AnalyticProjectionLifecycleAndConstruction) {
+    DisplacementFixture f;
+    for(auto part : f.parts) {
+        part->setqE(col({0,0,0,1})); part->setomeOpO(col({0,0,0}));
+    }
+    const auto s=std::sqrt(0.5);
+    f.parts[2]->setqE(col({0,0,s,s}));
+    f.parts[1]->setomeOpO(col({1,2,3}));
+    f.parts[2]->setomeOpO(col({0,0,5}));
+    for(auto part : f.parts) part->postPosICIteration();
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto k=f.frames[2]->getMarkerFrame()->endFrames->at(0);
+    const std::array<double,3> expected{2,-1,3};
+    for(size_t axis=0;axis<3;++axis) {
+        auto component=OmeCompiIeJeKe::With(i,j,k,axis);
+        std::shared_ptr<KinematicScalarRateIeJe> rate=component;
+        EXPECT_FALSE(rate->isKineIJ()); EXPECT_TRUE(rate->isKinedotIJ());
+        EXPECT_EQ(rate->geteFrmK(),k);
+        ASSERT_TRUE(component->omeIeJeKe);
+        EXPECT_EQ(component->omeIeJeKe->owner,component.get());
+        rate->initializeLocally(); rate->initializeGlobally(); rate->preVelIC();
+        EXPECT_NEAR(rate->value(),expected[axis],1e-12);
+        f.parts[1]->setomeOpO(col({2,4,6})); f.parts[1]->postPosICIteration();
+        rate->postDynCorrectorIteration();
+        EXPECT_NEAR(rate->value(),2*expected[axis],1e-12);
+        f.parts[1]->setomeOpO(col({1,2,3})); f.parts[1]->postPosICIteration();
+        EXPECT_DOUBLE_EQ(rate->pvaluepEdotK()->maxMagnitude(),0);
+    }
+    EXPECT_EQ(OmeCompiIeJeKe::With(i,j,nullptr,0)->geteFrmK(),i);
+    auto asmt=ASMTOmegaIJKi::With();
+    EXPECT_EQ(typeid(*asmt->kinematicWith(i,j,j,0)),typeid(OmeCompiIeJeKe));
+    EXPECT_EQ(typeid(*asmt->mbdClassNew()),typeid(OmeCompiIeJeKe));
+    EXPECT_THROW(OmeCompiIeJeKe::With(i,j,k,3),SimulationStoppingError);
+    EXPECT_THROW(OmeCompiIeJeKe::With(nullptr,j,k,0),SimulationStoppingError);
+    EXPECT_THROW(OmeCompiIeJeKe::With(i,nullptr,k,0),SimulationStoppingError);
+    EXPECT_THROW(OmeCompiIeJeKe::With(nullptr,nullptr,k,0),SimulationStoppingError);
+    EXPECT_THROW(OmeCompiIeJeKe::With(i,j,EndFrame::With(),0),SimulationStoppingError);
+}
+
+TEST(AngularVelocityComponent, BodyJacobiansMatchFiniteDifferencesWithAliasedReferences) {
+    DisplacementFixture f;
+    f.parts[1]->setomeOpO(col({0.7,-0.4,0.9})); f.parts[1]->postPosICIteration();
+    auto i=f.frames[0],j=f.frames[1];
+    auto shared=marker(f.parts[0]->partFrame,"angularComponentShared")->endFrames->at(0);
+    f.parts[0]->initializeLocally(); f.parts[0]->initializeGlobally(); f.parts[0]->postPosICIteration();
+    const auto state=f.state();
+    auto rates=FullColumn<double>::With(f.stateSize,0);
+    for(auto part : f.parts) part->fillqsudot(rates);
+    const double h=1e-6;
+    for(auto k : {f.frames[2],i,j,shared}) for(size_t axis=0;axis<3;++axis) {
+        SCOPED_TRACE(axis);
+        auto component=OmeCompiIeJeKe::With(i,j,k,axis);
+        auto update=[&]() { i->simUpdateAll(); j->simUpdateAll(); k->simUpdateAll(); component->simUpdateAll(); };
+        auto applyRates=[&](FColDsptr value) {
+            for(auto part : f.parts) part->setqsudot(value);
+            f.apply(state); update();
+        };
+        update();
+        for(size_t body=0;body<3;++body) for(size_t q=0;q<7;++q) {
+            SCOPED_TRACE(body);
+            SCOPED_TRACE(q);
+            auto frame=f.parts[body]->partFrame.get();
+            const auto column=q<3 ? q : q-3;
+            auto a=q<3 ? component->pvaluepX(frame) : component->pvaluepE(frame);
+            auto b=q<3 ? component->pvaluepXdot(frame) : component->pvaluepEdot(frame);
+            auto plus=state->copy(),minus=state->copy();
+            plus->at(7*body+q)+=h; minus->at(7*body+q)-=h;
+            f.apply(plus); update(); const auto vp=component->value();
+            f.apply(minus); update(); const auto vm=component->value();
+            EXPECT_NEAR(a ? a->at(column) : 0,(vp-vm)/(2*h),3e-8);
+            f.apply(state); update();
+            plus=rates->copy(); minus=rates->copy();
+            plus->at(7*body+q)+=h; minus->at(7*body+q)-=h;
+            applyRates(plus); const auto rp=component->value();
+            applyRates(minus); const auto rm=component->value();
+            EXPECT_NEAR(b ? b->at(column) : 0,(rp-rm)/(2*h),3e-8);
+            applyRates(rates);
+        }
+        // Role getters remain separate even when K is I or J.
+        for(size_t body=0;body<3;++body) {
+            FRowDsptr sum;
+            const std::array<EndFrmsptr,3> frames{i,j,k};
+            const std::array<FRowDsptr,3> rows{component->pvaluepEI(),component->pvaluepEJ(),component->pvaluepEK()};
+            for(size_t role=0;role<3;++role) if(frames[role]->getPartFrame()==f.parts[body]->partFrame.get() && rows[role])
+                sum=sum ? sum->plusFullRow(rows[role]) : rows[role];
+            auto actual=component->pvaluepE(f.parts[body]->partFrame.get());
+            for(size_t q=0;q<4;++q) EXPECT_NEAR(actual ? actual->at(q) : 0,sum ? sum->at(q) : 0,1e-12);
+        }
+    }
+}
+
+TEST(AngularVelocityComponent, StationaryAndPrescribedEndpointsUseVectorFactory) {
+    DisplacementFixture f;
+    auto fixed=marker(f.system->asmFrame,"angularComponentGround")->endFrames->at(0);
+    f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally(); f.system->asmFrame->postPosICIteration();
+    auto moving=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    f.parts[0]->setqE(col({0,0,0,1})); f.parts[0]->setomeOpO(col({1,2,3})); f.parts[0]->postPosICIteration();
+    for(auto i : {fixed,moving}) for(auto j : {fixed,moving}) {
+        auto c=OmeCompiIeJeKe::With(i,j,fixed,1); c->preVelIC();
+        EXPECT_EQ(typeid(*c),typeid(OmeCompiIeJeKe));
+        const double expected=(j==moving ? 2 : 0)-(i==moving ? 2 : 0);
+        EXPECT_NEAR(c->value(),expected,1e-12);
+        EXPECT_EQ(c->pvaluepEI()==nullptr,i==fixed);
+        EXPECT_EQ(c->pvaluepEJ()==nullptr,j==fixed);
+        EXPECT_EQ(c->pvaluepEdotI()==nullptr,i==fixed);
+        EXPECT_EQ(c->pvaluepEdotJ()==nullptr,j==fixed);
+        EXPECT_EQ(c->pvaluepXI()==nullptr,i==fixed);
+        EXPECT_EQ(c->pvaluepXJ()==nullptr,j==fixed);
+        EXPECT_EQ(c->pvaluepXdotI()==nullptr,i==fixed);
+        EXPECT_EQ(c->pvaluepXdotJ()==nullptr,j==fixed);
+        EXPECT_EQ(c->pvaluepEK(),nullptr); EXPECT_EQ(c->pvaluepEdotK(),nullptr);
+    }
+    auto prescribed=EndFramet::With("angularComponentPrescribed");
+    prescribed->setMarkerFrame(fixed->getMarkerFrame());
+    auto zero=Constant::With(0);
+    prescribed->the1x2y3zBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,f.system->time});
+    prescribed->initializeLocally(); prescribed->initializeGlobally();
+    auto c=OmeCompiIeJeKe::With(fixed,prescribed,fixed,2);
+    for(double t : {0.2,0.8}) {
+        f.system->mbdTimeValue(t); prescribed->simUpdateAll(); c->preVelIC();
+        EXPECT_NEAR(c->value(),1,1e-12);
+        EXPECT_EQ(c->pvaluepEdotJ(),nullptr);
+    }
+}
+
+TEST(LinearVelocityComponent, AnalyticProjectionLifecycleAndConstruction) {
+    DisplacementFixture f;
+    for(auto part : f.parts) part->setomeOpO(col({0,0,0}));
+    for(auto part : f.parts) {
+        part->setqE(col({0,0,0,1})); part->setqXdot(col({0,0,0}));
+    }
+    const auto s=std::sqrt(0.5);
+    f.parts[2]->setqE(col({0,0,s,s}));
+    f.parts[1]->setqXdot(col({1,2,3}));
+    f.parts[2]->setqXdot(col({0,0,5}));
+    for(auto part : f.parts) part->postPosICIteration();
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto k=f.frames[2]->getMarkerFrame()->endFrames->at(0);
+    const std::array<double,3> expected{2,-1,3};
+    for(size_t axis=0;axis<3;++axis) {
+        auto component=VelCompiIeJeKe::With(i,j,k,axis);
+        std::shared_ptr<KinematicScalarRateIeJe> rate=component;
+        EXPECT_FALSE(rate->isKineIJ()); EXPECT_TRUE(rate->isKinedotIJ());
+        EXPECT_EQ(rate->geteFrmK(),k);
+        ASSERT_TRUE(component->velIeJeKe);
+        EXPECT_EQ(component->velIeJeKe->owner,component.get());
+        rate->initializeLocally(); rate->initializeGlobally(); rate->preVelIC();
+        EXPECT_NEAR(rate->value(),expected[axis],1e-12);
+        f.parts[1]->setqXdot(col({2,4,6})); f.parts[1]->postPosICIteration();
+        rate->postDynCorrectorIteration();
+        EXPECT_NEAR(rate->value(),2*expected[axis],1e-12);
+        f.parts[1]->setqXdot(col({1,2,3})); f.parts[1]->postPosICIteration();
+        EXPECT_DOUBLE_EQ(rate->pvaluepEdotK()->maxMagnitude(),0);
+    }
+    EXPECT_EQ(VelCompiIeJeKe::With(i,j,nullptr,0)->geteFrmK(),i);
+    auto asmt=ASMTvIJKi::With();
+    EXPECT_EQ(typeid(*asmt->kinematicWith(i,j,j,0)),typeid(VelCompiIeJeKe));
+    EXPECT_EQ(typeid(*asmt->mbdClassNew()),typeid(VelCompiIeJeKe));
+    EXPECT_THROW(VelCompiIeJeKe::With(i,j,k,3),SimulationStoppingError);
+    EXPECT_THROW(VelCompiIeJeKe::With(nullptr,j,k,0),SimulationStoppingError);
+    EXPECT_THROW(VelCompiIeJeKe::With(i,nullptr,k,0),SimulationStoppingError);
+    EXPECT_THROW(VelCompiIeJeKe::With(nullptr,nullptr,k,0),SimulationStoppingError);
+    EXPECT_THROW(VelCompiIeJeKe::With(i,j,EndFrame::With(),0),SimulationStoppingError);
+}
+
+TEST(LinearVelocityComponent, BodyJacobiansMatchFiniteDifferencesWithAliasedReferences) {
+    DisplacementFixture f;
+    f.parts[1]->setqXdot(col({0.7,-0.4,0.9})); f.parts[1]->postPosICIteration();
+    auto i=f.frames[0],j=f.frames[1];
+    auto shared=marker(f.parts[0]->partFrame,"linearComponentShared")->endFrames->at(0);
+    f.parts[0]->initializeLocally(); f.parts[0]->initializeGlobally(); f.parts[0]->postPosICIteration();
+    const auto state=f.state();
+    auto rates=FullColumn<double>::With(f.stateSize,0);
+    for(auto part : f.parts) part->fillqsudot(rates);
+    const double h=1e-6;
+    for(auto k : {f.frames[2],i,j,shared}) for(size_t axis=0;axis<3;++axis) {
+        SCOPED_TRACE(axis);
+        auto component=VelCompiIeJeKe::With(i,j,k,axis);
+        auto update=[&]() { i->simUpdateAll(); j->simUpdateAll(); k->simUpdateAll(); component->simUpdateAll(); };
+        auto applyRates=[&](FColDsptr value) {
+            for(auto part : f.parts) part->setqsudot(value);
+            f.apply(state); update();
+        };
+        update();
+        for(size_t body=0;body<3;++body) for(size_t q=0;q<7;++q) {
+            SCOPED_TRACE(body);
+            SCOPED_TRACE(q);
+            auto frame=f.parts[body]->partFrame.get();
+            const auto column=q<3 ? q : q-3;
+            auto a=q<3 ? component->pvaluepX(frame) : component->pvaluepE(frame);
+            auto b=q<3 ? component->pvaluepXdot(frame) : component->pvaluepEdot(frame);
+            auto plus=state->copy(),minus=state->copy();
+            plus->at(7*body+q)+=h; minus->at(7*body+q)-=h;
+            f.apply(plus); update(); const auto vp=component->value();
+            f.apply(minus); update(); const auto vm=component->value();
+            EXPECT_NEAR(a ? a->at(column) : 0,(vp-vm)/(2*h),3e-8);
+            f.apply(state); update();
+            plus=rates->copy(); minus=rates->copy();
+            plus->at(7*body+q)+=h; minus->at(7*body+q)-=h;
+            applyRates(plus); const auto rp=component->value();
+            applyRates(minus); const auto rm=component->value();
+            EXPECT_NEAR(b ? b->at(column) : 0,(rp-rm)/(2*h),3e-8);
+            applyRates(rates);
+        }
+        // Role getters remain separate even when K is I or J.
+        for(size_t body=0;body<3;++body) {
+            FRowDsptr sum;
+            const std::array<EndFrmsptr,3> frames{i,j,k};
+            const std::array<FRowDsptr,3> rows{component->pvaluepEI(),component->pvaluepEJ(),component->pvaluepEK()};
+            for(size_t role=0;role<3;++role) if(frames[role]->getPartFrame()==f.parts[body]->partFrame.get() && rows[role])
+                sum=sum ? sum->plusFullRow(rows[role]) : rows[role];
+            auto actual=component->pvaluepE(f.parts[body]->partFrame.get());
+            for(size_t q=0;q<4;++q) EXPECT_NEAR(actual ? actual->at(q) : 0,sum ? sum->at(q) : 0,1e-12);
+        }
+    }
+}
+
+TEST(LinearVelocityComponent, StationaryAndPrescribedEndpointsUseVectorFactory) {
+    DisplacementFixture f;
+    for(auto part : f.parts) part->setomeOpO(col({0,0,0}));
+    auto fixed=marker(f.system->asmFrame,"linearComponentGround")->endFrames->at(0);
+    f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally(); f.system->asmFrame->postPosICIteration();
+    auto moving=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    f.parts[0]->setqE(col({0,0,0,1})); f.parts[0]->setqXdot(col({1,2,3})); f.parts[0]->postPosICIteration();
+    for(auto i : {fixed,moving}) for(auto j : {fixed,moving}) {
+        auto c=VelCompiIeJeKe::With(i,j,fixed,1); c->preVelIC();
+        EXPECT_EQ(typeid(*c),typeid(VelCompiIeJeKe));
+        const double expected=(j==moving ? 2 : 0)-(i==moving ? 2 : 0);
+        EXPECT_NEAR(c->value(),expected,1e-12);
+        EXPECT_EQ(c->pvaluepEI()==nullptr,i==fixed);
+        EXPECT_EQ(c->pvaluepEJ()==nullptr,j==fixed);
+        EXPECT_EQ(c->pvaluepEdotI()==nullptr,i==fixed);
+        EXPECT_EQ(c->pvaluepEdotJ()==nullptr,j==fixed);
+        EXPECT_EQ(c->pvaluepXI()==nullptr,i==fixed);
+        EXPECT_EQ(c->pvaluepXJ()==nullptr,j==fixed);
+        EXPECT_EQ(c->pvaluepXdotI()==nullptr,i==fixed);
+        EXPECT_EQ(c->pvaluepXdotJ()==nullptr,j==fixed);
+        EXPECT_EQ(c->pvaluepEK(),nullptr); EXPECT_EQ(c->pvaluepEdotK(),nullptr);
+    }
+    auto prescribed=EndFramet::With("linearComponentPrescribed");
+    prescribed->setMarkerFrame(fixed->getMarkerFrame());
+    auto zero=Constant::With(0);
+    prescribed->rmemBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,f.system->time});
+    prescribed->initializeLocally(); prescribed->initializeGlobally();
+    auto c=VelCompiIeJeKe::With(fixed,prescribed,fixed,2);
+    for(double t : {0.2,0.8}) {
+        f.system->mbdTimeValue(t); prescribed->simUpdateAll(); c->preVelIC();
+        EXPECT_NEAR(c->value(),1,1e-12);
+        EXPECT_EQ(c->pvaluepEdotJ(),nullptr);
+    }
+}
+
+TEST(WorldAngularVelocityComponent, FactorySelectionAnalyticValuesAndLifecycle) {
+    DisplacementFixture f;
+    auto fixed=marker(f.system->asmFrame,"worldAngularComponentGround")->endFrames->at(0);
+    f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally(); f.system->asmFrame->postPosICIteration();
+    auto moving=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    f.parts[0]->setqE(col({0,0,0,1})); f.parts[0]->setomeOpO(col({1,2,3})); f.parts[0]->postPosICIteration();
+    for(auto i : {fixed,moving}) for(auto j : {fixed,moving}) for(size_t axis=0;axis<3;++axis) {
+        auto c=OmeCompiIeJeO::With(i,j,axis);
+        ASSERT_TRUE(c->omeIeJeO);
+        EXPECT_EQ(c->omeIeJeO->owner,c.get());
+        const auto& expectedType=i==moving ? (j==moving ? typeid(OmeIeqJeqO) : typeid(OmeIeqJeO))
+                                                     : (j==moving ? typeid(OmeIeJeqO) : typeid(OmeIeJeO));
+        EXPECT_EQ(typeid(*c->omeIeJeO),expectedType);
+        EXPECT_EQ(typeid(*c),typeid(OmeCompiIeJeO));
+        std::shared_ptr<KinematicScalarRateIeJe> rate=c;
+        EXPECT_FALSE(rate->isKineIJ()); EXPECT_TRUE(rate->isKinedotIJ());
+        rate->initializeLocally(); rate->initializeGlobally(); rate->preVelIC();
+        const double sign=(j==moving ? 1 : 0)-(i==moving ? 1 : 0);
+        EXPECT_NEAR(rate->value(),sign*(axis+1),1e-12);
+        f.parts[0]->setomeOpO(col({2,4,6})); f.parts[0]->postPosICIteration();
+        rate->postDynCorrectorIteration();
+        EXPECT_NEAR(rate->value(),2*sign*(axis+1),1e-12);
+        f.parts[0]->setomeOpO(col({1,2,3})); f.parts[0]->postPosICIteration();
+        EXPECT_EQ(c->pvaluepEI()==nullptr,i==fixed);
+        EXPECT_EQ(c->pvaluepEJ()==nullptr,j==fixed);
+        EXPECT_EQ(c->pvaluepEdotI()==nullptr,i==fixed);
+        EXPECT_EQ(c->pvaluepEdotJ()==nullptr,j==fixed);
+        EXPECT_EQ(c->pvaluepXI()==nullptr,i==fixed);
+        EXPECT_EQ(c->pvaluepXJ()==nullptr,j==fixed);
+        EXPECT_EQ(c->pvaluepXdotI()==nullptr,i==fixed);
+        EXPECT_EQ(c->pvaluepXdotJ()==nullptr,j==fixed);
+        EXPECT_EQ(c->pvaluepEK(),nullptr); EXPECT_EQ(c->pvaluepEdotK(),nullptr);
+        if(i==moving && j==moving) {
+            EXPECT_DOUBLE_EQ(c->pvaluepE(f.parts[0]->partFrame.get())->maxMagnitude(),0);
+            EXPECT_DOUBLE_EQ(c->pvaluepEdot(f.parts[0]->partFrame.get())->maxMagnitude(),0);
+        }
+    }
+    EXPECT_THROW(OmeCompiIeJeO::With(fixed,moving,3),SimulationStoppingError);
+    EXPECT_THROW(OmeCompiIeJeO::With(fixed,moving,SIZE_MAX),SimulationStoppingError);
+    EXPECT_THROW(OmeCompiIeJeO::With(nullptr,moving,0),SimulationStoppingError);
+    EXPECT_THROW(OmeCompiIeJeO::With(fixed,nullptr,0),SimulationStoppingError);
+    EXPECT_THROW(OmeCompiIeJeO::With(EndFrame::With(),moving,0),SimulationStoppingError);
+    DisplacementFixture other;
+    EXPECT_THROW(OmeCompiIeJeO::With(fixed,other.frames[0],0),SimulationStoppingError);
+}
+
+TEST(WorldAngularVelocityComponent, BodyCoordinateAndRateJacobiansMatchFiniteDifferences) {
+    DisplacementFixture f;
+    f.parts[1]->setomeOpO(col({0.7,-0.4,0.9})); f.parts[1]->postPosICIteration();
+    auto shared=marker(f.parts[0]->partFrame,"worldAngularComponentShared")->endFrames->at(0);
+    f.parts[0]->initializeLocally(); f.parts[0]->initializeGlobally(); f.parts[0]->postPosICIteration();
+    const auto state=f.state();
+    auto rates=FullColumn<double>::With(f.stateSize,0);
+    for(auto part : f.parts) part->fillqsudot(rates);
+    const double h=1e-6;
+    for(auto j : {f.frames[1],f.frames[0],shared}) for(size_t axis=0;axis<3;++axis) {
+        auto i=f.frames[0];
+        auto c=OmeCompiIeJeO::With(i,j,axis);
+        auto update=[&]() { i->simUpdateAll(); j->simUpdateAll(); c->simUpdateAll(); };
+        auto applyRates=[&](FColDsptr value) {
+            for(auto part : f.parts) part->setqsudot(value);
+            f.apply(state); update();
+        };
+        update();
+        for(size_t body=0;body<3;++body) for(size_t q=0;q<7;++q) {
+            SCOPED_TRACE(body);
+            SCOPED_TRACE(q);
+            SCOPED_TRACE(axis);
+            auto frame=f.parts[body]->partFrame.get();
+            const auto column=q<3 ? q : q-3;
+            auto a=q<3 ? c->pvaluepX(frame) : c->pvaluepE(frame);
+            auto b=q<3 ? c->pvaluepXdot(frame) : c->pvaluepEdot(frame);
+            auto plus=state->copy(),minus=state->copy();
+            plus->at(7*body+q)+=h; minus->at(7*body+q)-=h;
+            f.apply(plus); update(); const auto vp=c->value();
+            f.apply(minus); update(); const auto vm=c->value();
+            EXPECT_NEAR(a ? a->at(column) : 0,(vp-vm)/(2*h),3e-8);
+            f.apply(state); update();
+            plus=rates->copy(); minus=rates->copy();
+            plus->at(7*body+q)+=h; minus->at(7*body+q)-=h;
+            applyRates(plus); const auto rp=c->value();
+            applyRates(minus); const auto rm=c->value();
+            EXPECT_NEAR(b ? b->at(column) : 0,(rp-rm)/(2*h),3e-8);
+            applyRates(rates);
+        }
+    }
+}
+
+TEST(WorldAngularVelocityComponent, PrescribedRotationRefreshesWithoutBodyCoordinates) {
+    DisplacementFixture f;
+    auto fixed=marker(f.system->asmFrame,"worldAngularComponentPrescribedGround")->endFrames->at(0);
+    auto prescribed=EndFramet::With("worldAngularComponentPrescribed");
+    prescribed->setMarkerFrame(fixed->getMarkerFrame());
+    auto zero=Constant::With(0);
+    auto square=Symbolic::times(f.system->time,f.system->time);
+    prescribed->the1x2y3zBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,square});
+    f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally();
+    prescribed->initializeLocally(); prescribed->initializeGlobally();
+    auto c=OmeCompiIeJeO::With(fixed,prescribed,2);
+    for(double t : {0.2,0.8}) {
+        f.system->mbdTimeValue(t); f.system->asmFrame->postPosICIteration(); prescribed->simUpdateAll(); c->preVelIC();
+        EXPECT_NEAR(c->value(),2*t,1e-12);
+        EXPECT_EQ(c->pvaluepEI(),nullptr); EXPECT_EQ(c->pvaluepEJ(),nullptr);
+        EXPECT_EQ(c->pvaluepEdotI(),nullptr); EXPECT_EQ(c->pvaluepEdotJ(),nullptr);
+    }
+}
+
+TEST(WorldLinearVelocityComponent, FactorySelectionAnalyticValuesAndLifecycle) {
+    DisplacementFixture f;
+    for(auto part : f.parts) part->setomeOpO(col({0,0,0}));
+    auto fixed=marker(f.system->asmFrame,"worldLinearComponentGround")->endFrames->at(0);
+    f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally(); f.system->asmFrame->postPosICIteration();
+    auto moving=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    f.parts[0]->setqE(col({0,0,0,1})); f.parts[0]->setqXdot(col({1,2,3})); f.parts[0]->postPosICIteration();
+    for(auto i : {fixed,moving}) for(auto j : {fixed,moving}) for(size_t axis=0;axis<3;++axis) {
+        auto c=VelCompiIeJeO::With(i,j,axis);
+        ASSERT_TRUE(c->velIeJeO);
+        EXPECT_EQ(c->velIeJeO->owner,c.get());
+        const auto& expectedType=i==moving ? (j==moving ? typeid(VelIeqJeqO) : typeid(VelIeqJeO))
+                                                     : (j==moving ? typeid(VelIeJeqO) : typeid(VelIeJeO));
+        EXPECT_EQ(typeid(*c->velIeJeO),expectedType);
+        EXPECT_EQ(typeid(*c),typeid(VelCompiIeJeO));
+        std::shared_ptr<KinematicScalarRateIeJe> rate=c;
+        EXPECT_FALSE(rate->isKineIJ()); EXPECT_TRUE(rate->isKinedotIJ());
+        rate->initializeLocally(); rate->initializeGlobally(); rate->preVelIC();
+        const double sign=(j==moving ? 1 : 0)-(i==moving ? 1 : 0);
+        EXPECT_NEAR(rate->value(),sign*(axis+1),1e-12);
+        f.parts[0]->setqXdot(col({2,4,6})); f.parts[0]->postPosICIteration();
+        rate->postDynCorrectorIteration();
+        EXPECT_NEAR(rate->value(),2*sign*(axis+1),1e-12);
+        f.parts[0]->setqXdot(col({1,2,3})); f.parts[0]->postPosICIteration();
+        EXPECT_EQ(c->pvaluepEI()==nullptr,i==fixed);
+        EXPECT_EQ(c->pvaluepEJ()==nullptr,j==fixed);
+        EXPECT_EQ(c->pvaluepEdotI()==nullptr,i==fixed);
+        EXPECT_EQ(c->pvaluepEdotJ()==nullptr,j==fixed);
+        EXPECT_EQ(c->pvaluepXI()==nullptr,i==fixed);
+        EXPECT_EQ(c->pvaluepXJ()==nullptr,j==fixed);
+        EXPECT_EQ(c->pvaluepXdotI()==nullptr,i==fixed);
+        EXPECT_EQ(c->pvaluepXdotJ()==nullptr,j==fixed);
+        EXPECT_EQ(c->pvaluepEK(),nullptr); EXPECT_EQ(c->pvaluepEdotK(),nullptr);
+        if(i==moving && j==moving) {
+            EXPECT_DOUBLE_EQ(c->pvaluepE(f.parts[0]->partFrame.get())->maxMagnitude(),0);
+            EXPECT_DOUBLE_EQ(c->pvaluepEdot(f.parts[0]->partFrame.get())->maxMagnitude(),0);
+        }
+    }
+    EXPECT_THROW(VelCompiIeJeO::With(fixed,moving,3),SimulationStoppingError);
+    EXPECT_THROW(VelCompiIeJeO::With(fixed,moving,SIZE_MAX),SimulationStoppingError);
+    EXPECT_THROW(VelCompiIeJeO::With(nullptr,moving,0),SimulationStoppingError);
+    EXPECT_THROW(VelCompiIeJeO::With(fixed,nullptr,0),SimulationStoppingError);
+    EXPECT_THROW(VelCompiIeJeO::With(EndFrame::With(),moving,0),SimulationStoppingError);
+    DisplacementFixture other;
+    EXPECT_THROW(VelCompiIeJeO::With(fixed,other.frames[0],0),SimulationStoppingError);
+}
+
+TEST(WorldLinearVelocityComponent, BodyCoordinateAndRateJacobiansMatchFiniteDifferences) {
+    DisplacementFixture f;
+    f.parts[1]->setqXdot(col({0.7,-0.4,0.9})); f.parts[1]->postPosICIteration();
+    auto shared=marker(f.parts[0]->partFrame,"worldLinearComponentShared")->endFrames->at(0);
+    f.parts[0]->initializeLocally(); f.parts[0]->initializeGlobally(); f.parts[0]->postPosICIteration();
+    const auto state=f.state();
+    auto rates=FullColumn<double>::With(f.stateSize,0);
+    for(auto part : f.parts) part->fillqsudot(rates);
+    const double h=1e-6;
+    for(auto j : {f.frames[1],f.frames[0],shared}) for(size_t axis=0;axis<3;++axis) {
+        auto i=f.frames[0];
+        auto c=VelCompiIeJeO::With(i,j,axis);
+        auto update=[&]() { i->simUpdateAll(); j->simUpdateAll(); c->simUpdateAll(); };
+        auto applyRates=[&](FColDsptr value) {
+            for(auto part : f.parts) part->setqsudot(value);
+            f.apply(state); update();
+        };
+        update();
+        for(size_t body=0;body<3;++body) for(size_t q=0;q<7;++q) {
+            SCOPED_TRACE(body);
+            SCOPED_TRACE(q);
+            SCOPED_TRACE(axis);
+            auto frame=f.parts[body]->partFrame.get();
+            const auto column=q<3 ? q : q-3;
+            auto a=q<3 ? c->pvaluepX(frame) : c->pvaluepE(frame);
+            auto b=q<3 ? c->pvaluepXdot(frame) : c->pvaluepEdot(frame);
+            auto plus=state->copy(),minus=state->copy();
+            plus->at(7*body+q)+=h; minus->at(7*body+q)-=h;
+            f.apply(plus); update(); const auto vp=c->value();
+            f.apply(minus); update(); const auto vm=c->value();
+            EXPECT_NEAR(a ? a->at(column) : 0,(vp-vm)/(2*h),3e-8);
+            f.apply(state); update();
+            plus=rates->copy(); minus=rates->copy();
+            plus->at(7*body+q)+=h; minus->at(7*body+q)-=h;
+            applyRates(plus); const auto rp=c->value();
+            applyRates(minus); const auto rm=c->value();
+            EXPECT_NEAR(b ? b->at(column) : 0,(rp-rm)/(2*h),3e-8);
+            applyRates(rates);
+        }
+    }
+}
+
+TEST(WorldLinearVelocityComponent, PrescribedTranslationRefreshesWithoutBodyCoordinates) {
+    DisplacementFixture f;
+    auto fixed=marker(f.system->asmFrame,"worldLinearComponentPrescribedGround")->endFrames->at(0);
+    auto prescribed=EndFramet::With("worldLinearComponentPrescribed");
+    prescribed->setMarkerFrame(fixed->getMarkerFrame());
+    auto zero=Constant::With(0);
+    auto square=Symbolic::times(f.system->time,f.system->time);
+    prescribed->rmemBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,square});
+    f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally();
+    prescribed->initializeLocally(); prescribed->initializeGlobally();
+    auto c=VelCompiIeJeO::With(fixed,prescribed,2);
+    for(double t : {0.2,0.8}) {
+        f.system->mbdTimeValue(t); f.system->asmFrame->postPosICIteration(); prescribed->simUpdateAll(); c->preVelIC();
+        EXPECT_NEAR(c->value(),2*t,1e-12);
+        EXPECT_EQ(c->pvaluepEI(),nullptr); EXPECT_EQ(c->pvaluepEJ(),nullptr);
+        EXPECT_EQ(c->pvaluepEdotI(),nullptr); EXPECT_EQ(c->pvaluepEdotJ(),nullptr);
+    }
+}
+
+TEST(TotalVelocityVector, OrdinaryMotionIncludesReferenceBasisRate) {
+    static_assert(std::is_base_of_v<KinematicVectorRateIeJe,VelTotalIeJeKe>);
+    static_assert(!std::is_base_of_v<VelIeJeKe,VelTotalIeJeKe>);
+    DisplacementFixture f;
+    for(size_t n=0;n<3;++n) {
+        f.parts[n]->setqE(col({0,0,0,1})); f.parts[n]->setqX(col({0,0,0}));
+        f.parts[n]->setqXdot(col({0,0,0})); f.parts[n]->setomeOpO(col({0,0,0}));
+        f.frames[n]->getMarkerFrame()->rpmp=col({0,0,0});
+    }
+    f.parts[1]->setqX(col({1,2,0})); f.parts[2]->setomeOpO(col({0,0,2}));
+    f.system->partsJointsMotionsLimitsDo([](auto item) { item->postPosICIteration(); });
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto k=f.frames[2]->getMarkerFrame()->endFrames->at(0);
+    auto world=VelTotalIeJeO::With(i,j); world->simUpdateAll();
+    auto local=VelTotalIeJeKe::With(i,j,k);
+    EXPECT_THROW(local->getVector(),SimulationStoppingError);
+    std::shared_ptr<Item> item=local; item->preVelIC();
+    EXPECT_TRUE(item->isKinedotIJ()); EXPECT_FALSE(item->isKineIJ());
+    EXPECT_DOUBLE_EQ(world->getVector()->length(),0);
+    const auto expected=col({4,-2,0});
+    for(size_t a=0;a<3;++a) EXPECT_NEAR(local->getVector()->at(a),expected->at(a),1e-12);
+    EXPECT_EQ(local->geteFrmK(),k); EXPECT_EQ(VelTotalIeJeKe::With(i,j)->geteFrmK(),i);
+    EXPECT_GT(local->getpVectorpEdotK()->maxMagnitude(),0);
+    EXPECT_EQ(world->getpVectorpEK(),nullptr); EXPECT_EQ(world->getppVectorpEKpt(),nullptr);
+    EXPECT_THROW(VelTotalIeJeO::With(nullptr,j),SimulationStoppingError);
+    EXPECT_THROW(VelTotalIeJeKe::With(i,nullptr,k),SimulationStoppingError);
+    EXPECT_THROW(VelTotalIeJeKe::With(i,j,EndFrame::With()),SimulationStoppingError);
+    DisplacementFixture other;
+    EXPECT_THROW(VelTotalIeJeKe::With(i,j,other.frames[0]),SimulationStoppingError);
+    f.parts[1]->setqXdot(col({1,2,3}));
+    f.system->partsJointsMotionsLimitsDo([](auto entry) { entry->postPosICIteration(); });
+    world->simUpdateAll();
+    for(size_t a=0;a<3;++a) EXPECT_NEAR(world->getVector()->at(a),double(a+1),1e-12);
+}
+
+TEST(TotalAngularVelocityVector, RotationOperatorIncludesReferenceBasisRate) {
+    static_assert(std::is_base_of_v<KinematicVectorRateIeJe,OmeTotalIeJeKe>);
+    DisplacementFixture f;
+    for(size_t n=0;n<3;++n) {
+        f.parts[n]->setqE(col({0,0,0,1})); f.parts[n]->setomeOpO(col({0,0,0}));
+    }
+    const double root=std::sqrt(0.5);
+    f.parts[1]->setqE(col({0,0,root,root})); f.parts[2]->setomeOpO(col({1,0,0}));
+    f.system->partsJointsMotionsLimitsDo([](auto item) { item->postPosICIteration(); });
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto k=f.frames[2]->getMarkerFrame()->endFrames->at(0);
+    auto world=OmeTotalIeJeO::With(i,j); world->simUpdateAll();
+    auto local=OmeTotalIeJeKe::With(i,j,k); local->simUpdateAll();
+    EXPECT_NEAR(world->getVector()->length(),0,1e-12);
+    // Q=Rz(pi/2); K spins about x. axial(Qdot*Q^T)=Q*omegaK-omegaK.
+    const auto expected=col({-1,1,0});
+    for(size_t a=0;a<3;++a) EXPECT_NEAR(local->getVector()->at(a),expected->at(a),1e-12);
+    f.parts[0]->setomeOpO(col({1,0,0})); f.parts[2]->setomeOpO(col({0,0,0}));
+    f.system->partsJointsMotionsLimitsDo([](auto item) { item->postPosICIteration(); });
+    world->simUpdateAll();
+    for(size_t a=0;a<3;++a) EXPECT_NEAR(world->getVector()->at(a),a==1 ? -1 : 0,1e-12);
+    EXPECT_EQ(OmeTotalIeJeKe::With(i,j)->geteFrmK(),i);
+    EXPECT_THROW(OmeTotalIeJeO::With(i,nullptr),SimulationStoppingError);
+    EXPECT_THROW(OmeTotalIeJeKe::With(i,j,EndFrame::With()),SimulationStoppingError);
+    auto identity=OmeTotalIeJeKe::With(i,i,k); identity->simUpdateAll();
+    EXPECT_NEAR(identity->getVector()->length(),0,1e-12);
+}
+
+TEST(TotalRateVector, CircleLineParameterMotionHasAnalyticLinearAndAngularRates) {
+    Roller r; r.initialize();
+    r.roller->setParameters({0}); r.roller->setParameterRates({3}); r.track->setParameterRates({4});
+    r.system->partsJointsMotionsLimitsDo([](auto item) { item->postPosICIteration(); });
+    auto velocity=VelTotalIeJeO::With(r.track,r.roller); velocity->simUpdateAll();
+    auto angular=OmeTotalIeJeO::With(r.track,r.roller); angular->simUpdateAll();
+    const auto expected=col({6,3,0}); // Roller translates at 2; the track location moves at -4.
+    for(size_t a=0;a<3;++a) {
+        EXPECT_NEAR(velocity->getVector()->at(a),expected->at(a),1e-12);
+        EXPECT_NEAR(angular->getVector()->at(a),a==2 ? 3 : 0,1e-12);
+    }
+    EXPECT_NEAR(velocity->getpVectorpSdotJ()->at(1)->at(0),1,1e-12);
+    EXPECT_NEAR(velocity->getpVectorpSdotI()->at(0)->at(0),1,1e-12);
+}
+
+TEST(TotalRateVector, BodyCoordinateAndRateJacobiansMatchFiniteDifferences) {
+    DisplacementFixture f;
+    auto support=marker(f.parts[0]->partFrame,"totalSharedBody");
+    auto shared=EndFrames::With(support,std::make_shared<CircleContactGeometry>(1),{0.7});
+    auto ground=marker(f.system->asmFrame,"totalFixed");
+    f.parts[0]->initializeLocally(); f.system->asmFrame->initializeLocally();
+    f.frames[0]->parameterIndex(21);
+    f.system->initializeGlobally();
+    f.system->partsJointsMotionsLimitsDo([](auto item) { item->postPosICIteration(); });
+    for(bool parameterized : {false,true}) {
+        SCOPED_TRACE(parameterized);
+        auto i=parameterized ? f.frames[0] : f.frames[0]->getMarkerFrame()->endFrames->at(0);
+        auto j=parameterized ? f.frames[1] : f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        auto third=parameterized ? f.frames[2] : f.frames[2]->getMarkerFrame()->endFrames->at(0);
+        checkVelocityVectorDerivatives(f,i,j,nullptr,VelTotalIeJeO::With(i,j));
+        checkVelocityVectorDerivatives(f,i,j,nullptr,OmeTotalIeJeO::With(i,j));
+        for(auto k : {i,j,third,shared,ground->endFrames->at(0)}) {
+            checkVelocityVectorDerivatives(f,i,j,k,VelTotalIeJeKe::With(i,j,k));
+            checkVelocityVectorDerivatives(f,i,j,k,OmeTotalIeJeKe::With(i,j,k));
+        }
+    }
+    auto fixed=ground->endFrames->at(0);
+    checkVelocityVectorDerivatives(f,fixed,f.frames[1],fixed,VelTotalIeJeKe::With(fixed,f.frames[1],fixed));
+    checkVelocityVectorDerivatives(f,f.frames[0],fixed,fixed,OmeTotalIeJeKe::With(f.frames[0],fixed,fixed));
+    checkVelocityVectorDerivatives(f,f.frames[0],shared,shared,VelTotalIeJeKe::With(f.frames[0],shared,shared));
+    checkVelocityVectorDerivatives(f,f.frames[0],shared,shared,OmeTotalIeJeKe::With(f.frames[0],shared,shared));
+}
+
+namespace {
+    template<class Total>
+    void checkTotalParameters(std::shared_ptr<Total> total,EndFrmsptr i,EndFrmsptr j,EndFrmsptr k=nullptr) {
+        const auto update=[&]() {
+            for(auto frame : {i,j,k}) if(frame) frame->simUpdateAll();
+            total->simUpdateAll();
+        };
+        update();
+        std::set<EndFrame*> checked;
+        for(auto frame : {i,j,k}) {
+            if(!frame || !frame->has_s() || !checked.insert(frame.get()).second) continue;
+            FMatDsptr coordinate,rate;
+            const auto add=[](FMatDsptr& sum,FMatDsptr term) { if(term) sum=sum ? sum->plusFullMatrix(term) : term; };
+            if(frame==i) { add(coordinate,total->getpVectorpSI()); add(rate,total->getpVectorpSdotI()); }
+            if(frame==j) { add(coordinate,total->getpVectorpSJ()); add(rate,total->getpVectorpSdotJ()); }
+            if(frame==k) { add(coordinate,total->getpVectorpSK()); add(rate,total->getpVectorpSdotK()); }
+            const auto parameters=frame->parameters(),rates=frame->parameterRates();
+            for(size_t s=0;s<parameters.size();++s) {
+                auto plus=parameters,minus=parameters; plus[s]+=1e-6; minus[s]-=1e-6;
+                frame->setParameters(plus); update(); const auto vp=total->getVector()->copy();
+                frame->setParameters(minus); update(); const auto vm=total->getVector()->copy();
+                for(size_t a=0;a<3;++a) EXPECT_NEAR(coordinate->at(a)->at(s),(vp->at(a)-vm->at(a))/(2e-6),1e-7);
+                frame->setParameters(parameters); update();
+                plus=rates; minus=rates; plus[s]+=1e-6; minus[s]-=1e-6;
+                frame->setParameterRates(plus); update(); const auto rp=total->getVector()->copy();
+                frame->setParameterRates(minus); update(); const auto rm=total->getVector()->copy();
+                for(size_t a=0;a<3;++a) EXPECT_NEAR(rate->at(a)->at(s),(rp->at(a)-rm->at(a))/(2e-6),1e-7);
+                frame->setParameterRates(rates); update();
+            }
+        }
+    }
+}
+
+TEST(TotalRateVector, ContactPositionAndRateJacobiansHandleCurveSurfaceAndAliasedRoles) {
+    DisplacementFixture f;
+    auto surface=EndFrames::With(marker(f.parts[2]->partFrame,"totalSurface"),std::make_shared<SaddleGeometry>(),{0.2,-0.3});
+    surface->setParameterRates({0.4,-0.2});
+    f.parts[2]->initializeLocally(); f.frames[2]->parameterIndex(23);
+    f.system->initializeGlobally();
+    f.system->partsJointsMotionsLimitsDo([](auto item) { item->postPosICIteration(); });
+    auto i=f.frames[0],j=f.frames[1];
+    checkTotalParameters(VelTotalIeJeO::With(i,j),i,j);
+    checkTotalParameters(OmeTotalIeJeO::With(i,j),i,j);
+    for(auto k : {i,j,f.frames[2],surface}) {
+        checkTotalParameters(VelTotalIeJeKe::With(i,j,k),i,j,k);
+        checkTotalParameters(OmeTotalIeJeKe::With(i,j,k),i,j,k);
+    }
+}
+
+namespace {
+    void checkTotalTimeDerivative(DisplacementFixture& f,EndFrmsptr i,EndFrmsptr j,EndFrmsptr k) {
+        const auto state=f.state();
+        auto rates=FullColumn<double>::With(f.stateSize,0);
+        for(auto part : f.parts) part->fillqsudot(rates);
+        const double time=f.system->mbdTimeValue(),h=1e-6;
+        const auto apply=[&](double delta) {
+            auto q=state->copy(); for(size_t a=0;a<q->size();++a) q->at(a)+=delta*rates->at(a);
+            f.system->mbdTimeValue(time+delta); f.apply(q);
+            for(auto frame : {i,j,k}) if(frame) frame->simUpdateAll();
+        };
+        const auto displacement=[&]() {
+            const auto world=j->rOeO->minusFullColumn(i->rOeO);
+            return k ? k->aAOe->transposeTimesFullColumn(world) : world;
+        };
+        const auto rotation=[&]() {
+            auto q=j->aAOe->timesTransposeFullMatrix(i->aAOe);
+            return k ? k->aAOe->transposeTimesFullMatrix(q)->timesFullMatrix(k->aAOe) : q;
+        };
+        std::shared_ptr<KinematicVectorRateIeJe> velocity,angular;
+        if(k) { velocity=VelTotalIeJeKe::With(i,j,k); angular=OmeTotalIeJeKe::With(i,j,k); }
+        else { velocity=VelTotalIeJeO::With(i,j); angular=OmeTotalIeJeO::With(i,j); }
+        apply(0); velocity->simUpdateAll(); angular->simUpdateAll();
+        const auto v=velocity->getVector()->copy(),w=angular->getVector()->copy();
+        const auto q=rotation();
+        apply(h); const auto rp=displacement(); const auto qp=rotation();
+        apply(-h); const auto rm=displacement(); const auto qm=rotation();
+        auto spin=FullMatrix<double>::With(3,3);
+        for(size_t a=0;a<3;++a) for(size_t b=0;b<3;++b) for(size_t c=0;c<3;++c)
+            spin->at(a)->at(b)+=(qp->at(a)->at(c)-qm->at(a)->at(c))/(2*h)*q->at(b)->at(c);
+        const auto expected=col({(spin->at(2)->at(1)-spin->at(1)->at(2))/2,
+            (spin->at(0)->at(2)-spin->at(2)->at(0))/2,(spin->at(1)->at(0)-spin->at(0)->at(1))/2});
+        for(size_t a=0;a<3;++a) {
+            EXPECT_NEAR(v->at(a),(rp->at(a)-rm->at(a))/(2*h),1e-7);
+            EXPECT_NEAR(w->at(a),expected->at(a),1e-7);
+        }
+        apply(0);
+    }
+}
+
+TEST(TotalRateVector, ValuesDifferentiateCompleteExpressionsIncludingPrescribedTime) {
+    DisplacementFixture f;
+    for(bool parameterized : {false,true}) {
+        auto i=parameterized ? f.frames[0] : f.frames[0]->getMarkerFrame()->endFrames->at(0);
+        auto j=parameterized ? f.frames[1] : f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        checkTotalTimeDerivative(f,i,j,nullptr);
+        checkTotalTimeDerivative(f,i,j,i);
+        checkTotalTimeDerivative(f,i,j,f.frames[2]);
+    }
+    auto i=EndFrameqt::With("totalQT_I"),j=EndFrameqt::With("totalQT_J"),k=EndFrameqt::With("totalQT_K");
+    i->setMarkerFrame(f.frames[0]->getMarkerFrame()); j->setMarkerFrame(f.frames[1]->getMarkerFrame()); k->setMarkerFrame(f.frames[2]->getMarkerFrame());
+    auto time=f.system->time; auto zero=Constant::With(0); auto square=Symbolic::times(time,time);
+    i->rmemBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{square,zero,time});
+    j->rmemBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,square,zero});
+    i->the1x2y3zBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{time,square,zero});
+    j->the1x2y3zBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,time,square});
+    k->the1x2y3zBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{square,zero,time});
+    for(auto frame : {i,j,k}) { frame->initializeLocally(); frame->initializeGlobally(); }
+    for(double t : {0.2,0.8}) {
+        f.system->mbdTimeValue(t);
+        checkTotalTimeDerivative(f,i,j,nullptr); checkTotalTimeDerivative(f,i,j,k); checkTotalTimeDerivative(f,i,j,i);
+    }
+    checkVelocityVectorDerivatives(f,i,j,k,VelTotalIeJeKe::With(i,j,k));
+    checkVelocityVectorDerivatives(f,i,j,k,OmeTotalIeJeKe::With(i,j,k));
+}
+
+TEST(TotalRateVector, StationaryPrescribedFramesHaveTimeRatesWithoutBodyBlocks) {
+    DisplacementFixture f;
+    auto support=marker(f.system->asmFrame,"totalTimeOnly");
+    auto i=EndFramet::With("totalFixedI"),j=EndFramet::With("totalFixedJ"),k=EndFramet::With("totalFixedK");
+    for(auto frame : {i,j,k}) frame->setMarkerFrame(support.get());
+    auto time=f.system->time; auto zero=Constant::With(0); auto square=Symbolic::times(time,time);
+    i->rmemBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{square,zero,zero});
+    j->rmemBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{Constant::With(1),zero,zero});
+    i->the1x2y3zBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{time,zero,zero});
+    k->the1x2y3zBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,time});
+    f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally(); f.system->asmFrame->postPosICIteration();
+    for(auto frame : {i,j,k}) { frame->initializeLocally(); frame->initializeGlobally(); }
+    for(double t : {0.2,0.8}) {
+        f.system->mbdTimeValue(t);
+        checkTotalTimeDerivative(f,i,j,nullptr); checkTotalTimeDerivative(f,i,j,k);
+        auto v=VelTotalIeJeKe::With(i,j,k); v->simUpdateAll();
+        EXPECT_NEAR(v->getVector()->at(0),-2*t*std::cos(t)-(1-t*t)*std::sin(t),1e-12);
+        EXPECT_NEAR(v->getVector()->at(1),2*t*std::sin(t)-(1-t*t)*std::cos(t),1e-12);
+        EXPECT_EQ(v->getpVectorpEI(),nullptr); EXPECT_EQ(v->getpVectorpEdotK(),nullptr);
+        auto w=OmeTotalIeJeO::With(i,j); w->simUpdateAll();
+        for(size_t a=0;a<3;++a) EXPECT_NEAR(w->getVector()->at(a),a==0 ? -1 : 0,1e-12);
     }
 }
 
@@ -267,6 +1656,131 @@ TEST(ContactParameterClassification, FactoriesCollectAllNineVariantsAsEssential)
         EXPECT_EQ(std::count(essentialGroup->begin(),essentialGroup->end(),constraint),1);
         EXPECT_EQ(std::count(displacementGroup->begin(),displacementGroup->end(),constraint),0);
         EXPECT_EQ(std::count(perpendicularGroup->begin(),perpendicularGroup->end(),constraint),0);
+    }
+}
+
+TEST(AllowZRotation, OwnerReleasesBothFrameVariantsAfterPositionInitialization) {
+    for (bool movingI : {false, true}) {
+        SCOPED_TRACE(movingI ? "moving prescribed I" : "stationary prescribed I");
+        auto system = System::With();
+        auto part = Part::With();
+        part->m = 1;
+        part->aJ = DiagonalMatrix<double>::With({1, 1, 1});
+        system->addPart(part);
+        auto moving = marker(part->partFrame, "moving");
+        auto ground = marker(system->asmFrame, "ground");
+        system->initializeLocally();
+        system->initializeGlobally();
+        system->partsJointsMotionsLimitsDo([](auto item) { item->postInput(); });
+        std::shared_ptr<EndFrame> i;
+        if (movingI) {
+            i = EndFrameqt::With("prescribedI");
+            i->setMarkerFrame(moving.get());
+        }
+        else {
+            i = EndFramet::With("prescribedI");
+            i->setMarkerFrame(ground.get());
+        }
+        auto motion = AllowZRotation::With();
+        motion->eFrmI = i;
+        motion->eFrmJ = moving->endFrames->at(0);
+        system->addMotion(motion);
+        motion->initializeGlobally();
+        ASSERT_EQ(motion->constraints->size(), 1u);
+        auto original = motion->constraints->at(0);
+        ASSERT_NE(std::dynamic_pointer_cast<AllowZRotationConstraintIeJe>(original), nullptr);
+
+        auto active = std::make_shared<std::vector<std::shared_ptr<Constraint>>>();
+        motion->fillConstraints(active);
+        ASSERT_EQ(active->size(), 1u);
+        EXPECT_EQ(active->at(0), original);
+        // The inherited hook is harmless; only the owning motion releases it.
+        EXPECT_NO_THROW(original->postPosIC());
+        EXPECT_EQ(motion->constraints->at(0), original);
+
+        // Exercise the actual solver completion traversal, without solving geometry.
+        auto solver = PosICNewtonRaphson::With();
+        solver->system = system->systemSolver.get();
+        solver->postRun();
+        auto released = std::dynamic_pointer_cast<RedundantConstraint>(motion->constraints->at(0));
+        ASSERT_NE(released, nullptr);
+        EXPECT_EQ(released->constraint, original);
+        active->clear();
+        motion->fillConstraints(active);
+        EXPECT_TRUE(active->empty());
+        auto essential = std::make_shared<std::vector<std::shared_ptr<Constraint>>>();
+        motion->fillEssenConstraints(essential);
+        EXPECT_TRUE(essential->empty());
+    }
+}
+
+TEST(AllowZRotation, CapturesInitialAngleForBothFramesAndBothBranches) {
+    for (bool movingI : {false,true}) for (double middle : {0.4,2.1}) for (double z : {-0.7,0.7}) {
+        SCOPED_TRACE(::testing::Message()<<movingI<<":"<<middle<<":"<<z);
+        DisplacementFixture f;
+        auto support = movingI ? f.frames[0]->getMarkerFrame()
+                              : marker(f.system->asmFrame,"allowZGround").get();
+        support->aApm = FullMatrix<double>::rotatey(0.21);
+        EndFrmsptr i = movingI ? std::static_pointer_cast<EndFrame>(EndFrameqt::With("allowZQT"))
+                              : std::static_pointer_cast<EndFrame>(EndFramet::With("allowZT"));
+        support->addEndFrame(i);
+        f.system->initializeLocally(); f.system->initializeGlobally(); f.apply(f.state());
+        auto j = f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        // Analytical ZXZ matrix exercises both branches of the existing
+        // FullMatrix::eulerAngles convention, without using it as the reference.
+        auto relative = FullMatrix<double>::rotatez(std::numbers::pi/2)->timesFullMatrix(
+            FullMatrix<double>::rotatex(middle)->timesFullMatrix(FullMatrix<double>::rotatez(z)));
+        auto worldJ = support->aAOm->timesFullMatrix(relative);
+        f.parts[1]->setqE(worldJ->asEulerParameters());
+        f.apply(f.state());
+        auto motion = AllowZRotation::With();
+        motion->eFrmI = i; motion->eFrmJ = j;
+        motion->eulerAngleIJJBlks->at(0) = Constant::With(0.12); motion->eulerAngleIJJBlks->at(1) = Constant::With(-0.04);
+        f.system->addMotion(motion);
+        do { f.system->initializeLocally(); f.system->initializeGlobally(); } while (f.system->hasChanged);
+        f.system->partsJointsMotionsLimitsDo([](auto item) { item->postInput(); });
+        ASSERT_EQ(motion->constraints->size(),1u);
+        auto constraint = std::dynamic_pointer_cast<AllowZRotationConstraintIeJe>(motion->constraints->front());
+        ASSERT_TRUE(constraint);
+        EXPECT_EQ(constraint->constraintSpec(),"AllowZRotationConstraintIJ");
+        EXPECT_EQ(constraint->type(),essential);
+        auto angles = movingI ? std::static_pointer_cast<EndFrameqt>(i)->the1x2y3zBlks
+                              : std::static_pointer_cast<EndFramet>(i)->the1x2y3zBlks;
+        const double expectedZ = middle < std::numbers::pi/2 ? z : std::numbers::pi+z;
+        EXPECT_NEAR(angles->at(2)->getValue(),expectedZ,1e-12);
+        EXPECT_DOUBLE_EQ(angles->at(0)->getValue(),0.12);
+        EXPECT_DOUBLE_EQ(angles->at(1)->getValue(),-0.04);
+        EXPECT_TRUE(std::dynamic_pointer_cast<Constant>(angles->at(2)));
+        auto expectedI = support->aAOm->timesFullMatrix(FullMatrix<double>::rotatex(0.12)->timesFullMatrix(
+            FullMatrix<double>::rotatey(-0.04)->timesFullMatrix(FullMatrix<double>::rotatez(expectedZ))));
+        for (size_t a = 0; a < 3; ++a) for (size_t b = 0; b < 3; ++b)
+            EXPECT_NEAR(i->aAOe->at(a)->at(b),expectedI->at(a)->at(b),1e-12);
+        double expectedG = 0;
+        for (size_t a = 0; a < 3; ++a) expectedG += expectedI->at(a)->at(1)*worldJ->at(a)->at(0);
+        EXPECT_NEAR(constraint->aG,expectedG,1e-12);
+    }
+}
+
+TEST(AllowZRotation, CombinedConstraintRejectsUnsupportedFramesAndMissingAngleBlocks) {
+    DisplacementFixture f;
+    auto ordinary = f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j = f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto fixed = marker(f.system->asmFrame,"allowZInvalid")->endFrames->at(0);
+    auto qt = EndFrameqt::With("allowZQT"); qt->setMarkerFrame(ordinary->getMarkerFrame());
+    auto t = EndFramet::With("allowZT"); t->setMarkerFrame(fixed->getMarkerFrame());
+    for (auto i : std::vector<EndFrmsptr>{nullptr,ordinary,fixed,f.frames[0]}) {
+        EXPECT_THROW(AllowZRotationConstraintIeJe::With(i,j,1,0),SimulationStoppingError);
+        AllowZRotationConstraintIeJe direct(i,j,1,0);
+        EXPECT_THROW(direct.initialize(),SimulationStoppingError);
+    }
+    for (auto i : std::vector<EndFrmsptr>{qt,t}) {
+        for (auto badJ : std::vector<EndFrmsptr>{nullptr,fixed,qt,t,f.frames[1]})
+            EXPECT_THROW(AllowZRotationConstraintIeJe::With(i,badJ,1,0),SimulationStoppingError);
+        EXPECT_THROW(AllowZRotationConstraintIeJe::With(i,j,3,0),SimulationStoppingError);
+        auto c = AllowZRotationConstraintIeJe::With(i,j,1,0);
+        EXPECT_THROW(c->postInput(),SimulationStoppingError);
+        AllowZRotationConstraintIeJe direct(i,j,1,0);
+        EXPECT_NO_THROW(direct.initialize());
     }
 }
 
@@ -356,7 +1870,7 @@ TEST(CVCVContact, RejectsParallelLinesWithoutChangingParameterState) {
     const auto parametersI=f.i->parameters(), parametersJ=f.j->parameters();
     const auto indexI=f.i->parameterIndex(), indexJ=f.j->parameterIndex();
     try {
-        f.contact->useEquationNumbers();
+        systemPhase(f.system,&Item::useEquationNumbers);
         FAIL() << "Coincident lines admit a continuous family of contact pairs.";
     } catch (const SimulationStoppingError& error) {
         EXPECT_NE(std::string(error.what()).find("nonunique or singular contact parameters"),std::string::npos);
@@ -372,7 +1886,7 @@ TEST(CVCVContact, RejectsCoincidentAndNearlyCoincidentCircleParameters) {
         // near roundoff leaves the two Jacobian columns numerically dependent.
         CVCVUniquenessFixture f(std::make_shared<CircleContactGeometry>(1),
             std::make_shared<CircleContactGeometry>(1+difference));
-        EXPECT_THROW(f.contact->useEquationNumbers(),SimulationStoppingError);
+        EXPECT_THROW(systemPhase(f.system,&Item::useEquationNumbers),SimulationStoppingError);
     }
 }
 
@@ -385,7 +1899,7 @@ TEST(CVCVContact, CircleLineUniquenessIsInvariantToLengthAndParameterScaling) {
                 std::make_shared<ReparameterizedContactCurve>(std::make_shared<CircleContactGeometry>(length),rate),
                 std::make_shared<ReparameterizedContactCurve>(std::make_shared<LineContactGeometry>(
                     ContactVector{length,0,0},ContactVector{0,-1,0}),1/rate));
-            EXPECT_NO_THROW(f.contact->useEquationNumbers());
+            EXPECT_NO_THROW(systemPhase(f.system,&Item::useEquationNumbers));
             EXPECT_NO_THROW(f.contact->postPosIC());
             EXPECT_NO_THROW(f.contact->postStatic());
             EXPECT_NO_THROW(f.contact->postDynStep());
@@ -399,21 +1913,21 @@ TEST(CVCVContact, AcceptsUniqueExternalTangencyOfTwoCircles) {
     f.part->setqX(col({-3,0,0}));
     f.j->setParameters({std::numbers::pi});
     f.part->postPosICIteration(); f.j->simUpdateAll();
-    f.contact->postPosICIteration();
+    systemPhase(f.system,&Item::postPosICIteration);
     EXPECT_NEAR(f.i->rOeO->minusFullColumn(f.j->rOeO)->length(),0,1e-14);
     EXPECT_NEAR(f.i->keO()->dot(f.j->keO()),-1,1e-14);
-    EXPECT_NO_THROW(f.contact->useEquationNumbers());
+    EXPECT_NO_THROW(systemPhase(f.system,&Item::useEquationNumbers));
     EXPECT_NO_THROW(f.contact->postPosIC());
 }
 
 TEST(CVCVContact, DetectsLossOfParameterRankAtCompletedStates) {
     CVCVUniquenessFixture f(std::make_shared<CubicContactCurve>(),
         std::make_shared<LineContactGeometry>(ContactVector{0,0,0},ContactVector{-1,0,0}),0.4);
-    ASSERT_NO_THROW(f.contact->useEquationNumbers());
+    ASSERT_NO_THROW(systemPhase(f.system,&Item::useEquationNumbers));
     // At the cubic's inflection point its tangent and curvature match the
     // line. The contact pair is isolated, but the first-order rank is deficient.
     f.i->setParameters({0}); f.i->simUpdateAll();
-    f.contact->postPosICIteration();
+    systemPhase(f.system,&Item::postPosICIteration);
     EXPECT_THROW(f.contact->postPosIC(),SimulationStoppingError);
     EXPECT_THROW(f.contact->postStatic(),SimulationStoppingError);
     EXPECT_THROW(f.contact->postDynStep(),SimulationStoppingError);
@@ -427,11 +1941,11 @@ TEST(IntermittentCVCVContact, ChecksParameterUniquenessOnlyWithActiveContactEqua
             std::make_shared<LineContactGeometry>(ContactVector{0,0,0},ContactVector{-1,0,0}),0,true,separated);
         if (separated) {
             EXPECT_EQ(f.i->parameterIndex(),SIZE_MAX);
-            EXPECT_NO_THROW(f.contact->useEquationNumbers());
+            EXPECT_NO_THROW(systemPhase(f.system,&Item::useEquationNumbers));
             EXPECT_NO_THROW(f.contact->postPosIC());
             EXPECT_NO_THROW(f.contact->postStatic());
             EXPECT_NO_THROW(f.contact->postDynStep());
-        } else EXPECT_THROW(f.contact->useEquationNumbers(),SimulationStoppingError);
+        } else EXPECT_THROW(systemPhase(f.system,&Item::useEquationNumbers),SimulationStoppingError);
     }
 }
 
@@ -449,12 +1963,12 @@ TEST(CVCVContact, AnalyticCircleLineEquationsAndForces) {
         c->iG = 9+k; c->lam = 2+k;
         EXPECT_EQ(c->owner,joint.get());
     }
-    joint->useEquationNumbers();
+    systemPhase(r.system,&Item::useEquationNumbers);
     const double theta=0.4, u=-0.3;
     r.roller->setParameters({theta}); r.track->setParameters({u});
     r.system->asmFrame->postPosICIteration();
     r.part->postPosICIteration();
-    joint->postPosICIteration();
+    systemPhase(r.system,&Item::postPosICIteration);
     auto residual = FullColumn<double>::With(13,0);
     joint->fillPosICError(residual);
     const double sn=std::sin(theta), cs=std::cos(theta);
@@ -474,7 +1988,7 @@ TEST(CVCVContact, AnalyticCircleLineEquationsAndForces) {
     EXPECT_NEAR(force->plusFullColumn(reaction)->length(),0,1e-12);
     // Reinitialization must preserve the equations and shared kinematics.
     const auto first = joint->constraints->at(0);
-    joint->initializeGlobally();
+    r.system->initializeGlobally();
     EXPECT_EQ(joint->constraints->size(),4);
     EXPECT_EQ(joint->constraints->at(0),first);
     auto tangent = std::dynamic_pointer_cast<TranslationConstraintIeJe>(first);
@@ -489,13 +2003,13 @@ TEST(CVCVContact, AssembledDerivativesMatchIndependentGeometry) {
     auto joint = CVCVContact::With(f.frames[0],f.frames[1]);
     f.system->addContact(joint);
     joint->initializeGlobally(); joint->initializeLocally();
-    joint->initializeGlobally(); joint->postInput();
+    f.system->initializeGlobally(); systemPhase(f.system,&Item::postInput);
     const size_t n=f.stateSize+4;
     for (size_t k=0; k<4; ++k) {
         joint->constraints->at(k)->iG=f.stateSize+k;
         joint->constraints->at(k)->lam=0.7+0.3*k;
     }
-    joint->useEquationNumbers(); joint->postPosICIteration();
+    systemPhase(f.system,&Item::useEquationNumbers); systemPhase(f.system,&Item::postPosICIteration);
     const auto state=f.state();
     auto values = [&]() {
         auto i=f.frames[0], j=f.frames[1];
@@ -522,11 +2036,11 @@ TEST(CVCVContact, AssembledDerivativesMatchIndependentGeometry) {
         auto plus=state->copy(), minus=state->copy();
         if (b<f.stateSize) { plus->at(b)+=h; minus->at(b)-=h; f.apply(plus); }
         else joint->constraints->at(b-f.stateSize)->lam+=h;
-        joint->postPosICIteration();
+        systemPhase(f.system,&Item::postPosICIteration);
         auto rp=residual(); const auto vp=values();
         if (b<f.stateSize) f.apply(minus);
         else joint->constraints->at(b-f.stateSize)->lam-=2*h;
-        joint->postPosICIteration();
+        systemPhase(f.system,&Item::postPosICIteration);
         auto rm=residual(); const auto vm=values();
         if (b<f.stateSize) {
             double generalized=0;
@@ -536,7 +2050,7 @@ TEST(CVCVContact, AssembledDerivativesMatchIndependentGeometry) {
         for (size_t a=0; a<n; ++a)
             EXPECT_NEAR(entry(matrix,a,b),(rp->at(a)-rm->at(a))/(2*h),1e-6);
         if (b>=f.stateSize) joint->constraints->at(b-f.stateSize)->lam=0.7+0.3*(b-f.stateSize);
-        f.apply(state); joint->postPosICIteration();
+        f.apply(state); systemPhase(f.system,&Item::postPosICIteration);
     }
 }
 
@@ -1224,7 +2738,8 @@ TEST(CVCVPlanarAssembly, ParameterJacobianAndMasslessRows) {
     Roller r; r.initialize();
     r.part->iqX(0); r.part->iqE(3); r.system->numberContactParameters(7);
     size_t row=9;
-    for (auto constraint : *r.contact->constraints) { constraint->iG=row++; constraint->useEquationNumbers(); }
+    for (auto constraint : *r.contact->constraints) constraint->iG=row++;
+    systemPhase(r.system,&Item::useEquationNumbers);
     auto mat=std::make_shared<SparseMatrix<double>>(13,13);
     r.contact->fillVelICJacob(mat);
     // Circle bottom: dx/ds=1. Track direction is -X.
@@ -1255,13 +2770,14 @@ TEST(CVCVPlanarAssembly, ResidualJacobianMatchesIndependentFiniteDifferences) {
     Roller r; r.initialize();
     r.part->iqX(0); r.part->iqE(3); r.system->numberContactParameters(7);
     size_t row=9;
-    for (auto constraint : *r.contact->constraints) { constraint->iG=row++; constraint->useEquationNumbers(); }
+    for (auto constraint : *r.contact->constraints) constraint->iG=row++;
+    systemPhase(r.system,&Item::useEquationNumbers);
     auto state=FullColumn<double>::With(13,0);
     r.system->partsJointsMotionsLimitsDo([&](auto item) { item->fillqsu(state); });
     state->at(9)=0.7; state->at(10)=-2; state->at(11)=0.3;
     auto apply=[&](FColDsptr value) {
         r.system->asmFrame->setqsu(value); r.part->setqsu(value); r.contact->setqsulam(value);
-        r.system->asmFrame->postPosICIteration(); r.part->postPosICIteration(); r.contact->postPosICIteration();
+        systemPhase(r.system,&Item::postPosICIteration);
     };
     apply(state);
     auto jacobian=std::make_shared<SparseMatrix<double>>(13,13);
@@ -1337,7 +2853,7 @@ TEST(CVCVPlanarAssembly, AllowsEitherNormalBranchButRejectsCrossSystemSupport) {
     r.roller->setParameters({std::numbers::pi/2});
     r.roller->simUpdateAll();
     r.part->iqX(0); r.part->iqE(3); r.system->numberContactParameters(7);
-    EXPECT_NO_THROW(r.contact->useEquationNumbers());
+    EXPECT_NO_THROW(systemPhase(r.system,&Item::useEquationNumbers));
     EXPECT_NO_THROW(r.contact->postPosIC());
     Roller another;
     EXPECT_THROW(CVCVContact::With(r.roller,another.track),SimulationStoppingError);
@@ -1667,7 +3183,7 @@ TEST(ParameterizedDisplacement, FactoriesAndAnalyticKEqualsIComponents) {
     auto world=std::dynamic_pointer_cast<DispIeqsJeqsO>(DispIeJeO::With(r.roller,r.track));
     auto local=std::dynamic_pointer_cast<DispIeqsJeqsKeqs>(DispIeJeKe::With(r.roller,r.track,r.roller));
     ASSERT_TRUE(world); ASSERT_TRUE(local);
-    world->useEquationNumbers(); local->useEquationNumbers();
+    systemLifecycle(world,&Item::useEquationNumbers); systemLifecycle(local,&Item::useEquationNumbers);
     EXPECT_NEAR(world->getVector()->at(0),3,1e-12);
     EXPECT_NEAR(world->getVector()->at(1),2,1e-12);
     EXPECT_NEAR(local->getVector()->at(0),2,1e-12);
@@ -1699,19 +3215,19 @@ TEST(ParameterizedDisplacement, WorldAndReferenceDerivativesWithIndependentAndAl
 
 TEST(ParameterizedDisplacement, SharedObjectsAndExistingComponentWrapper) {
     Roller r; r.initialize();
-    const auto worldCount=r.system->dispIeJeOs->size(), localCount=r.system->dispIeJeKes->size();
+    const auto worldCount=r.system->dispIeJeOs->size(), localCount=r.system->dispIeJeIes->size();
     auto translation=std::dynamic_pointer_cast<TranslationConstraintIeJe>(r.contact->constraints->front());
-    auto local=std::dynamic_pointer_cast<DispIeqsJeqsKeqs>(translation->riIeJeIe->dispIeJeIe);
+    auto local=std::dynamic_pointer_cast<DispIeqsJesIeqs>(translation->riIeJeIe->dispIeJeIe);
     ASSERT_TRUE(local);
     EXPECT_EQ(local->geteFrmK(),r.roller);
-    auto component=DispCompiIeJeKe::With(r.roller,r.track,r.roller,0);
+    auto component=DispCompiIeJeIe::With(r.roller,r.track,0);
     component->owner=r.system.get();
     component->useUniqueDispIeJeO(); component->useUniqueDispIeJeKe();
-    EXPECT_EQ(component->dispIeJeKe,local);
+    EXPECT_EQ(component->dispIeJeIe,local);
     EXPECT_EQ(r.system->dispIeJeOs->size(),worldCount);
-    EXPECT_EQ(r.system->dispIeJeKes->size(),localCount);
+    EXPECT_EQ(r.system->dispIeJeIes->size(),localCount);
     r.part->iqX(0); r.part->iqE(3); r.system->numberContactParameters(7);
-    local->useEquationNumbers();
+    systemLifecycle(local,&Item::useEquationNumbers);
     EXPECT_NEAR(component->value(),local->getVector()->at(0),1e-12);
     EXPECT_NEAR(component->pvaluepEI()->at(2),local->getpVectorpEI()->at(0)->at(2),1e-12);
     EXPECT_NEAR(component->ppvaluepEIpEI()->at(2)->at(2),local->getppCompipEIpEI(0)->at(2)->at(2),1e-12);
@@ -1807,7 +3323,7 @@ TEST(ParameterizedDisplacement, StationaryIAnalyticComponentsAndExistingWrapper)
     auto world=std::dynamic_pointer_cast<DispIesJeqsO>(DispIeJeO::With(r.track,r.roller));
     auto local=std::dynamic_pointer_cast<DispIesJeqsKes>(DispIeJeKe::With(r.track,r.roller,r.track));
     ASSERT_TRUE(world); ASSERT_TRUE(local);
-    world->useEquationNumbers(); local->useEquationNumbers();
+    systemLifecycle(world,&Item::useEquationNumbers); systemLifecycle(local,&Item::useEquationNumbers);
     EXPECT_NEAR(world->getVector()->at(0),-3,1e-12);
     EXPECT_NEAR(world->getVector()->at(1),-2,1e-12);
     EXPECT_NEAR(local->getVector()->at(0),3,1e-12);
@@ -1816,7 +3332,7 @@ TEST(ParameterizedDisplacement, StationaryIAnalyticComponentsAndExistingWrapper)
     EXPECT_NEAR(local->getpVectorpSJ()->at(2)->at(0),1,1e-12);
     EXPECT_NEAR(local->getpVectorpEJ()->at(2)->at(2),2,1e-12);
     auto component=DispCompiIeJeKe::With(r.track,r.roller,r.track,2);
-    component->dispIeJeKe->useEquationNumbers();
+    systemLifecycle(component->dispIeJeKe,&Item::useEquationNumbers);
     ASSERT_TRUE(std::dynamic_pointer_cast<DispIesJeqsKes>(component->dispIeJeKe));
     EXPECT_NEAR(component->value(),-2,1e-12);
     EXPECT_NEAR(component->pvaluepEJ()->at(2),2,1e-12);
@@ -1827,8 +3343,8 @@ TEST(ParameterizedDisplacement, MovingVariantsHonorRequestedParentCalculationMes
     DisplacementFixture fixture;
     std::shared_ptr<DispIeqJeqO> world=DispIeqsJeqsO::With(fixture.frames[0],fixture.frames[1]);
     std::shared_ptr<DispIeqJeqKeq> local=DispIeqsJeqsKeqs::With(fixture.frames[0],fixture.frames[1]);
-    world->initializeGlobally(); local->initializeGlobally();
-    world->useEquationNumbers(); local->useEquationNumbers();
+    systemLifecycle(world,&Item::initializeGlobally); systemLifecycle(local,&Item::initializeGlobally);
+    systemLifecycle(world,&Item::useEquationNumbers); systemLifecycle(local,&Item::useEquationNumbers);
     for (double parameter : {0.3,0.8}) {
         fixture.frames[0]->setParameters({parameter});
         fixture.parts[0]->postPosICIteration();
@@ -1884,7 +3400,7 @@ TEST(EndFrameContract, OffsetMaterialVelocityAccelerationAndRadialVelocityAreAna
     }
     auto ground=r.track->getMarkerFrame()->endFrames->at(0);
     auto radial=VelRadIeJe::With(ground,ordinary);
-    radial->dispIeJeO->simUpdateAll(); radial->simUpdateAll();
+    systemLifecycle(radial->dispIeJeO,&Item::postPosICIteration); radial->simUpdateAll();
     EXPECT_NEAR(radial->value(),5/std::sqrt(2.0),1e-12);
     auto copy=ordinary->newCopyEndFrameq();
     EXPECT_NEAR(copy->rmem->at(0),1,1e-12);
@@ -2089,7 +3605,7 @@ TEST(EndFrameContract, PrescribedAngularVelocityIncludesSupportAndTransformedRel
     auto ground=EndFramet::With("rotatingGround");
     ground->setMarkerFrame(groundSupport.get()); ground->the1x2y3zBlks=rotation;
     auto moving=EndFrameqt::With("rotatingBody");
-    auto ordered=EndFrameqt2::With("rotatingOrdered");
+    auto ordered=EndFrameqt::With("rotatingOrdered");
     for(auto frame : {moving,std::static_pointer_cast<EndFrameqt>(ordered)}) {
         frame->setMarkerFrame(movingSupport.get()); frame->the1x2y3zBlks=rotation;
     }
@@ -2108,7 +3624,7 @@ TEST(EndFrameContract, PrescribedAngularVelocityIncludesSupportAndTransformedRel
 
 TEST(EndFrameContract, TranslationOnlyOrderedFrameSupportsNormalLifecycle) {
     Roller r; r.initialize();
-    auto frame=EndFrameqt2::With("translationOnly");
+    auto frame=EndFrameqt::With("translationOnly");
     frame->setMarkerFrame(r.roller->getMarkerFrame());
     auto zero=Constant::With(0);
     frame->rmemBlks=std::make_shared<FullColumn<Symsptr>>(
@@ -2130,6 +3646,113 @@ TEST(EndFrameContract, TranslationOnlyOrderedFrameSupportsNormalLifecycle) {
     }
 }
 
+TEST(EndFrameContract, CombinedPrescribedRotationPreservesOrdersAndTimeDerivatives) {
+    Roller r; r.initialize();
+    const std::array<std::array<size_t,3>,4> orders{{{1,2,3},{3,2,1},{2,3,1},{3,1,3}}};
+    for(const auto& order : orders) for(bool legacyColumn : {false,true}) {
+        if(legacyColumn && order != orders[0]) continue;
+        SCOPED_TRACE(::testing::Message() << legacyColumn << " order "
+            << order[0] << order[1] << order[2]);
+        auto expressions=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{
+            r.system->time,Symbolic::times(r.system->time,r.system->time),
+            Symbolic::times(Constant::With(-0.4),r.system->time)});
+        auto angles=EulerAngles<Symsptr>::With(expressions);
+        angles->setRotOrder(order[0],order[1],order[2]);
+        auto frame=EndFrameqt::With("combinedRotation");
+        frame->setMarkerFrame(r.roller->getMarkerFrame());
+        frame->the1x2y3zBlks=legacyColumn ? expressions : angles;
+        frame->initializeLocally(); frame->initializeGlobally();
+        if(!legacyColumn) EXPECT_EQ(frame->the1x2y3zBlks,angles);
+        // Independently form the ordered elementary rotations, without EulerAngles.
+        auto reference=[&](double t) {
+            const std::array<double,3> values{t,t*t,-0.4*t};
+            auto result=FullMatrix<double>::identitysptr(3);
+            for(size_t k=0;k<3;++k) {
+                const auto a=values[k];
+                auto rotation=order[k]==1 ? FullMatrix<double>::rotatex(a) :
+                    order[k]==2 ? FullMatrix<double>::rotatey(a) : FullMatrix<double>::rotatez(a);
+                result=result->timesFullMatrix(rotation);
+            }
+            return frame->getMarkerFrame()->aAOm->timesFullMatrix(result);
+        };
+        for(double t : {0.0,0.3,0.9}) {
+            r.system->mbdTimeValue(t); frame->simUpdateAll();
+            const double h=1e-4;
+            auto center=reference(t),plus=reference(t+h),minus=reference(t-h);
+            for(size_t i=0;i<3;++i) for(size_t j=0;j<3;++j) {
+                EXPECT_NEAR(frame->aAOe->at(i)->at(j),center->at(i)->at(j),1e-12);
+                EXPECT_NEAR(frame->getpAOept()->at(i)->at(j),
+                    (plus->at(i)->at(j)-minus->at(i)->at(j))/(2*h),5e-8);
+                EXPECT_NEAR(frame->getppAOeptpt()->at(i)->at(j),
+                    (plus->at(i)->at(j)-2*center->at(i)->at(j)+minus->at(i)->at(j))/(h*h),2e-7);
+            }
+        }
+    }
+}
+
+TEST(EndFrameContract, CombinedFrameServesBothMotionCallersThroughSystemLifecycle) {
+    for(bool full : {false,true}) for(bool reverseOrder : {false,true})
+    for(bool alternateTraversal : {false,true}) {
+        SCOPED_TRACE(::testing::Message() << full << " reverse order " << reverseOrder
+                                        << " traversal " << alternateTraversal);
+        Roller r;
+        // This frame test dispatches prePosIC, which gravity fields do not implement.
+        r.system->fields->clear();
+        auto support=marker(r.part->partFrame,"combinedMotion");
+        auto original=std::dynamic_pointer_cast<EndFrameq>(support->endFrames->at(0));
+        auto j=r.roller->getMarkerFrame()->endFrames->at(0);
+        std::shared_ptr<PrescribedMotion> motion;
+        if(full) {
+            motion=FullMotion::With();
+        } else {
+            motion=PrescribedMotion::With("simple");
+        }
+        ASSERT_TRUE(motion->dispIJIBlks);
+        ASSERT_TRUE(motion->eulerAngleIJJBlks);
+        for(size_t i=0;i<3;++i) {
+            EXPECT_DOUBLE_EQ(motion->dispIJIBlks->at(i)->getValue(),0.0);
+            EXPECT_DOUBLE_EQ(motion->eulerAngleIJJBlks->at(i)->getValue(),0.0);
+            EXPECT_EQ(motion->eulerAngleIJJBlks->axisOrder->at(i),i+1);
+        }
+        motion->dispIJIBlks->at(0)=r.system->time;
+        if(reverseOrder) motion->eulerAngleIJJBlks->setRotOrder(3,2,1);
+        motion->eulerAngleIJJBlks->at(reverseOrder ? 0 : 2)=
+            Symbolic::times(r.system->time,r.system->time);
+        ASSERT_NO_THROW(motion->connectsItoJ(original,j));
+        ASSERT_NO_THROW(motion->initializeLocally());
+        ASSERT_NO_THROW(motion->initMotions());
+        r.system->addMotion(motion);
+        ASSERT_NO_THROW(r.initialize());
+        auto frame=std::dynamic_pointer_cast<EndFrameqt>(support->endFrames->at(0));
+        ASSERT_TRUE(frame); EXPECT_EQ(frame,original->endFrameqt);
+        EXPECT_EQ(motion->geteFrmI(),frame);
+        EXPECT_EQ(frame->rmemBlks,motion->dispIJIBlks);
+        EXPECT_EQ(frame->the1x2y3zBlks,motion->eulerAngleIJJBlks);
+        EXPECT_EQ(motion->constraints->size(),full ? 6u : 0u);
+        auto dispatch=[&](void(Item::*phase)()) {
+            auto send=[&](auto item) { ((*item).*phase)(); };
+            if(alternateTraversal) r.system->partsJointsMotionsLimitsForcesTorquesDo(send);
+            else r.system->partsJointsMotionsLimitsDo(send);
+        };
+        size_t phaseIndex=0;
+        for(auto phase : {&Item::prePosIC,&Item::postPosICIteration,&Item::preVelIC,
+                         &Item::preAccIC,&Item::postDynPredictor,&Item::postDynCorrectorIteration,
+                         &Item::preDynOutput}) {
+            const double t=0.2+0.07*phaseIndex++;
+            SCOPED_TRACE(phaseIndex);
+            r.system->mbdTimeValue(t);
+            ASSERT_NO_THROW(dispatch(phase));
+            EXPECT_NEAR(frame->rmem->at(0),t,1e-12);
+            EXPECT_NEAR(frame->prmempt->at(0),1,1e-12);
+            EXPECT_NEAR(frame->pprmemptpt->at(0),0,1e-12);
+            EXPECT_NEAR(frame->aAOe->at(0)->at(1),-std::sin(t*t),1e-12);
+            EXPECT_NEAR(frame->getpAOept()->at(0)->at(1),-2*t*std::cos(t*t),1e-12);
+            EXPECT_NEAR(frame->getppAOeptpt()->at(0)->at(1),
+                -2*std::cos(t*t)+4*t*t*std::sin(t*t),1e-12);
+        }
+    }
+}
+
 TEST(EndFrameContract, AngularVelocityDerivativesIncludePrescribedRotation) {
     auto system=System::With(); auto part=Part::With(); system->addPart(part);
     auto body=part->partFrame;
@@ -2144,7 +3767,7 @@ TEST(EndFrameContract, AngularVelocityDerivativesIncludePrescribedRotation) {
     rotation->at(1)=Symbolic::times(system->time,system->time);
     rotation->at(2)=Symbolic::times(Constant::With(-1),system->time);
     auto prescribed=EndFrameqt::With("angularQT");
-    auto ordered=EndFrameqt2::With("angularQT2");
+    auto ordered=EndFrameqt::With("angularQT2");
     for(auto frame : {prescribed,std::static_pointer_cast<EndFrameqt>(ordered)}) {
         frame->setMarkerFrame(support.get()); frame->the1x2y3zBlks=rotation;
         frame->initializeLocally(); frame->initializeGlobally();
@@ -2262,7 +3885,7 @@ TEST(FrameHierarchy, OutputRestorationRefreshesParentsBeforeAllEndpointSpecializ
     auto rotation=EulerAngles<Symsptr>::With();
     rotation->at(0)=zero; rotation->at(1)=zero; rotation->at(2)=squared;
     auto prescribed=EndFrameqt::With("restoredQT");
-    auto ordered=EndFrameqt2::With("restoredQT2");
+    auto ordered=EndFrameqt::With("restoredQT2");
     for(auto frame : {prescribed,std::static_pointer_cast<EndFrameqt>(ordered)}) {
         frame->rmemBlks=translation; frame->the1x2y3zBlks=rotation;
         moving->addEndFrame(frame);
@@ -2371,7 +3994,7 @@ TEST(DisplacementContract, OrdinaryZeroHessiansHaveCoordinateBlockDimensions) {
     };
     for (const auto& pair : {std::pair{i,j},std::pair{fixed,j},std::pair{i,fixed}}) {
         std::shared_ptr<KinematicVectorIeJe> displacement=DispIeJeO::With(pair.first,pair.second);
-        displacement->initializeGlobally(); displacement->simUpdateAll();
+        systemLifecycle(displacement,&Item::initializeGlobally); systemLifecycle(displacement,&Item::postPosICIteration);
         for (const auto& block : blocks) {
             const auto tensor=(displacement.get()->*block.get)();
             if ((block.usesI && !pair.first->has_qX()) || (block.usesJ && !pair.second->has_qX())) {
@@ -2398,6 +4021,41 @@ TEST(DisplacementContract, OrdinaryZeroHessiansHaveCoordinateBlockDimensions) {
     EXPECT_DOUBLE_EQ(displacement->getppVectorpEIpEJ()->at(0)->at(0)->at(0),0);
 }
 
+TEST(DisplacementContract, WorldDisplacementsReportAbsentKBlocksThroughParentInterfaces) {
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto ground=marker(f.system->asmFrame,"absentKGround");
+    auto fixed=ground->endFrames->at(0);
+    auto t=EndFramet::With("absentKT"); t->setMarkerFrame(ground.get());
+    auto qt=EndFrameqt::With("absentKQT"); qt->setMarkerFrame(i->getMarkerFrame());
+    auto stationary=EndFrames::With(ground,std::make_shared<CircleContactGeometry>(1),{0.3});
+    const std::vector<std::pair<EndFrmsptr,EndFrmsptr>> pairs={
+        {i,j},{fixed,j},{i,fixed},{t,j},{qt,j},
+        {f.frames[0],f.frames[1]},{stationary,f.frames[1]}};
+    for(const auto& pair : pairs) for(size_t axis=0;axis<3;++axis) {
+        SCOPED_TRACE(axis);
+        auto component=DispCompiIeJeO::With(pair.first,pair.second,axis);
+        std::shared_ptr<KinematicVectorIeJe> vector=component->dispIeJeO;
+        std::shared_ptr<KinematicScalarIeJe> scalar=component;
+        EXPECT_EQ(vector->geteFrmK(),nullptr);
+        EXPECT_EQ(vector->getpVectorpEK(),nullptr);
+        EXPECT_EQ(vector->getppVectorpXIpEK(),nullptr);
+        EXPECT_EQ(vector->getppVectorpEIpEK(),nullptr);
+        EXPECT_EQ(vector->getppVectorpXJpEK(),nullptr);
+        EXPECT_EQ(vector->getppVectorpEJpEK(),nullptr);
+        EXPECT_EQ(vector->getppVectorpEKpEK(),nullptr);
+        EXPECT_EQ(vector->getppVectorpEKpt(),nullptr);
+        EXPECT_EQ(scalar->pvaluepEK(),nullptr);
+        EXPECT_EQ(scalar->ppvaluepXIpEK(),nullptr);
+        EXPECT_EQ(scalar->ppvaluepEIpEK(),nullptr);
+        EXPECT_EQ(scalar->ppvaluepXJpEK(),nullptr);
+        EXPECT_EQ(scalar->ppvaluepEJpEK(),nullptr);
+        EXPECT_EQ(scalar->ppvaluepEKpEK(),nullptr);
+        EXPECT_EQ(scalar->ppvaluepEKpt(),nullptr);
+    }
+}
+
 TEST(DisplacementContract, OrdinaryTimeDerivativesAreZeroThroughComponentInterface) {
     DisplacementFixture fixture;
     auto movingI=fixture.frames[0]->getMarkerFrame()->endFrames->at(0);
@@ -2408,7 +4066,7 @@ TEST(DisplacementContract, OrdinaryTimeDerivativesAreZeroThroughComponentInterfa
         for(size_t axis=0;axis<3;++axis) {
             auto component=DispCompiIeJeO::With(pair.first,pair.second,axis);
             auto displacement=component->dispIeJeO;
-            displacement->initializeGlobally(); displacement->simUpdateAll();
+            systemLifecycle(displacement,&Item::initializeGlobally); systemLifecycle(displacement,&Item::postPosICIteration);
             EXPECT_DOUBLE_EQ(component->pvaluept(),0);
             EXPECT_DOUBLE_EQ(component->ppvalueptpt(),0);
             const auto checkZero=[](FMatDsptr matrix,size_t columns,bool present) {
@@ -2470,7 +4128,7 @@ TEST(DisplacementContract, PrescribedTimeDerivativesRefreshAtEveryUpdate) {
     stationary->setMarkerFrame(r.track->getMarkerFrame());
     auto moving=EndFrameqt::With("moving");
     moving->setMarkerFrame(r.roller->getMarkerFrame());
-    auto ordered=EndFrameqt2::With("ordered");
+    auto ordered=EndFrameqt::With("ordered");
     ordered->setMarkerFrame(r.roller->getMarkerFrame());
     stationary->rmemBlks=translation;
     moving->rmemBlks=translation;
@@ -2481,7 +4139,7 @@ TEST(DisplacementContract, PrescribedTimeDerivativesRefreshAtEveryUpdate) {
                            std::static_pointer_cast<EndFrame>(ordered)}) {
         frame->initializeLocally(); frame->initializeGlobally();
         auto displacement=DispIeJeO::With(frame,j);
-        displacement->initializeGlobally();
+        systemLifecycle(displacement,&Item::initializeGlobally);
         for(double t : {0.25,0.7,1.1}) {
             SCOPED_TRACE(t);
             SCOPED_TRACE(frame->name);
@@ -2489,9 +4147,9 @@ TEST(DisplacementContract, PrescribedTimeDerivativesRefreshAtEveryUpdate) {
             frame->simUpdateAll();
             if(t==0.25) {
                 // Derivatives must be available even before the IC hooks.
-                displacement->simUpdateAll();
-            } else if(t==0.7) displacement->preDynOutput();
-            else displacement->postDynCorrectorIteration();
+                systemLifecycle(displacement,&Item::postPosICIteration);
+            } else if(t==0.7) systemLifecycle(displacement,&Item::preDynOutput);
+            else systemLifecycle(displacement,&Item::postDynCorrectorIteration);
             const auto velocity=displacement->getpVectorpt();
             const auto acceleration=displacement->getppVectorptpt();
             ASSERT_TRUE(velocity); ASSERT_TRUE(acceleration);
@@ -2511,8 +4169,8 @@ TEST(DisplacementContract, PrescribedTimeDerivativesRefreshAtEveryUpdate) {
                 }
             }
             if(t==0.25) {
-                displacement->preVelIC();
-                displacement->preAccIC();
+                systemLifecycle(displacement,&Item::preVelIC);
+                systemLifecycle(displacement,&Item::preAccIC);
             }
         }
     }
@@ -2530,7 +4188,7 @@ TEST(EndFrameContract, PrescribedFramesRefreshAnalyticTimeDerivativesAtEveryUpda
     stationary->setMarkerFrame(r.track->getMarkerFrame());
     stationary->rmemBlks=translation; stationary->the1x2y3zBlks=rotation;
     auto moving=EndFrameqt::With("moving");
-    auto ordered=EndFrameqt2::With("ordered");
+    auto ordered=EndFrameqt::With("ordered");
     for(auto frame : {moving,std::static_pointer_cast<EndFrameqt>(ordered)}) {
         frame->setMarkerFrame(r.roller->getMarkerFrame());
         frame->rmemBlks=translation; frame->the1x2y3zBlks=rotation;
@@ -2609,16 +4267,16 @@ TEST(LocalDisplacementContract, FactoriesDefaultKAndRejectIncompatibleSpecializa
 TEST(LocalDisplacementContract, ComponentDerivativesMatchFiniteDifferencesForOrdinaryAndParameterizedFrames) {
     DisplacementFixture f;
     const auto state=f.state();
-    const std::array<FRowDsptr (KinematicIeJe::*)(),4> first={
-        &KinematicIeJe::pvaluepXI,&KinematicIeJe::pvaluepEI,
-        &KinematicIeJe::pvaluepXJ,&KinematicIeJe::pvaluepEJ};
-    struct Block { size_t a,b; FMatDsptr (KinematicIeJe::*get)(); };
+    const std::array<FRowDsptr (KinematicScalarIeJe::*)(),4> first={
+        &KinematicScalarIeJe::pvaluepXI,&KinematicScalarIeJe::pvaluepEI,
+        &KinematicScalarIeJe::pvaluepXJ,&KinematicScalarIeJe::pvaluepEJ};
+    struct Block { size_t a,b; FMatDsptr (KinematicScalarIeJe::*get)(); };
     const Block second[]={
-        {0,0,&KinematicIeJe::ppvaluepXIpXI},{0,1,&KinematicIeJe::ppvaluepXIpEI},
-        {0,2,&KinematicIeJe::ppvaluepXIpXJ},{0,3,&KinematicIeJe::ppvaluepXIpEJ},
-        {1,1,&KinematicIeJe::ppvaluepEIpEI},{1,2,&KinematicIeJe::ppvaluepEIpXJ},
-        {1,3,&KinematicIeJe::ppvaluepEIpEJ},{2,2,&KinematicIeJe::ppvaluepXJpXJ},
-        {2,3,&KinematicIeJe::ppvaluepXJpEJ},{3,3,&KinematicIeJe::ppvaluepEJpEJ}};
+        {0,0,&KinematicScalarIeJe::ppvaluepXIpXI},{0,1,&KinematicScalarIeJe::ppvaluepXIpEI},
+        {0,2,&KinematicScalarIeJe::ppvaluepXIpXJ},{0,3,&KinematicScalarIeJe::ppvaluepXIpEJ},
+        {1,1,&KinematicScalarIeJe::ppvaluepEIpEI},{1,2,&KinematicScalarIeJe::ppvaluepEIpXJ},
+        {1,3,&KinematicScalarIeJe::ppvaluepEIpEJ},{2,2,&KinematicScalarIeJe::ppvaluepXJpXJ},
+        {2,3,&KinematicScalarIeJe::ppvaluepXJpEJ},{3,3,&KinematicScalarIeJe::ppvaluepEJpEJ}};
     const size_t starts[]={0,3,7,10}, sizes[]={3,4,3,4};
     const double h=1e-6; // Central differences of values and gradients, in double precision.
     for(bool parameterized : {false,true}) for(size_t axis=0;axis<3;++axis) {
@@ -2627,8 +4285,8 @@ TEST(LocalDisplacementContract, ComponentDerivativesMatchFiniteDifferencesForOrd
         auto i=parameterized ? f.frames[0] : f.frames[0]->getMarkerFrame()->endFrames->at(0);
         auto j=parameterized ? f.frames[1] : f.frames[1]->getMarkerFrame()->endFrames->at(0);
         auto c=DispCompiIeJeIe::With(i,j,axis);
-        c->dispIeJeIe->initializeGlobally(); c->dispIeJeIe->simUpdateAll();
-        if(parameterized) c->dispIeJeIe->useEquationNumbers();
+        systemLifecycle(c->dispIeJeIe,&Item::initializeGlobally); systemLifecycle(c->dispIeJeIe,&Item::postPosICIteration);
+        if(parameterized) systemLifecycle(c->dispIeJeIe,&Item::useEquationNumbers);
         std::vector<double> gradient(14);
         std::vector<std::vector<double>> hessian(14,std::vector<double>(14));
         auto readGradient=[&]() {
@@ -2652,15 +4310,15 @@ TEST(LocalDisplacementContract, ComponentDerivativesMatchFiniteDifferencesForOrd
         for(size_t q=0;q<14;++q) {
             SCOPED_TRACE(q);
             auto plus=state->copy(),minus=state->copy(); plus->at(q)+=h; minus->at(q)-=h;
-            f.apply(plus); c->dispIeJeIe->simUpdateAll();
+            f.apply(plus); systemLifecycle(c->dispIeJeIe,&Item::postPosICIteration);
             auto plusValue=c->value(); auto plusGradient=readGradient();
-            f.apply(minus); c->dispIeJeIe->simUpdateAll();
+            f.apply(minus); systemLifecycle(c->dispIeJeIe,&Item::postPosICIteration);
             EXPECT_NEAR(gradient[q],(plusValue-c->value())/(2*h),2e-8);
             auto minusGradient=readGradient();
             for(size_t r=0;r<14;++r)
                 EXPECT_NEAR(hessian[r][q],(plusGradient[r]-minusGradient[r])/(2*h),2e-7);
         }
-        f.apply(state); c->dispIeJeIe->simUpdateAll();
+        f.apply(state); systemLifecycle(c->dispIeJeIe,&Item::postPosICIteration);
         EXPECT_DOUBLE_EQ(c->pvaluept(),0); EXPECT_DOUBLE_EQ(c->ppvalueptpt(),0);
         EXPECT_DOUBLE_EQ(c->ppvaluepXIpt()->maxMagnitude(),0);
         EXPECT_DOUBLE_EQ(c->ppvaluepEIpt()->maxMagnitude(),0);
@@ -2680,7 +4338,7 @@ TEST(LocalDisplacementContract, PrescribedTranslationAndRotationRefreshAtEveryUp
     f.system->asmFrame->initializeLocally(); f.system->asmFrame->postPosICIteration();
     auto fixed=EndFramet::With("fixedT"); fixed->setMarkerFrame(ground.get());
     auto moving=EndFrameqt::With("movingT"); moving->setMarkerFrame(f.frames[0]->getMarkerFrame());
-    auto ordered=EndFrameqt2::With("orderedT"); ordered->setMarkerFrame(f.frames[0]->getMarkerFrame());
+    auto ordered=EndFrameqt::With("orderedT"); ordered->setMarkerFrame(f.frames[0]->getMarkerFrame());
     auto zero=Constant::With(0); auto time=f.system->time;
     auto cube=Symbolic::times(Symbolic::times(time,time),time);
     auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
@@ -2690,19 +4348,19 @@ TEST(LocalDisplacementContract, PrescribedTranslationAndRotationRefreshAtEveryUp
         auto angles=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,time});
         if(auto frame=std::dynamic_pointer_cast<EndFrameqt>(i)) {
             frame->rmemBlks=translation; frame->the1x2y3zBlks=angles;
-            if(std::dynamic_pointer_cast<EndFrameqt2>(i))
+            if(i == ordered)
                 frame->the1x2y3zBlks=EulerAngles<Symsptr>::With(angles);
         } else { fixed->rmemBlks=translation; fixed->the1x2y3zBlks=angles; }
         i->initializeLocally(); i->initializeGlobally();
-        auto d=DispIeJeKe::With(i,j,i); d->initializeGlobally();
+        auto d=DispIeJeKe::With(i,j,i); systemLifecycle(d,&Item::initializeGlobally);
         for(double t : {0.25,0.7,1.1}) {
             SCOPED_TRACE(i->name);
             SCOPED_TRACE(t);
-            auto update=[&](double value) { f.system->mbdTimeValue(value); i->simUpdateAll(); d->simUpdateAll(); };
+            auto update=[&](double value) { f.system->mbdTimeValue(value); i->simUpdateAll(); systemLifecycle(d,&Item::postPosICIteration); };
             f.system->mbdTimeValue(t); i->simUpdateAll();
-            if(t==0.25) d->simUpdateAll(); // Before either IC hook.
-            else if(t==0.7) d->preDynOutput();
-            else d->postDynCorrectorIteration();
+            if(t==0.25) systemLifecycle(d,&Item::postPosICIteration); // Before either IC hook.
+            else if(t==0.7) systemLifecycle(d,&Item::preDynOutput);
+            else systemLifecycle(d,&Item::postDynCorrectorIteration);
             const double distance=2-t*t*t,c=std::cos(t),s=std::sin(t);
             auto v=d->getVector(),vt=d->getpVectorpt(),vtt=d->getppVectorptpt();
             ASSERT_TRUE(vt); ASSERT_TRUE(vtt);
@@ -2730,7 +4388,7 @@ TEST(LocalDisplacementContract, PrescribedTranslationAndRotationRefreshAtEveryUp
                     EXPECT_NEAR(exact->at(r)->at(q),(plus->at(r)->at(q)-minus->at(r)->at(q))/(2*h),2e-8);
             }
             update(t);
-            d->preVelIC(); d->preAccIC();
+            systemLifecycle(d,&Item::preVelIC); systemLifecycle(d,&Item::preAccIC);
             EXPECT_NEAR(d->getpVectorpt()->at(0),-3*t*t*c-distance*s,1e-12);
         }
     }
@@ -2758,6 +4416,489 @@ TEST(LocalDisplacementContract, ComponentReportsDefaultAndExplicitReferenceFrame
     }
 }
 
+namespace {
+    template<class Base>
+    class CountedWorldDisplacement : public Base {
+    public:
+        CountedWorldDisplacement(EndFrmsptr i,EndFrmsptr j) : Base(i,j) {}
+        void initializeGlobally() override { ++initializations; Base::initializeGlobally(); }
+        void simUpdateAll() override { ++updates; Base::simUpdateAll(); }
+        void calcVector() override { ++calculations; Base::calcVector(); }
+        size_t initializations=0,updates=0,calculations=0;
+    };
+}
+
+TEST(RadialVelocity, AnalyticRadialTangentialMotionAndCoincidence) {
+    DisplacementFixture f;
+    for(size_t n=0;n<3;++n) {
+        f.parts[n]->setqE(col({0,0,0,1})); f.parts[n]->setqX(col({0,0,0}));
+        f.parts[n]->setqXdot(col({0,0,0})); f.parts[n]->setomeOpO(col({0,0,0}));
+        f.frames[n]->getMarkerFrame()->rpmp=col({0,0,0});
+    }
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto radial=VelRadIeJe::With(i,j);
+    EXPECT_THROW(radial->value(),SimulationStoppingError);
+    systemLifecycle(radial->dispIeJeO,&Item::initializeGlobally);
+    f.parts[1]->setqX(col({3,4,0})); f.parts[1]->setqXdot(col({6,8,2}));
+    systemLifecycle(radial->dispIeJeO); radial->preVelIC();
+    EXPECT_NEAR(radial->value(),10,1e-12);
+    const auto dx=radial->pvaluepXJ(),dv=radial->pvaluepXdotJ();
+    for(size_t a=0;a<3;++a) {
+        EXPECT_NEAR(dx->at(a),a==2 ? 0.4 : 0,1e-12);
+        EXPECT_NEAR(dv->at(a),a==0 ? 0.6 : a==1 ? 0.8 : 0,1e-12);
+        EXPECT_NEAR(radial->pvaluepXI()->at(a),-dx->at(a),1e-12);
+        EXPECT_NEAR(radial->pvaluepXdotI()->at(a),-dv->at(a),1e-12);
+    }
+    f.parts[1]->setqXdot(col({-4,3,0})); systemLifecycle(radial->dispIeJeO); radial->postDynCorrectorIteration();
+    EXPECT_NEAR(radial->value(),0,1e-12);
+    f.parts[1]->setqX(col({0,0,0})); systemLifecycle(radial->dispIeJeO);
+    EXPECT_THROW(radial->simUpdateAll(),SimulationStoppingError);
+    EXPECT_THROW(radial->value(),SimulationStoppingError);
+    EXPECT_THROW(radial->pvaluepEJ(),SimulationStoppingError);
+    EXPECT_THROW(radial->pvaluepEdot(f.parts[1]->partFrame.get()),SimulationStoppingError);
+    f.parts[1]->setqX(col({3,4,0})); systemLifecycle(radial->dispIeJeO); radial->simUpdateAll();
+    EXPECT_NEAR(radial->value(),0,1e-12);
+}
+
+TEST(RadialVelocity, FactoryCompositionAndFrameRestrictions) {
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0),j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto fixed=marker(f.system->asmFrame,"radialFixed")->endFrames->at(0);
+    for(auto pair : {std::pair{i,j},std::pair{fixed,j},std::pair{i,fixed}}) {
+        auto c=VelRadIeJe::With(pair.first,pair.second);
+        EXPECT_EQ(typeid(*c),typeid(VelRadIeJe));
+        ASSERT_TRUE(c->velIeJeO); EXPECT_EQ(c->velIeJeO->owner,c.get());
+        const auto& expected=pair.first==fixed ? typeid(VelIeJeqO) : pair.second==fixed ? typeid(VelIeqJeO) : typeid(VelIeqJeqO);
+        EXPECT_EQ(typeid(*c->velIeJeO),expected);
+        EXPECT_TRUE(c->isKinedotIJ()); EXPECT_FALSE(c->isKineIJ());
+        systemLifecycle(c->dispIeJeO,&Item::initializeGlobally); systemLifecycle(c->dispIeJeO); c->simUpdateAll();
+        EXPECT_EQ(c->pvaluepEI()==nullptr,pair.first==fixed);
+        EXPECT_EQ(c->pvaluepEJ()==nullptr,pair.second==fixed);
+        EXPECT_EQ(c->pvaluepEdotI()==nullptr,pair.first==fixed);
+        EXPECT_EQ(c->pvaluepEdotJ()==nullptr,pair.second==fixed);
+    }
+    auto qt=EndFrameqt::With("radialQT"); qt->setMarkerFrame(i->getMarkerFrame());
+    auto t=EndFramet::With("radialT"); t->setMarkerFrame(fixed->getMarkerFrame());
+    EXPECT_NO_THROW(VelRadIeJe::With(qt,j));
+    EXPECT_THROW(VelRadIeJe::With(qt,fixed),SimulationStoppingError);
+    EXPECT_THROW(VelRadIeJe::With(i,qt),SimulationStoppingError);
+    EXPECT_THROW(VelRadIeJe::With(t,j),SimulationStoppingError);
+    EXPECT_THROW(VelRadIeJe::With(i,t),SimulationStoppingError);
+    EXPECT_THROW(VelRadIeJe::With(f.frames[0],j),SimulationStoppingError);
+    EXPECT_THROW(VelRadIeJe::With(i,f.frames[1]),SimulationStoppingError);
+    EXPECT_THROW(VelRadIeJe::With(nullptr,j),SimulationStoppingError);
+    EXPECT_THROW(VelRadIeJe::With(i,nullptr),SimulationStoppingError);
+    EXPECT_EQ(typeid(*ASMTvrIJ::With()->mbdClassNew()),typeid(VelRadIeJe));
+}
+
+TEST(RadialVelocity, AnalyticJacobiansMatchIndependentFiniteDifferences) {
+    DisplacementFixture f;
+    f.parts[1]->setqXdot(col({-0.3,0.5,0.7})); f.parts[1]->setomeOpO(col({0.7,-0.4,0.9}));
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto support=marker(f.parts[0]->partFrame,"radialSharedBody"); support->rpmp=col({1,0.4,-0.2});
+    auto shared=support->endFrames->at(0);
+    auto fixed=marker(f.system->asmFrame,"radialDerivativeFixed")->endFrames->at(0);
+    f.parts[0]->initializeLocally(); f.parts[0]->initializeGlobally(); f.parts[0]->postPosICIteration();
+    f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally(); f.system->asmFrame->postPosICIteration();
+    const auto state=f.state(); auto rates=FullColumn<double>::With(f.stateSize,0);
+    for(auto part : f.parts) part->fillqsudot(rates);
+    for(auto pair : {std::pair{i,j},std::pair{i,shared},std::pair{fixed,j},std::pair{i,fixed}}) {
+        auto c=VelRadIeJe::With(pair.first,pair.second);
+        systemLifecycle(c->dispIeJeO,&Item::initializeGlobally);
+        auto update=[&]() { systemLifecycle(c->dispIeJeO); c->simUpdateAll(); };
+        auto applyRates=[&](FColDsptr r) { for(auto part : f.parts) part->setqsudot(r); f.apply(state); update(); };
+        update(); const double h=1e-6;
+        for(size_t body=0;body<3;++body) for(size_t q=0;q<7;++q) {
+            SCOPED_TRACE(body);
+            SCOPED_TRACE(q);
+            auto frame=f.parts[body]->partFrame.get(); const auto column=q<3 ? q : q-3;
+            auto a=q<3 ? c->pvaluepX(frame) : c->pvaluepE(frame);
+            auto b=q<3 ? c->pvaluepXdot(frame) : c->pvaluepEdot(frame);
+            auto plus=state->copy(),minus=state->copy(); plus->at(7*body+q)+=h; minus->at(7*body+q)-=h;
+            f.apply(plus); update(); const auto vp=c->value();
+            f.apply(minus); update(); const auto vm=c->value();
+            EXPECT_NEAR(a ? a->at(column) : 0,(vp-vm)/(2*h),3e-8);
+            f.apply(state); update(); plus=rates->copy(); minus=rates->copy();
+            plus->at(7*body+q)+=h; minus->at(7*body+q)-=h;
+            applyRates(plus); const auto rp=c->value(); applyRates(minus); const auto rm=c->value();
+            EXPECT_NEAR(b ? b->at(column) : 0,(rp-rm)/(2*h),3e-8);
+            applyRates(rates);
+        }
+    }
+}
+
+TEST(RadialVelocity, PrescribedIMotionUsesVelocityAndDisplacementDerivatives) {
+    DisplacementFixture f;
+    auto i=EndFrameqt::With("radialPrescribedI"); i->setMarkerFrame(f.frames[0]->getMarkerFrame());
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto zero=Constant::With(0);
+    auto square=Symbolic::times(f.system->time,f.system->time);
+    i->rmemBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{square,zero,zero});
+    i->initializeLocally(); i->initializeGlobally();
+    auto c=VelRadIeJe::With(i,j); systemLifecycle(c->dispIeJeO,&Item::initializeGlobally);
+    for(double time : {0.2,0.8}) {
+        f.system->mbdTimeValue(time); systemLifecycle(c->dispIeJeO); c->simUpdateAll();
+        const auto d=j->rOeO->minusFullColumn(i->rOeO);
+        const auto v=j->vOeO()->minusFullColumn(i->vOeO());
+        EXPECT_NEAR(c->value(),d->dot(v)/d->length(),1e-12);
+        const auto state=f.state();
+        const auto exact=c->pvaluepEI(); const double h=1e-6;
+        for(size_t q=0;q<4;++q) {
+            auto plus=state->copy(),minus=state->copy(); plus->at(3+q)+=h; minus->at(3+q)-=h;
+            f.apply(plus); systemLifecycle(c->dispIeJeO); c->simUpdateAll(); const double vp=c->value();
+            f.apply(minus); systemLifecycle(c->dispIeJeO); c->simUpdateAll(); const double vm=c->value();
+            EXPECT_NEAR(exact->at(q),(vp-vm)/(2*h),3e-8);
+            f.apply(state); systemLifecycle(c->dispIeJeO); c->simUpdateAll();
+        }
+    }
+}
+
+TEST(RadialVelocity, SystemSchedulesDisplacementWithoutNestedUpdates) {
+    for(bool withForces : {false,true}) {
+        DisplacementFixture f;
+        auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+        auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        auto world=std::make_shared<CountedWorldDisplacement<DispIeqJeqO>>(i,j);
+        world->initialize(); world->owner=f.system.get(); f.system->dispIeJeOs->push_back(world);
+        auto c=VelRadIeJe::With(i,j); c->owner=f.system.get(); c->useUniqueDispIeJeO(); c->initializeLocally();
+        ASSERT_EQ(c->dispIeJeO,world);
+        auto consumer=JointIJ::With(); f.system->addJoint(consumer);
+        f.system->initializeGlobally();
+        const std::array<void(Item::*)(),6> phases={&Item::postInput,&Item::postPosICIteration,
+            &Item::preVelIC,&Item::preAccIC,&Item::postDynCorrectorIteration,&Item::preDynOutput};
+        for(size_t n=0;n<phases.size();++n) {
+            f.parts[1]->setqX(col({2+double(n),1,3}));
+            f.parts[1]->setqXdot(col({0.4+0.2*n,-0.7,0.3}));
+            world->updates=world->calculations=0; bool reached=false;
+            const auto dispatch=[&](auto item) {
+                (item.get()->*phases[n])();
+                if(item.get()==consumer.get()) {
+                    reached=true; (c.get()->*phases[n])();
+                    const auto d=j->rOeO->minusFullColumn(i->rOeO);
+                    const auto v=j->vOeO()->minusFullColumn(i->vOeO());
+                    EXPECT_NEAR(c->value(),d->dot(v)/d->length(),1e-12);
+                    EXPECT_EQ(world->updates,1u); EXPECT_EQ(world->calculations,1u);
+                }
+            };
+            if(withForces) f.system->partsJointsMotionsLimitsForcesTorquesDo(dispatch);
+            else f.system->partsJointsMotionsLimitsDo(dispatch);
+            EXPECT_TRUE(reached); EXPECT_EQ(world->updates,1u); EXPECT_EQ(world->calculations,1u);
+        }
+    }
+}
+
+TEST(DisplacementContract, SystemUpdatesEachSharedWorldOncePerLifecyclePass) {
+    const std::array<void(Item::*)(),7> phases={&Item::postInput,&Item::postPosICIteration,
+        &Item::useEquationNumbers,&Item::preVelIC,&Item::preAccIC,
+        &Item::postDynCorrectorIteration,&Item::preDynOutput};
+    for(bool withForces : {false,true}) {
+        DisplacementFixture f;
+        auto ordinaryI=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+        auto ordinaryJ=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        auto support=marker(f.system->asmFrame,"oncePerPassGround");
+        auto fixed=support->endFrames->at(0);
+        auto contact=EndFrames::With(support,std::make_shared<CircleContactGeometry>(1),{0.2});
+        contact->parameterIndex(24);
+        f.system->initializeGlobally();
+        f.system->partsJointsMotionsLimitsForcesTorquesDo([](auto item) { item->postInput(); });
+        const auto check=[&]<class Base>(EndFrmsptr i,EndFrmsptr j) {
+            f.system->joints->clear(); f.system->dispIeJeOs->clear(); f.system->dispIeJeKes->clear(); f.system->dispIeJeIes->clear();
+            auto world=std::make_shared<CountedWorldDisplacement<Base>>(i,j);
+            world->initialize(); world->owner=f.system.get();
+            f.system->dispIeJeOs->push_back(world);
+            // Distinct local projections and constraints must all read this same
+            // counted world, including translation's K=I local displacement.
+            auto a=DispCompiIeJeKe::With(i,j,i,0),b=DispCompiIeJeKe::With(i,j,i,1);
+            for(auto client : {a,b}) {
+                client->owner=f.system.get(); client->useUniqueDispIeJeO(); client->useUniqueDispIeJeKe();
+            }
+            auto joint=JointIJ::With(); f.system->addJoint(joint);
+            joint->addConstraint(AtPointConstraintIeJe::With(i,j,0));
+            joint->addConstraint(TranslationConstraintIeJe::With(i,j,1));
+            ASSERT_EQ(f.system->dispIeJeOs->size(),1u);
+            ASSERT_EQ(a->dispIeJeKe->dispIeJeO,world);
+            f.system->initializeGlobally();
+            EXPECT_EQ(world->initializations,1u);
+            // Parameterized worlds initialize their numbered differential cache
+            // in their own phase; no dependent may refresh it a second time.
+            EXPECT_EQ(world->updates,i->has_s() ? 1u : 0u);
+            EXPECT_EQ(world->calculations,i->has_s() ? 1u : 0u);
+            for(size_t phase=0;phase<phases.size();++phase) {
+                SCOPED_TRACE(phase);
+                world->updates=world->calculations=0;
+                const auto dispatch=[&](auto item) { (item.get()->*phases[phase])(); };
+                if(withForces) f.system->partsJointsMotionsLimitsForcesTorquesDo(dispatch);
+                else f.system->partsJointsMotionsLimitsDo(dispatch);
+                const size_t expected=phases[phase]==&Item::useEquationNumbers && !i->has_s() ? 0 : 1;
+                EXPECT_EQ(world->updates,expected);
+                EXPECT_EQ(world->calculations,expected);
+                EXPECT_TRUE(std::isfinite(a->value())); EXPECT_TRUE(std::isfinite(b->value()));
+            }
+        };
+        check.template operator()<DispIeqJeqO>(ordinaryI,ordinaryJ);
+        check.template operator()<DispIeJeqO>(fixed,ordinaryJ);
+        check.template operator()<DispIeqJeO>(ordinaryI,fixed);
+        check.template operator()<DispIeqsJeqsO>(f.frames[0],f.frames[1]);
+        check.template operator()<DispIesJeqsO>(contact,f.frames[1]);
+        check.template operator()<DispIeqsJeqsO>(f.frames[0],contact);
+    }
+}
+
+TEST(DisplacementContract, SystemLifecycleUpdatesSharedWorldAndLocalValuesBeforeConsumers) {
+    const std::array<void(Item::*)(),6> phases={&Item::postInput,&Item::postPosICIteration,
+        &Item::preVelIC,&Item::preAccIC,&Item::postDynCorrectorIteration,&Item::preDynOutput};
+    for(bool parameterized : {false,true}) for(bool withForces : {false,true}) {
+        SCOPED_TRACE(parameterized);
+        SCOPED_TRACE(withForces);
+        DisplacementFixture f;
+        for(size_t n=0;n<3;++n) {
+            f.parts[n]->setqE(col({0,0,0,1}));
+            f.frames[n]->getMarkerFrame()->rpmp=col({0,0,0});
+        }
+        auto i=parameterized ? f.frames[0] : f.frames[0]->getMarkerFrame()->endFrames->at(0);
+        auto j=parameterized ? f.frames[1] : f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        auto k=parameterized ? f.frames[2] : f.frames[2]->getMarkerFrame()->endFrames->at(0);
+        auto x=DispCompiIeJeKe::With(i,j,k,0),y=DispCompiIeJeKe::With(i,j,k,1);
+        auto relativeToI=DispCompiIeJeKe::With(i,j,i,0);
+        for(auto client : {x,y,relativeToI}) {
+            client->owner=f.system.get();
+            client->useUniqueDispIeJeO(); client->useUniqueDispIeJeKe();
+        }
+        ASSERT_EQ(f.system->dispIeJeOs->size(),1u);
+        ASSERT_EQ(f.system->dispIeJeKes->size(),2u);
+        EXPECT_EQ(x->dispIeJeKe,y->dispIeJeKe);
+        EXPECT_EQ(x->dispIeJeKe->dispIeJeO,relativeToI->dispIeJeKe->dispIeJeO);
+        auto consumer=JointIJ::With(); f.system->addJoint(consumer);
+        f.system->initializeGlobally();
+        for(size_t phase=0;phase<phases.size();++phase) {
+            SCOPED_TRACE(phase);
+            const double p=double(phase);
+            f.parts[0]->setqX(col({0.2*p,0,0}));
+            f.parts[1]->setqX(col({1+p,2-p,3+0.5*p}));
+            const double sI=0.1+0.2*p,sJ=-0.2+0.1*p,sK=0.3-0.15*p;
+            f.frames[0]->setParameters({sI}); f.frames[1]->setParameters({sJ}); f.frames[2]->setParameters({sK});
+            const double halfRoot=std::sqrt(0.5);
+            const bool rotated=!parameterized && phase%2;
+            f.parts[2]->setqE(rotated ? col({0,0,halfRoot,halfRoot}) : col({0,0,0,1}));
+            double dx=1+0.8*p,dy=2-p,dz=3+0.5*p;
+            if(parameterized) {
+                dx+=1.1*std::cos(sJ)-1.3*std::cos(sI);
+                dy+=0.8*std::sin(sJ)-0.7*std::sin(sI);
+            }
+            const auto expectedWorld=col({dx,dy,dz});
+            auto expectedLocal=rotated ? col({dy,-dx,dz}) : expectedWorld;
+            double expectedI=dx;
+            if(parameterized) {
+                // Ellipse tangent is (-a sin(s), b cos(s), 0); the second
+                // basis axis is global z and the third is (t_y,-t_x,0).
+                const double lengthK=std::hypot(0.9*std::sin(sK),0.9*std::cos(sK));
+                const double txK=-0.9*std::sin(sK)/lengthK,tyK=0.9*std::cos(sK)/lengthK;
+                expectedLocal=col({txK*dx+tyK*dy,dz,tyK*dx-txK*dy});
+                const double lengthI=std::hypot(1.3*std::sin(sI),0.7*std::cos(sI));
+                expectedI=(-1.3*std::sin(sI)*dx+0.7*std::cos(sI)*dy)/lengthI;
+            }
+            size_t worldVisits=0,localVisits=0,consumerVisits=0;
+            const auto dispatch=[&](std::shared_ptr<Item> item) {
+                const auto world=std::dynamic_pointer_cast<DispIeJeO>(item);
+                const auto local=std::dynamic_pointer_cast<DispIeJeKe>(item);
+                if(local) EXPECT_EQ(worldVisits,1u);
+                (item.get()->*phases[phase])();
+                if(world) {
+                    ++worldVisits;
+                    for(size_t axis=0;axis<3;++axis) EXPECT_NEAR(world->getVector()->at(axis),expectedWorld->at(axis),1e-12);
+                }
+                if(local) ++localVisits;
+                if(item==consumer) {
+                    ++consumerVisits; EXPECT_EQ(localVisits,2u);
+                    EXPECT_NEAR(x->value(),expectedLocal->at(0),1e-12);
+                    EXPECT_NEAR(y->value(),expectedLocal->at(1),1e-12);
+                    EXPECT_NEAR(relativeToI->value(),expectedI,1e-12);
+                }
+            };
+            if(withForces) f.system->partsJointsMotionsLimitsForcesTorquesDo(dispatch);
+            else f.system->partsJointsMotionsLimitsDo(dispatch);
+            EXPECT_EQ(worldVisits,1u); EXPECT_EQ(localVisits,2u); EXPECT_EQ(consumerVisits,1u);
+        }
+    }
+}
+
+TEST(DisplacementContract, SystemLifecycleRefreshesPrescribedMotionBeforeConsumerReads) {
+    for(bool withForces : {false,true}) {
+        DisplacementFixture f;
+        for(size_t n=0;n<3;++n) {
+            f.parts[n]->setqE(col({0,0,0,1})); f.parts[n]->setqX(col({0,0,0}));
+            f.frames[n]->getMarkerFrame()->rpmp=col({0,0,0});
+        }
+        f.parts[1]->setqX(col({2,3,4}));
+        auto i=EndFrameqt::With("scheduledI"),k=EndFrameqt::With("scheduledK");
+        auto iMarker=f.frames[0]->getMarkerFrame(),kMarker=f.frames[2]->getMarkerFrame();
+        i->setMarkerFrame(iMarker); k->setMarkerFrame(kMarker);
+        iMarker->endFrames->push_back(i); kMarker->endFrames->push_back(k);
+        auto time=f.system->time; auto zero=Constant::With(0); auto square=Symbolic::times(time,time);
+        i->rmemBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{square,zero,zero});
+        k->the1x2y3zBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,time});
+        auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        auto client=DispCompiIeJeKe::With(i,j,k,0); client->owner=f.system.get();
+        client->useUniqueDispIeJeO(); client->useUniqueDispIeJeKe();
+        auto consumer=JointIJ::With(); f.system->addJoint(consumer);
+        f.system->initializeLocally(); f.system->initializeGlobally();
+        for(double t : {0.2,0.8}) {
+            f.system->mbdTimeValue(t);
+            const auto dispatch=[&](std::shared_ptr<Item> item) {
+                item->postInput();
+                if(item==consumer) {
+                    EXPECT_NEAR(client->value(),std::cos(t)*(2-t*t)+std::sin(t)*3,1e-12);
+                    EXPECT_NEAR(client->dispIeJeKe->getpVectorpt()->at(0),
+                        -std::sin(t)*(2-t*t)-2*t*std::cos(t)+3*std::cos(t),1e-12);
+                }
+            };
+            if(withForces) f.system->partsJointsMotionsLimitsForcesTorquesDo(dispatch);
+            else f.system->partsJointsMotionsLimitsDo(dispatch);
+        }
+    }
+}
+
+TEST(DisplacementContract, RegisteredDisplacementsOutliveTheirCreatingClients) {
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    using ClientAndDisplacement=std::pair<std::shared_ptr<Item>,std::shared_ptr<KinematicVectorIeJe>>;
+    const std::vector<std::function<ClientAndDisplacement()>> factories={
+        [&]() { auto c=AtPointConstraintIeJe::With(i,j,0); return ClientAndDisplacement{c,c->dispIeJeO}; },
+        [&]() { auto c=DistIeJe::With(i,j); return ClientAndDisplacement{c,c->dispIeJeO}; },
+        [&]() { auto c=VelRadIeJe::With(i,j); return ClientAndDisplacement{c,c->dispIeJeO}; },
+        [&]() { auto c=ForceTorqueGeneral::With(i,j,i); return ClientAndDisplacement{c,c->dispIeJeO}; },
+        [&]() { auto c=DispCompiIeJeO::With(i,j,0); return ClientAndDisplacement{c,c->dispIeJeO}; },
+        [&]() { auto c=DispCompiIeJeKe::With(i,j,i,0); return ClientAndDisplacement{c,c->dispIeJeKe}; },
+        [&]() { auto c=DispCompiIeJeIe::With(i,j,0); return ClientAndDisplacement{c,c->dispIeJeIe}; },
+        [&]() { auto c=DispIeJeKe::With(i,j,i); return ClientAndDisplacement{c,c->dispIeJeO}; },
+        [&]() { auto c=DispCompiIeJeO::With(f.frames[0],f.frames[1],0); return ClientAndDisplacement{c,c->dispIeJeO}; },
+        [&]() { auto c=DispCompiIeJeKe::With(f.frames[0],f.frames[1],f.frames[0],0); return ClientAndDisplacement{c,c->dispIeJeKe}; },
+        [&]() { auto c=DispCompiIeJeIe::With(f.frames[0],f.frames[1],0); return ClientAndDisplacement{c,c->dispIeJeIe}; }
+    };
+    for(size_t n=0;n<factories.size();++n) {
+        SCOPED_TRACE(n);
+        f.system->dispIeJeOs->clear(); f.system->dispIeJeKes->clear();
+        f.system->dispIeJeIes->clear();
+        auto [first,cached]=factories[n]();
+        first->owner=f.system.get();
+        first->useUniqueDispIeJeO(); first->useUniqueDispIeJeKe();
+        auto [second,unused]=factories[n]();
+        second->owner=f.system.get();
+        second->useUniqueDispIeJeO(); second->useUniqueDispIeJeKe();
+        EXPECT_EQ(cached->owner,f.system.get());
+        const std::weak_ptr<Item> firstLifetime=first;
+        first.reset();
+        EXPECT_TRUE(firstLifetime.expired());
+        EXPECT_EQ(cached->root(),f.system.get());
+        // Re-registering through the surviving client traverses the shared root.
+        second->useUniqueDispIeJeO(); second->useUniqueDispIeJeKe();
+        const std::weak_ptr<Item> secondLifetime=second;
+        second.reset(); unused.reset();
+        EXPECT_TRUE(secondLifetime.expired());
+        f.system->initializeGlobally();
+        f.system->partsJointsMotionsLimitsDo([](auto item) { item->postPosICIteration(); });
+        for(const auto& world : *f.system->dispIeJeOs) {
+            EXPECT_EQ(world->owner,f.system.get());
+            EXPECT_EQ(world->root(),f.system.get());
+        }
+        for(const auto& local : *f.system->dispIeJeKes) {
+            EXPECT_EQ(local->owner,f.system.get());
+            EXPECT_EQ(local->root(),f.system.get());
+        }
+    }
+}
+
+TEST(DisplacementContract, SameBodyPhysicalDerivativesCombineBothMarkerRoles) {
+    DisplacementFixture f;
+    auto support=marker(f.parts[0]->partFrame,"sameBodySecondMarker");
+    support->rpmp=col({0.7,0.2,-0.4});
+    f.parts[0]->initializeLocally(); f.parts[0]->initializeGlobally();
+    f.parts[0]->postPosICIteration();
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=support->endFrames->at(0);
+    auto k=f.frames[2]->getMarkerFrame()->endFrames->at(0);
+    const auto state=f.state();
+    const double h=1e-6;
+    for(size_t axis=0;axis<3;++axis) {
+        SCOPED_TRACE(axis);
+        auto world=DispCompiIeJeO::With(i,j,axis);
+        auto local=DispCompiIeJeKe::With(i,j,k,axis);
+        auto measuredInI=DispCompiIeJeIe::With(i,j,axis);
+        const std::vector<std::pair<std::shared_ptr<KinematicScalarIeJe>,std::shared_ptr<KinematicVectorIeJe>>> components={
+            {world,world->dispIeJeO},{local,local->dispIeJeKe},{measuredInI,measuredInI->dispIeJeIe}};
+        for(const auto& [component,vector] : components) {
+            component->initializeLocally(); systemLifecycle(vector,&Item::initializeGlobally); systemLifecycle(vector,&Item::postPosICIteration);
+            auto translation=component->pvaluepX(f.parts[0]->partFrame.get());
+            auto rotation=component->pvaluepE(f.parts[0]->partFrame.get());
+            ASSERT_TRUE(translation); ASSERT_EQ(translation->size(),3);
+            ASSERT_TRUE(rotation); ASSERT_EQ(rotation->size(),4);
+            EXPECT_DOUBLE_EQ(translation->maxMagnitude(),0);
+            EXPECT_EQ(component->pvaluepX(f.parts[1]->partFrame.get()),nullptr);
+            EXPECT_EQ(component->pvaluepE(f.parts[1]->partFrame.get()),nullptr);
+            // Check against independently evaluated component values under body motion.
+            for(size_t q=0;q<7;++q) {
+                auto plus=state->copy(),minus=state->copy();
+                plus->at(q)+=h; minus->at(q)-=h;
+                f.apply(plus); systemLifecycle(vector,&Item::postPosICIteration); const auto plusValue=component->value();
+                f.apply(minus); systemLifecycle(vector,&Item::postPosICIteration);
+                EXPECT_NEAR(q<3 ? translation->at(q) : rotation->at(q-3),
+                            (plusValue-component->value())/(2*h),3e-8);
+                f.apply(state); systemLifecycle(vector,&Item::postPosICIteration);
+            }
+        }
+    }
+}
+
+TEST(LocalDisplacementContract, PhysicalBodyRotationDerivativesIncludeReferenceFrame) {
+    DisplacementFixture f;
+    auto support=marker(f.parts[0]->partFrame,"sharedBodyReference");
+    support->rpmp=col({0.4,0.1,-0.2});
+    auto shared=EndFrames::With(support,std::make_shared<EllipseContactGeometry>(0.6,1.2),{0.7});
+    auto groundSupport=marker(f.system->asmFrame,"fixedReference");
+    auto fixed=EndFrames::With(groundSupport,std::make_shared<CircleContactGeometry>(1),{0.3});
+    f.parts[0]->initializeLocally(); f.parts[0]->initializeGlobally(); f.parts[0]->postPosICIteration();
+    f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally();
+    f.system->asmFrame->postPosICIteration();
+    shared->parameterIndex(24); fixed->parameterIndex(25); f.stateSize=26;
+    const auto state=f.state();
+    const double h=1e-6;
+    for(bool parameterized : {false,true}) {
+        auto i=parameterized ? f.frames[0] : f.frames[0]->getMarkerFrame()->endFrames->at(0);
+        auto j=parameterized ? f.frames[1] : f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        auto independent=parameterized ? f.frames[2] : f.frames[2]->getMarkerFrame()->endFrames->at(0);
+        auto sharedReference=parameterized ? shared : support->endFrames->at(0);
+        auto fixedReference=parameterized ? fixed : groundSupport->endFrames->at(0);
+        for(auto k : {i,j,independent,sharedReference,fixedReference}) for(size_t axis=0;axis<3;++axis) {
+            SCOPED_TRACE(parameterized);
+            SCOPED_TRACE(k->name);
+            SCOPED_TRACE(axis);
+            auto c=DispCompiIeJeKe::With(i,j,k,axis);
+            c->initializeLocally(); systemLifecycle(c->dispIeJeKe,&Item::initializeGlobally);
+            systemLifecycle(c->dispIeJeKe,&Item::postPosICIteration);
+            std::shared_ptr<KinematicScalarIeJe> scalar=c;
+            EXPECT_EQ(scalar->pvaluepE(f.system->asmFrame.get()),nullptr);
+            for(size_t body=0;body<3;++body) {
+                auto exact=scalar->pvaluepE(f.parts[body]->partFrame.get());
+                const bool present=body<2 || k->getPartFrame()==f.parts[body]->partFrame.get();
+                if(present) { ASSERT_TRUE(exact); ASSERT_EQ(exact->size(),4); }
+                else EXPECT_EQ(exact,nullptr);
+                for(size_t q=0;q<4;++q) {
+                    const auto coordinate=7*body+3+q;
+                    auto plus=state->copy(),minus=state->copy();
+                    plus->at(coordinate)+=h; minus->at(coordinate)-=h;
+                    f.apply(plus); systemLifecycle(c->dispIeJeKe,&Item::postPosICIteration); const auto plusValue=c->value();
+                    f.apply(minus); systemLifecycle(c->dispIeJeKe,&Item::postPosICIteration);
+                    EXPECT_NEAR(exact ? exact->at(q) : 0,(plusValue-c->value())/(2*h),3e-8);
+                    f.apply(state); systemLifecycle(c->dispIeJeKe,&Item::postPosICIteration);
+                }
+            }
+        }
+    }
+}
+
 TEST(LocalDisplacementContract, ScalarWrappersPreserveAbsentCoordinateBlocks) {
     DisplacementFixture f;
     auto support=marker(f.system->asmFrame,"scalarDerivativeGround");
@@ -2766,22 +4907,22 @@ TEST(LocalDisplacementContract, ScalarWrappersPreserveAbsentCoordinateBlocks) {
     f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally();
     f.system->asmFrame->postPosICIteration();
     parameterizedFixed->parameterIndex(24);
-    const std::array<FRowDsptr (KinematicIeJe::*)(),5> first={
-        &KinematicIeJe::pvaluepXI,&KinematicIeJe::pvaluepEI,&KinematicIeJe::pvaluepXJ,
-        &KinematicIeJe::pvaluepEJ,&KinematicIeJe::pvaluepEK};
-    const std::array<FRowDsptr (KinematicIeJe::*)(),5> time={
-        &KinematicIeJe::ppvaluepXIpt,&KinematicIeJe::ppvaluepEIpt,&KinematicIeJe::ppvaluepXJpt,
-        &KinematicIeJe::ppvaluepEJpt,&KinematicIeJe::ppvaluepEKpt};
-    struct Block { size_t a,b; FMatDsptr (KinematicIeJe::*get)(); };
+    const std::array<FRowDsptr (KinematicScalarIeJe::*)(),5> first={
+        &KinematicScalarIeJe::pvaluepXI,&KinematicScalarIeJe::pvaluepEI,&KinematicScalarIeJe::pvaluepXJ,
+        &KinematicScalarIeJe::pvaluepEJ,&KinematicScalarIeJe::pvaluepEK};
+    const std::array<FRowDsptr (KinematicScalarIeJe::*)(),5> time={
+        &KinematicScalarIeJe::ppvaluepXIpt,&KinematicScalarIeJe::ppvaluepEIpt,&KinematicScalarIeJe::ppvaluepXJpt,
+        &KinematicScalarIeJe::ppvaluepEJpt,&KinematicScalarIeJe::ppvaluepEKpt};
+    struct Block { size_t a,b; FMatDsptr (KinematicScalarIeJe::*get)(); };
     const Block second[]={
-        {0,0,&KinematicIeJe::ppvaluepXIpXI},{0,1,&KinematicIeJe::ppvaluepXIpEI},
-        {0,2,&KinematicIeJe::ppvaluepXIpXJ},{0,3,&KinematicIeJe::ppvaluepXIpEJ},
-        {1,1,&KinematicIeJe::ppvaluepEIpEI},{1,2,&KinematicIeJe::ppvaluepEIpXJ},
-        {1,3,&KinematicIeJe::ppvaluepEIpEJ},{2,2,&KinematicIeJe::ppvaluepXJpXJ},
-        {2,3,&KinematicIeJe::ppvaluepXJpEJ},{3,3,&KinematicIeJe::ppvaluepEJpEJ},
-        {0,4,&KinematicIeJe::ppvaluepXIpEK},{1,4,&KinematicIeJe::ppvaluepEIpEK},
-        {2,4,&KinematicIeJe::ppvaluepXJpEK},{3,4,&KinematicIeJe::ppvaluepEJpEK},
-        {4,4,&KinematicIeJe::ppvaluepEKpEK}};
+        {0,0,&KinematicScalarIeJe::ppvaluepXIpXI},{0,1,&KinematicScalarIeJe::ppvaluepXIpEI},
+        {0,2,&KinematicScalarIeJe::ppvaluepXIpXJ},{0,3,&KinematicScalarIeJe::ppvaluepXIpEJ},
+        {1,1,&KinematicScalarIeJe::ppvaluepEIpEI},{1,2,&KinematicScalarIeJe::ppvaluepEIpXJ},
+        {1,3,&KinematicScalarIeJe::ppvaluepEIpEJ},{2,2,&KinematicScalarIeJe::ppvaluepXJpXJ},
+        {2,3,&KinematicScalarIeJe::ppvaluepXJpEJ},{3,3,&KinematicScalarIeJe::ppvaluepEJpEJ},
+        {0,4,&KinematicScalarIeJe::ppvaluepXIpEK},{1,4,&KinematicScalarIeJe::ppvaluepEIpEK},
+        {2,4,&KinematicScalarIeJe::ppvaluepXJpEK},{3,4,&KinematicScalarIeJe::ppvaluepEJpEK},
+        {4,4,&KinematicScalarIeJe::ppvaluepEKpEK}};
     const size_t widths[]={3,4,3,4,4};
     for(bool parameterized : {false,true}) for(bool fixedI : {false,true}) for(size_t axis=0;axis<3;++axis) {
         SCOPED_TRACE(parameterized);
@@ -2793,17 +4934,17 @@ TEST(LocalDisplacementContract, ScalarWrappersPreserveAbsentCoordinateBlocks) {
         auto world=DispCompiIeJeO::With(i,j,axis);
         auto local=DispCompiIeJeKe::With(i,j,i,axis);
         auto measuredInI=DispCompiIeJeIe::With(i,j,axis);
-        const std::array<std::pair<std::shared_ptr<KinematicIeJe>,std::shared_ptr<KinematicVectorIeJe>>,3> wrappers={
+        const std::array<std::pair<std::shared_ptr<KinematicScalarIeJe>,std::shared_ptr<KinematicVectorIeJe>>,3> wrappers={
             std::pair{world,world->dispIeJeO},std::pair{local,local->dispIeJeKe},std::pair{measuredInI,measuredInI->dispIeJeIe}};
         const bool present[]={!fixedI,!fixedI,fixedI,fixedI,!fixedI};
         for(size_t wrapper=0;wrapper<wrappers.size();++wrapper) {
             SCOPED_TRACE(wrapper);
             auto [component,vector]=wrappers[wrapper];
-            vector->initializeGlobally(); vector->simUpdateAll(); vector->useEquationNumbers();
+            systemLifecycle(vector,&Item::initializeGlobally); systemLifecycle(vector,&Item::postPosICIteration); systemLifecycle(vector,&Item::useEquationNumbers);
             for(size_t block=0;block<(wrapper==0 ? 4 : 5);++block) {
                 auto row=(component.get()->*first[block])();
                 auto mixed=(component.get()->*time[block])();
-                if(!present[block]) { EXPECT_EQ(row,nullptr); EXPECT_EQ(mixed,nullptr); }
+                if(!present[block] || (wrapper==2 && block==4)) { EXPECT_EQ(row,nullptr); EXPECT_EQ(mixed,nullptr); }
                 else {
                     ASSERT_TRUE(row); EXPECT_EQ(row->size(),widths[block]);
                     ASSERT_TRUE(mixed); EXPECT_EQ(mixed->size(),widths[block]);
@@ -2813,7 +4954,7 @@ TEST(LocalDisplacementContract, ScalarWrappersPreserveAbsentCoordinateBlocks) {
             for(const auto& block : second) {
                 if(wrapper==0 && block.b==4) continue; // A world displacement has no K role.
                 auto matrix=(component.get()->*block.get)();
-                if(!present[block.a] || !present[block.b]) EXPECT_EQ(matrix,nullptr);
+                if(!present[block.a] || !present[block.b] || (wrapper==2 && block.b==4)) EXPECT_EQ(matrix,nullptr);
                 else {
                     ASSERT_TRUE(matrix);
                     EXPECT_EQ(matrix->nrow(),widths[block.a]); EXPECT_EQ(matrix->ncol(),widths[block.b]);
@@ -2974,8 +5115,7 @@ TEST(ParameterizedDirectionCosine, RejectsIncompatibleFramesAndAxes) {
     EXPECT_THROW(DirectionCosineIeJe::With(f.frames[0],f.frames[0],0,0),SimulationStoppingError);
     EXPECT_THROW(DirectionCosineIeJe::With(f.frames[0],f.frames[1]->getMarkerFrame()->endFrames->at(0),0,0),SimulationStoppingError);
     EXPECT_THROW(DirectionCosineIeJe::With(ground,ground,0,0),SimulationStoppingError);
-    EXPECT_TRUE(std::dynamic_pointer_cast<DirectionCosineConstraintIeqsJes>(
-        DirectionCosineConstraintIeJe::With(f.frames[0],ground,0,0)));
+    EXPECT_EQ(DirectionCosineConstraintIeJe::With(f.frames[0],ground,0,0)->type(),essential);
     Roller other;
     EXPECT_THROW(DirectionCosineIeJe::With(f.frames[0],other.track,0,0),SimulationStoppingError);
 }
@@ -3000,7 +5140,7 @@ namespace {
         };
         const auto value = [&]() {
             const auto i = c->eFrmI->aAjOe(c->axisI), j = c->eFrmJ->aAjOe(c->axisJ);
-            return i->dot(j)/(i->length()*j->length())-0.17;
+            return (c->eFrmI->has_s() ? i->dot(j)/(i->length()*j->length()) : i->dot(j))-0.17;
         };
         const auto baseResidual = residual();
         EXPECT_NEAR(baseResidual->at(c->iG),value(),1e-12);
@@ -3070,6 +5210,7 @@ namespace {
             for (size_t a = 0; a < 4; ++a) pf->qEddotState->at(a) = acceleration->at(pf->iqE()+a);
         }
         for (const auto& frame : {c->eFrmI,c->eFrmJ}) {
+            if (!frame->has_s()) continue;
             std::vector<double> values(frame->sSize());
             for (size_t a = 0; a < values.size(); ++a) values[a] = acceleration->at(frame->parameterIndex()+a);
             frame->setParameterAccelerations(values);
@@ -3101,7 +5242,7 @@ namespace {
         const auto expectedTorque = i->cross(j)->times(c->lam/(i->length()*j->length()));
         for (size_t a = 0; a < 3; ++a) {
             EXPECT_NEAR(ti->at(a),expectedTorque->at(a),1e-12);
-            EXPECT_NEAR(tj->at(a),-expectedTorque->at(a),1e-12);
+            EXPECT_NEAR(tj->at(a),c->eFrmI->has_s() ? -expectedTorque->at(a) : 0.0,1e-12);
         }
         EXPECT_DOUBLE_EQ(fi->length(),0); EXPECT_DOUBLE_EQ(fj->length(),0);
     }
@@ -3113,19 +5254,14 @@ TEST(ParameterizedDirectionCosineConstraint, FactoriesAndIndependentAssemblyChec
         std::make_shared<EllipseContactGeometry>(1.4,0.6),{0.7});
     ground->parameterIndex(24); f.stateSize = 25;
     ground->simUpdateAll();
-    for (auto axes : {std::array<size_t,2>{0,0},{0,2},{2,1}}) {
+    for (size_t axisI = 0; axisI < 3; ++axisI) for (size_t axisJ = 0; axisJ < 3; ++axisJ) {
+        const std::array axes{axisI,axisJ};
         auto both = DirectionCosineConstraintIeJe::With(f.frames[0],f.frames[1],axes[0],axes[1]);
         auto fixedI = DirectionCosineConstraintIeJe::With(ground,f.frames[0],axes[0],axes[1]);
         auto fixedJ = DirectionCosineConstraintIeJe::With(f.frames[0],ground,axes[0],axes[1]);
-        ASSERT_TRUE(std::dynamic_pointer_cast<DirectionCosineConstraintIeqsJeqs>(both));
-        ASSERT_TRUE(std::dynamic_pointer_cast<DirectionCosineConstraintIesJeqs>(fixedI));
-        ASSERT_TRUE(std::dynamic_pointer_cast<DirectionCosineConstraintIeqsJes>(fixedJ));
-        EXPECT_TRUE(std::dynamic_pointer_cast<DirectionCosineConstraintIeqsJeqs>(
-            DirectionCosineConstraintIeqJeq::With(f.frames[0],f.frames[1],axes[0],axes[1])));
-        EXPECT_TRUE(std::dynamic_pointer_cast<DirectionCosineConstraintIesJeqs>(
-            DirectionCosineConstraintIeJeq::With(ground,f.frames[0],axes[0],axes[1])));
-        EXPECT_TRUE(std::dynamic_pointer_cast<DirectionCosineConstraintIeqsJes>(
-            DirectionCosineConstraintIeqJe::With(f.frames[0],ground,axes[0],axes[1])));
+        EXPECT_EQ(both->constraintSpec(),"DirectionCosineConstraintIeqsJeqs");
+        EXPECT_EQ(fixedI->constraintSpec(),"DirectionCosineConstraintIesJeqs");
+        EXPECT_EQ(fixedJ->constraintSpec(),"DirectionCosineConstraintIeqsJes");
         for (auto c : {both,fixedI,fixedJ}) checkDirectionCosineConstraint(f,c);
     }
 }
@@ -3137,7 +5273,7 @@ TEST(ParameterizedDirectionCosineConstraint, TwoParameterSurfaceAssembly) {
     f.parts[0]->initializeLocally();
     surface->parameterIndex(24); f.stateSize = 26;
     f.apply(f.state());
-    checkDirectionCosineConstraint(f,DirectionCosineConstraintIeqsJeqs::With(surface,f.frames[1],0,2));
+    checkDirectionCosineConstraint(f,DirectionCosineConstraintIeJe::With(surface,f.frames[1],0,2));
 }
 
 TEST(ParameterizedDirectionCosineConstraint, SharedParameterRowsAccumulateAnalyticallyInJoint) {
@@ -3181,7 +5317,7 @@ TEST(ParameterizedDirectionCosineConstraint, ConstructionLifecycleRenumberingAnd
     auto ground = EndFrames::With(marker(f.system->asmFrame,"lifecycle-ground"),
         std::make_shared<CircleContactGeometry>(1),{0.2});
     f.frames[0]->parameterIndex(SIZE_MAX);
-    auto c = DirectionCosineConstraintIeqsJes::With(f.frames[0],ground,0,2);
+    auto c = DirectionCosineConstraintIeJe::With(f.frames[0],ground,0,2);
     ASSERT_TRUE(std::dynamic_pointer_cast<DirectionCosineIeqsJes>(c->aAijIeJe));
     EXPECT_EQ(c->aAijIeJe->owner,c.get());
     c->initializeLocally(); c->initializeGlobally(); c->postInput();
@@ -3208,18 +5344,14 @@ TEST(ParameterizedDirectionCosineConstraint, ConstructionLifecycleRenumberingAnd
     for (size_t a = 0; a < 26; ++a) for (size_t b = 0; b < 26; ++b)
         EXPECT_DOUBLE_EQ(entry(unnumberedMatrix,a,b),0);
 
-    EXPECT_THROW(DirectionCosineConstraintIesJeqs::With(f.frames[0],f.frames[1],0,0),SimulationStoppingError);
-    EXPECT_THROW(DirectionCosineConstraintIeqsJes::With(f.frames[0],f.frames[1],0,0),SimulationStoppingError);
-    EXPECT_THROW(DirectionCosineConstraintIeqsJeqs::With(ground,f.frames[1],0,0),SimulationStoppingError);
     EXPECT_THROW(DirectionCosineConstraintIeJe::With(f.frames[0],ground,3,0),SimulationStoppingError);
     EXPECT_THROW(DirectionCosineConstraintIeJe::With(nullptr,ground,0,0),SimulationStoppingError);
     EXPECT_THROW(DirectionCosineConstraintIeJe::With(f.frames[0],f.frames[0],0,0),SimulationStoppingError);
     EXPECT_THROW(DirectionCosineConstraintIeJe::With(ground,ground,0,0),SimulationStoppingError);
     auto ordinary = f.frames[1]->getMarkerFrame()->endFrames->at(0);
     EXPECT_THROW(DirectionCosineConstraintIeJe::With(f.frames[0],ordinary,0,0),SimulationStoppingError);
-    DirectionCosineConstraintIeqJe raw(f.frames[0],ground,0,0);
+    DirectionCosineConstraintIeJe raw(f.frames[0],ordinary,0,0);
     EXPECT_THROW(raw.initialize(),SimulationStoppingError);
-    EXPECT_THROW(DirectionCosineConstraintIeqtJeq::With(f.frames[0],f.frames[1],0,0),SimulationStoppingError);
     Roller other;
     EXPECT_THROW(DirectionCosineConstraintIeJe::With(f.frames[0],other.track,0,0),SimulationStoppingError);
 }
@@ -3253,17 +5385,47 @@ TEST(DirectionCosineConstraintContract, OrdinaryAndPrescribedQuantityConstructio
     EXPECT_TRUE(std::dynamic_pointer_cast<DirectionCosineIetJeq>(b->aAijIeJe));
 }
 
+TEST(DirectionCosineConstraintContract, OrdinaryAssemblyAllAxesAndSharedBody) {
+    DisplacementFixture f;
+    auto i = f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j = f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto fixed = marker(f.system->asmFrame,"cosineGround")->endFrames->at(0);
+    auto same = marker(f.parts[0]->partFrame,"cosineSameBody")->endFrames->at(0);
+    auto rotation = EulerParameters<double>::With({0.2,-0.1,0.3,0.9});
+    rotation->normalizeSelf(); rotation->calcABC();
+    fixed->getMarkerFrame()->aApm = rotation->aA;
+    same->getMarkerFrame()->aApm = rotation->aA;
+    fixed->getMarkerFrame()->initializeLocally(); same->getMarkerFrame()->initializeLocally();
+    f.system->initializeGlobally();
+    f.apply(f.state());
+    for (const auto& [a,b] : {std::pair{i,j},std::pair{i,fixed},std::pair{fixed,j},std::pair{i,same}}) {
+        for (size_t axisI = 0; axisI < 3; ++axisI) for (size_t axisJ = 0; axisJ < 3; ++axisJ) {
+            SCOPED_TRACE(::testing::Message()<<a->has_qX()<<":"<<b->has_qX()<<":"<<axisI<<":"<<axisJ);
+            auto c = DirectionCosineConstraintIeJe::With(a,b,axisI,axisJ);
+            EXPECT_EQ(typeid(*c),typeid(DirectionCosineConstraintIeJe));
+            EXPECT_EQ(c->type(),perpendicular);
+            checkDirectionCosineConstraint(f,c);
+        }
+    }
+    EXPECT_THROW(DirectionCosineConstraintIeJe::With(fixed,fixed,0,0),SimulationStoppingError);
+    EXPECT_THROW(DirectionCosineConstraintIeJe::With(i,j,0,3),SimulationStoppingError);
+    DirectionCosineConstraintIeJe invalid(i,j,3,0);
+    EXPECT_THROW(invalid.initialize(),SimulationStoppingError);
+    DirectionCosineConstraintIeJe direct(i,j,1,2);
+    EXPECT_NO_THROW(direct.initialize());
+}
+
 namespace {
     void checkAtPointConstraint(DisplacementFixture& f,
         const std::shared_ptr<AtPointConstraintIeJe>& c) {
         c->initializeLocally();
-        c->initializeGlobally();
-        c->postInput();
+        systemLifecycle(c,&Item::initializeGlobally);
+        systemLifecycle(c,&Item::postInput);
         c->iG = f.stateSize;
-        c->useEquationNumbers();
+        systemLifecycle(c,&Item::useEquationNumbers);
         c->setConstant(0.17);
         c->lam = 2.3;
-        c->postPosICIteration();
+        systemLifecycle(c,&Item::postPosICIteration);
         const auto state = f.state();
         const size_t n = f.stateSize+1;
         auto residual = [&]() {
@@ -3286,12 +5448,12 @@ namespace {
                 plus->at(b) += h; minus->at(b) -= h;
                 f.apply(plus);
             } else c->lam += h;
-            c->postPosICIteration();
+            systemLifecycle(c,&Item::postPosICIteration);
             const auto rp = residual();
             const auto vp = value();
             if (b < f.stateSize) f.apply(minus);
             else c->lam -= 2*h;
-            c->postPosICIteration();
+            systemLifecycle(c,&Item::postPosICIteration);
             const auto rm = residual();
             if (b < f.stateSize)
                 EXPECT_NEAR(baseResidual->at(b),2.3*(vp-value())/(2*h),8e-8);
@@ -3300,7 +5462,7 @@ namespace {
                 EXPECT_NEAR(entry(jacobian,a,b),(rp->at(a)-rm->at(a))/(2*h),8e-7);
             }
             c->lam = 2.3;
-            f.apply(state); c->postPosICIteration();
+            f.apply(state); systemLifecycle(c,&Item::postPosICIteration);
         }
         auto kine = std::make_shared<SparseMatrix<double>>(n,n);
         auto vel = std::make_shared<SparseMatrix<double>>(n,n);
@@ -3332,6 +5494,8 @@ namespace {
             rates->at(a) = 0.07+0.013*a;
             acceleration->at(a) = -0.08+0.009*a;
         }
+        systemLifecycle(c,&Item::preVelIC);
+        systemLifecycle(c,&Item::preAccIC);
         f.system->asmFrame->setqsudot(rates);
         for (const auto& part : f.parts) {
             part->setqsudot(rates);
@@ -3342,15 +5506,16 @@ namespace {
             for (size_t a = 0; a < 4; ++a) pf->qEddotState->at(a) = acceleration->at(pf->iqE()+a);
         }
         for (const auto& frame : {c->eFrmI,c->eFrmJ}) {
+            if (!frame->has_s()) continue;
             std::vector<double> values(frame->sSize());
             for (size_t a = 0; a < values.size(); ++a) values[a] = acceleration->at(frame->parameterIndex()+a);
             frame->setParameterAccelerations(values);
         }
-        c->preVelIC();
+        systemLifecycle(c,&Item::postPosICIteration);
         auto velocityError = FullColumn<double>::With(n,0);
         c->fillVelICError(velocityError);
         EXPECT_DOUBLE_EQ(velocityError->maxMagnitude(),0);
-        c->preAccIC(); c->lam = 2.3;
+        c->lam = 2.3;
         auto accelerationError = FullColumn<double>::With(n,0);
         c->fillAccICIterError(accelerationError);
         const double dt = 1e-4, v0 = value();
@@ -3364,7 +5529,7 @@ namespace {
         EXPECT_NEAR(accelerationError->at(c->iG),(vf-2*v0+vb)/(dt*dt),2e-6);
         for (size_t a = 0; a < f.stateSize; ++a)
             EXPECT_NEAR(accelerationError->at(a),baseResidual->at(a),1e-12);
-        f.apply(state); c->postPosICIteration();
+        f.apply(state); systemLifecycle(c,&Item::postPosICIteration);
         auto ti = FullColumn<double>::With(3,0), tj = FullColumn<double>::With(3,0);
         auto fi = FullColumn<double>::With(3,0), fj = FullColumn<double>::With(3,0);
         c->addToJointTorqueI(ti); c->addToJointTorqueJ(tj);
@@ -3389,7 +5554,12 @@ namespace {
             const auto pf = dynamic_cast<PartFrame*>(frame->getPartFrame());
             ASSERT_NE(pf,nullptr);
             const auto lever = frame->rOeO->minusFullColumn(pf->rOpO());
-            const auto expected = lever->cross(frame == c->eFrmI ? fi : fj);
+            auto expected = lever->cross(frame == c->eFrmI ? fi : fj);
+            const auto other = frame == c->eFrmI ? c->eFrmJ : c->eFrmI;
+            if (other->has_qX() && other->getPartFrame() == frame->getPartFrame()) {
+                const auto otherLever = other->rOeO->minusFullColumn(pf->rOpO());
+                expected->equalSelfPlus(otherLever->cross(frame == c->eFrmI ? fj : fi));
+            }
             for (size_t a = 0; a < 3; ++a) EXPECT_NEAR(torque->at(a),expected->at(a),1e-12);
         }
     }
@@ -3405,15 +5575,13 @@ TEST(ParameterizedAtPointConstraint, FactoriesAndIndependentAssemblyChecks) {
         auto both = AtPointConstraintIeJe::With(f.frames[0],f.frames[1],axis);
         auto fixedI = AtPointConstraintIeJe::With(ground,f.frames[0],axis);
         auto fixedJ = AtPointConstraintIeJe::With(f.frames[0],ground,axis);
-        ASSERT_TRUE(std::dynamic_pointer_cast<AtPointConstraintIeqsJeqs>(both));
-        ASSERT_TRUE(std::dynamic_pointer_cast<AtPointConstraintIesJeqs>(fixedI));
-        ASSERT_TRUE(std::dynamic_pointer_cast<AtPointConstraintIeqsJes>(fixedJ));
-        EXPECT_TRUE(std::dynamic_pointer_cast<AtPointConstraintIeqsJeqs>(
-            AtPointConstraintIeqJeq::With(f.frames[0],f.frames[1],axis)));
-        EXPECT_TRUE(std::dynamic_pointer_cast<AtPointConstraintIesJeqs>(
-            AtPointConstraintIeJeq::With(ground,f.frames[0],axis)));
-        EXPECT_TRUE(std::dynamic_pointer_cast<AtPointConstraintIeqsJes>(
-            AtPointConstraintIeqJe::With(f.frames[0],ground,axis)));
+        for (auto c : {both,fixedI,fixedJ}) {
+            EXPECT_EQ(typeid(*c),typeid(AtPointConstraintIeJe));
+            EXPECT_EQ(c->type(),essential);
+        }
+        EXPECT_EQ(both->constraintSpec(),"AtPointConstraintIeqsJeqs");
+        EXPECT_EQ(fixedI->constraintSpec(),"AtPointConstraintIesJeqs");
+        EXPECT_EQ(fixedJ->constraintSpec(),"AtPointConstraintIeqsJes");
         for (auto c : {both,fixedI,fixedJ}) {
             EXPECT_EQ(c->dispIeJeO->owner,c.get());
             checkAtPointConstraint(f,c);
@@ -3436,9 +5604,9 @@ TEST(ParameterizedAtPointConstraint, MovingAndStationaryTwoParameterSurfaces) {
     surface->parameterIndex(24); ground->parameterIndex(26); f.stateSize = 28;
     f.apply(f.state());
     for (size_t axis = 0; axis < 3; ++axis) {
-        checkAtPointConstraint(f,AtPointConstraintIeqsJeqs::With(surface,f.frames[1],axis));
-        checkAtPointConstraint(f,AtPointConstraintIesJeqs::With(ground,surface,axis));
-        checkAtPointConstraint(f,AtPointConstraintIeqsJes::With(surface,ground,axis));
+        checkAtPointConstraint(f,AtPointConstraintIeJe::With(surface,f.frames[1],axis));
+        checkAtPointConstraint(f,AtPointConstraintIeJe::With(ground,surface,axis));
+        checkAtPointConstraint(f,AtPointConstraintIeJe::With(surface,ground,axis));
     }
 }
 
@@ -3451,15 +5619,15 @@ TEST(ParameterizedAtPointConstraint, AnalyticCircleLineAndSharedJointRows) {
     auto y = AtPointConstraintIeJe::With(r.roller,r.track,1);
     joint->addConstraint(x); joint->addConstraint(y);
     EXPECT_EQ(x->dispIeJeO,y->dispIeJeO);
-    joint->initializeLocally(); joint->initializeGlobally(); joint->postInput();
+    joint->initializeLocally(); systemLifecycle(x,&Item::initializeGlobally); systemLifecycle(x,&Item::postInput);
     r.part->iqX(0); r.part->iqE(3);
     EXPECT_EQ(r.system->numberContactParameters(7),9);
-    x->iG = 9; y->iG = 10; joint->useEquationNumbers();
+    x->iG = 9; y->iG = 10; systemLifecycle(x,&Item::useEquationNumbers);
     const double theta = -0.4, u = 0.3;
     r.roller->setParameters({theta}); r.track->setParameters({u});
     r.part->postPosICIteration(); r.system->asmFrame->postPosICIteration();
     x->lam = 2; y->lam = -3;
-    joint->postPosICIteration();
+    systemLifecycle(x,&Item::postPosICIteration);
     auto residual = FullColumn<double>::With(11,0);
     joint->fillPosICError(residual);
     const double first = 2*std::sin(theta)+3*std::cos(theta);
@@ -3489,21 +5657,21 @@ TEST(ParameterizedAtPointConstraint, LifecycleRenumberingAndRejectedConstruction
     auto ground = EndFrames::With(marker(f.system->asmFrame,"at-point-lifecycle-ground"),
         std::make_shared<CircleContactGeometry>(1),{0.2});
     f.frames[0]->parameterIndex(SIZE_MAX);
-    auto c = AtPointConstraintIeqsJes::With(f.frames[0],ground,0);
-    c->initializeLocally(); c->initializeGlobally(); c->postInput();
+    auto c = AtPointConstraintIeJe::With(f.frames[0],ground,0);
+    c->initializeLocally(); systemLifecycle(c,&Item::initializeGlobally); systemLifecycle(c,&Item::postInput);
     EXPECT_TRUE(std::isfinite(c->aG));
     f.frames[0]->parameterIndex(21); ground->parameterIndex(24);
-    c->iG = 25; c->useEquationNumbers(); c->lam = 1;
+    c->iG = 25; systemLifecycle(c,&Item::useEquationNumbers); c->lam = 1;
     auto before = FullColumn<double>::With(26,0);
     c->fillPosICError(before);
     f.frames[0]->parameterIndex(23); ground->parameterIndex(22);
-    c->useEquationNumbers();
+    systemLifecycle(c,&Item::useEquationNumbers);
     auto after = FullColumn<double>::With(26,0);
     c->fillPosICError(after);
     EXPECT_NEAR(after->at(23),before->at(21),1e-12);
     EXPECT_NEAR(after->at(22),before->at(24),1e-12);
     EXPECT_DOUBLE_EQ(after->at(21),0); EXPECT_DOUBLE_EQ(after->at(24),0);
-    ground->parameterIndex(SIZE_MAX); c->postPosICIteration();
+    ground->parameterIndex(SIZE_MAX); systemLifecycle(c,&Item::postPosICIteration);
     auto unnumbered = FullColumn<double>::With(26,0);
     auto matrix = std::make_shared<SparseMatrix<double>>(26,26);
     EXPECT_THROW(c->fillPosICError(unnumbered),SimulationStoppingError);
@@ -3512,18 +5680,14 @@ TEST(ParameterizedAtPointConstraint, LifecycleRenumberingAndRejectedConstruction
     for (size_t a = 0; a < 26; ++a) for (size_t b = 0; b < 26; ++b)
         EXPECT_DOUBLE_EQ(entry(matrix,a,b),0);
 
-    EXPECT_THROW(AtPointConstraintIesJeqs::With(f.frames[0],f.frames[1],0),SimulationStoppingError);
-    EXPECT_THROW(AtPointConstraintIeqsJes::With(f.frames[0],f.frames[1],0),SimulationStoppingError);
-    EXPECT_THROW(AtPointConstraintIeqsJeqs::With(ground,f.frames[1],0),SimulationStoppingError);
     EXPECT_THROW(AtPointConstraintIeJe::With(f.frames[0],ground,3),SimulationStoppingError);
     EXPECT_THROW(AtPointConstraintIeJe::With(nullptr,ground,0),SimulationStoppingError);
     EXPECT_THROW(AtPointConstraintIeJe::With(f.frames[0],f.frames[0],0),SimulationStoppingError);
     EXPECT_THROW(AtPointConstraintIeJe::With(ground,ground,0),SimulationStoppingError);
     auto ordinary = f.frames[1]->getMarkerFrame()->endFrames->at(0);
     EXPECT_THROW(AtPointConstraintIeJe::With(f.frames[0],ordinary,0),SimulationStoppingError);
-    AtPointConstraintIeqJe raw(f.frames[0],ground,0);
+    AtPointConstraintIeJe raw(f.frames[0],ordinary,0);
     EXPECT_THROW(raw.initialize(),SimulationStoppingError);
-    EXPECT_THROW(AtPointConstraintIeqtJeq::With(f.frames[0],f.frames[1],0),SimulationStoppingError);
     Roller other;
     EXPECT_THROW(AtPointConstraintIeJe::With(f.frames[0],other.track,0),SimulationStoppingError);
 }
@@ -3549,13 +5713,13 @@ namespace {
     void checkTranslationConstraint(DisplacementFixture& f,
         const std::shared_ptr<TranslationConstraintIeJe>& c) {
         c->initializeLocally();
-        c->initializeGlobally();
-        c->postInput();
+        systemLifecycle(c,&Item::initializeGlobally);
+        systemLifecycle(c,&Item::postInput);
         c->iG = f.stateSize;
-        c->useEquationNumbers();
+        systemLifecycle(c,&Item::useEquationNumbers);
         c->setConstant(0.17);
         c->lam = 2.3;
-        c->postPosICIteration();
+        systemLifecycle(c,&Item::postPosICIteration);
         const auto state = f.state();
         const size_t n = f.stateSize+1;
         auto residual = [&]() {
@@ -3566,7 +5730,7 @@ namespace {
         const auto value = [&]() {
             const auto axis = c->eFrmI->aAjOe(c->axisI);
             const auto delta = c->eFrmJ->rOeO->minusFullColumn(c->eFrmI->rOeO);
-            return axis->dot(delta)/axis->length()-0.17;
+            return axis->dot(delta)/(c->eFrmI->has_s() ? axis->length() : 1.0)-0.17;
         };
         const auto baseResidual = residual();
         EXPECT_NEAR(baseResidual->at(c->iG),value(),1e-12);
@@ -3580,12 +5744,12 @@ namespace {
                 plus->at(b) += h; minus->at(b) -= h;
                 f.apply(plus);
             } else c->lam += h;
-            c->postPosICIteration();
+            systemLifecycle(c,&Item::postPosICIteration);
             const auto rp = residual();
             const auto vp = value();
             if (b < f.stateSize) f.apply(minus);
             else c->lam -= 2*h;
-            c->postPosICIteration();
+            systemLifecycle(c,&Item::postPosICIteration);
             const auto rm = residual();
             if (b < f.stateSize)
                 EXPECT_NEAR(baseResidual->at(b),2.3*(vp-value())/(2*h),8e-8);
@@ -3594,7 +5758,7 @@ namespace {
                 EXPECT_NEAR(entry(jacobian,a,b),(rp->at(a)-rm->at(a))/(2*h),8e-7);
             }
             c->lam = 2.3;
-            f.apply(state); c->postPosICIteration();
+            f.apply(state); systemLifecycle(c,&Item::postPosICIteration);
         }
         auto kine = std::make_shared<SparseMatrix<double>>(n,n);
         auto vel = std::make_shared<SparseMatrix<double>>(n,n);
@@ -3626,6 +5790,8 @@ namespace {
             rates->at(a) = 0.07+0.013*a;
             acceleration->at(a) = -0.08+0.009*a;
         }
+        systemLifecycle(c,&Item::preVelIC);
+        systemLifecycle(c,&Item::preAccIC);
         f.system->asmFrame->setqsudot(rates);
         for (const auto& part : f.parts) {
             part->setqsudot(rates);
@@ -3636,15 +5802,16 @@ namespace {
             for (size_t a = 0; a < 4; ++a) pf->qEddotState->at(a) = acceleration->at(pf->iqE()+a);
         }
         for (const auto& frame : {c->eFrmI,c->eFrmJ}) {
+            if (!frame->has_s()) continue;
             std::vector<double> values(frame->sSize());
             for (size_t a = 0; a < values.size(); ++a) values[a] = acceleration->at(frame->parameterIndex()+a);
             frame->setParameterAccelerations(values);
         }
-        c->preVelIC();
+        systemLifecycle(c,&Item::postPosICIteration);
         auto velocityError = FullColumn<double>::With(n,0);
         c->fillVelICError(velocityError);
         EXPECT_DOUBLE_EQ(velocityError->maxMagnitude(),0);
-        c->preAccIC(); c->lam = 2.3;
+        c->lam = 2.3;
         auto accelerationError = FullColumn<double>::With(n,0);
         c->fillAccICIterError(accelerationError);
         const double dt = 1e-4, v0 = value();
@@ -3658,12 +5825,25 @@ namespace {
         EXPECT_NEAR(accelerationError->at(c->iG),(vf-2*v0+vb)/(dt*dt),2e-6);
         for (size_t a = 0; a < f.stateSize; ++a)
             EXPECT_NEAR(accelerationError->at(a),baseResidual->at(a),1e-12);
-        f.apply(state); c->postPosICIteration();
+        f.apply(state); systemLifecycle(c,&Item::postPosICIteration);
         auto ti = FullColumn<double>::With(3,0), tj = FullColumn<double>::With(3,0);
         auto fi = FullColumn<double>::With(3,0), fj = FullColumn<double>::With(3,0);
         c->addToJointTorqueI(ti); c->addToJointTorqueJ(tj);
         c->addToJointForceI(fi); c->addToJointForceJ(fj);
         const auto axis = c->eFrmI->aAjOe(c->axisI);
+        if (!c->eFrmI->has_s()) {
+            const auto force = axis->times(-c->lam);
+            const auto separation = c->eFrmJ->rOeO->minusFullColumn(c->eFrmI->rOeO);
+            const auto torque = separation->cross(force);
+            for (size_t a = 0; a < 3; ++a) {
+                EXPECT_NEAR(fi->at(a),force->at(a),1e-12);
+                EXPECT_NEAR(ti->at(a),torque->at(a),1e-12);
+            }
+            // Preserve the existing ordinary J reporting contract in this stage.
+            EXPECT_DOUBLE_EQ(fj->maxMagnitude(),0);
+            EXPECT_DOUBLE_EQ(tj->maxMagnitude(),0);
+            return;
+        }
         for (size_t a = 0; a < 3; ++a) {
             EXPECT_NEAR(fi->at(a),-c->lam*axis->at(a)/axis->length(),1e-12);
             EXPECT_NEAR(fj->at(a),-fi->at(a),1e-12);
@@ -3704,16 +5884,14 @@ TEST(ParameterizedTranslationConstraint, FactoriesAndIndependentAssemblyChecks) 
         auto both = TranslationConstraintIeJe::With(f.frames[0],f.frames[1],axis);
         auto fixedI = TranslationConstraintIeJe::With(ground,f.frames[0],axis);
         auto fixedJ = TranslationConstraintIeJe::With(f.frames[0],ground,axis);
-        ASSERT_TRUE(std::dynamic_pointer_cast<TranslationConstraintIeqsJeqs>(both));
-        ASSERT_TRUE(std::dynamic_pointer_cast<TranslationConstraintIesJeqs>(fixedI));
-        ASSERT_TRUE(std::dynamic_pointer_cast<TranslationConstraintIeqsJes>(fixedJ));
-        EXPECT_TRUE(std::dynamic_pointer_cast<TranslationConstraintIeqsJeqs>(
-            TranslationConstraintIeqJeq::With(f.frames[0],f.frames[1],axis)));
-        EXPECT_TRUE(std::dynamic_pointer_cast<TranslationConstraintIesJeqs>(
-            TranslationConstraintIeJeq::With(ground,f.frames[0],axis)));
-        EXPECT_TRUE(std::dynamic_pointer_cast<TranslationConstraintIeqsJes>(
-            TranslationConstraintIeqJe::With(f.frames[0],ground,axis)));
+        EXPECT_EQ(typeid(*both),typeid(TranslationConstraintIeJe));
+        EXPECT_EQ(typeid(*fixedI),typeid(TranslationConstraintIeJe));
+        EXPECT_EQ(typeid(*fixedJ),typeid(TranslationConstraintIeJe));
+        EXPECT_EQ(both->constraintSpec(),"TranslationConstraintIeqsJeqs");
+        EXPECT_EQ(fixedI->constraintSpec(),"TranslationConstraintIesJeqs");
+        EXPECT_EQ(fixedJ->constraintSpec(),"TranslationConstraintIeqsJes");
         for (auto c : {both,fixedI,fixedJ}) {
+            EXPECT_EQ(c->type(),essential);
             EXPECT_EQ(c->dispIeJeO->owner,c.get());
             EXPECT_EQ(c->riIeJeIe->owner,c.get());
             EXPECT_EQ(c->riIeJeIe->dispIeJeIe->geteFrmK(),c->eFrmI);
@@ -3737,9 +5915,9 @@ TEST(ParameterizedTranslationConstraint, MovingAndStationaryTwoParameterSurfaces
     surface->parameterIndex(24); ground->parameterIndex(26); f.stateSize = 28;
     f.apply(f.state());
     for (size_t axis = 0; axis < 3; ++axis) {
-        checkTranslationConstraint(f,TranslationConstraintIeqsJeqs::With(surface,f.frames[1],axis));
-        checkTranslationConstraint(f,TranslationConstraintIesJeqs::With(ground,surface,axis));
-        checkTranslationConstraint(f,TranslationConstraintIeqsJes::With(surface,ground,axis));
+        checkTranslationConstraint(f,TranslationConstraintIeJe::With(surface,f.frames[1],axis));
+        checkTranslationConstraint(f,TranslationConstraintIeJe::With(ground,surface,axis));
+        checkTranslationConstraint(f,TranslationConstraintIeJe::With(surface,ground,axis));
     }
 }
 
@@ -3753,16 +5931,16 @@ TEST(ParameterizedTranslationConstraint, AnalyticCircleLineAndSharedJointRows) {
     joint->addConstraint(tangent); joint->addConstraint(normal);
     EXPECT_EQ(tangent->dispIeJeO,normal->dispIeJeO);
     EXPECT_EQ(tangent->riIeJeIe->dispIeJeIe,normal->riIeJeIe->dispIeJeIe);
-    joint->initializeLocally(); joint->initializeGlobally(); joint->postInput();
+    joint->initializeLocally(); systemLifecycle(tangent,&Item::initializeGlobally); systemLifecycle(tangent,&Item::postInput);
     r.part->iqX(0); r.part->iqE(3);
     EXPECT_EQ(r.system->numberContactParameters(7),9);
-    tangent->iG = 9; normal->iG = 10; joint->useEquationNumbers();
+    tangent->iG = 9; normal->iG = 10; systemLifecycle(tangent,&Item::useEquationNumbers);
     const double theta = -0.4, u = 0.3;
     const double sn = std::sin(theta), cs = std::cos(theta);
     r.roller->setParameters({theta}); r.track->setParameters({u});
     r.part->postPosICIteration(); r.system->asmFrame->postPosICIteration();
     tangent->lam = 2; normal->lam = -3;
-    joint->postPosICIteration();
+    systemLifecycle(tangent,&Item::postPosICIteration);
     auto residual = FullColumn<double>::With(11,0);
     joint->fillPosICError(residual);
     const double firstI = 2*(u*cs+sn)-3*(u*sn-cs);
@@ -3788,7 +5966,7 @@ TEST(ParameterizedTranslationConstraint, AnalyticCircleLineAndSharedJointRows) {
     EXPECT_NEAR(entry(matrix,t,s),secondIJ,1e-12);
     EXPECT_NEAR(entry(matrix,5,t),2*secondIJ,1e-12);
     EXPECT_DOUBLE_EQ(entry(matrix,t,t),0);
-    auto local = std::dynamic_pointer_cast<DispIeqsJeqsKeqs>(tangent->riIeJeIe->dispIeJeIe);
+    auto local = std::dynamic_pointer_cast<DispIeqsJesIeqs>(tangent->riIeJeIe->dispIeJeIe);
     ASSERT_TRUE(local);
     EXPECT_EQ(local->coordinateIndices().size(),9); // K=I does not add coordinates.
     auto generalized = FullColumn<double>::With(4,0);
@@ -3802,21 +5980,21 @@ TEST(ParameterizedTranslationConstraint, LifecycleRenumberingAndRejectedConstruc
     auto ground = EndFrames::With(marker(f.system->asmFrame,"translation-lifecycle-ground"),
         std::make_shared<CircleContactGeometry>(1),{0.2});
     f.frames[0]->parameterIndex(SIZE_MAX);
-    auto c = TranslationConstraintIeqsJes::With(f.frames[0],ground,0);
-    c->initializeLocally(); c->initializeGlobally(); c->postInput();
+    auto c = TranslationConstraintIeJe::With(f.frames[0],ground,0);
+    c->initializeLocally(); systemLifecycle(c,&Item::initializeGlobally); systemLifecycle(c,&Item::postInput);
     EXPECT_TRUE(std::isfinite(c->aG));
     f.frames[0]->parameterIndex(21); ground->parameterIndex(24);
-    c->iG = 25; c->useEquationNumbers(); c->lam = 1;
+    c->iG = 25; systemLifecycle(c,&Item::useEquationNumbers); c->lam = 1;
     auto before = FullColumn<double>::With(26,0);
     c->fillPosICError(before);
     f.frames[0]->parameterIndex(23); ground->parameterIndex(22);
-    c->useEquationNumbers();
+    systemLifecycle(c,&Item::useEquationNumbers);
     auto after = FullColumn<double>::With(26,0);
     c->fillPosICError(after);
     EXPECT_NEAR(after->at(23),before->at(21),1e-12);
     EXPECT_NEAR(after->at(22),before->at(24),1e-12);
     EXPECT_DOUBLE_EQ(after->at(21),0); EXPECT_DOUBLE_EQ(after->at(24),0);
-    ground->parameterIndex(SIZE_MAX); c->postPosICIteration();
+    ground->parameterIndex(SIZE_MAX); systemLifecycle(c,&Item::postPosICIteration);
     auto unnumbered = FullColumn<double>::With(26,0);
     auto matrix = std::make_shared<SparseMatrix<double>>(26,26);
     EXPECT_THROW(c->fillPosICError(unnumbered),SimulationStoppingError);
@@ -3825,18 +6003,3092 @@ TEST(ParameterizedTranslationConstraint, LifecycleRenumberingAndRejectedConstruc
     for (size_t a = 0; a < 26; ++a) for (size_t b = 0; b < 26; ++b)
         EXPECT_DOUBLE_EQ(entry(matrix,a,b),0);
 
-    EXPECT_THROW(TranslationConstraintIesJeqs::With(f.frames[0],f.frames[1],0),SimulationStoppingError);
-    EXPECT_THROW(TranslationConstraintIeqsJes::With(f.frames[0],f.frames[1],0),SimulationStoppingError);
-    EXPECT_THROW(TranslationConstraintIeqsJeqs::With(ground,f.frames[1],0),SimulationStoppingError);
     EXPECT_THROW(TranslationConstraintIeJe::With(f.frames[0],ground,3),SimulationStoppingError);
     EXPECT_THROW(TranslationConstraintIeJe::With(nullptr,ground,0),SimulationStoppingError);
     EXPECT_THROW(TranslationConstraintIeJe::With(f.frames[0],f.frames[0],0),SimulationStoppingError);
     EXPECT_THROW(TranslationConstraintIeJe::With(ground,ground,0),SimulationStoppingError);
     auto ordinary = f.frames[1]->getMarkerFrame()->endFrames->at(0);
     EXPECT_THROW(TranslationConstraintIeJe::With(f.frames[0],ordinary,0),SimulationStoppingError);
-    TranslationConstraintIeqJe raw(f.frames[0],ground,0);
-    EXPECT_THROW(raw.initialize(),SimulationStoppingError);
-    EXPECT_THROW(TranslationConstraintIeqtJeq::With(f.frames[0],f.frames[1],0),SimulationStoppingError);
+    EXPECT_THROW(TranslationConstraintIeJe::With(ordinary,ground,0),SimulationStoppingError);
+    EXPECT_THROW(TranslationConstraintIeJe::With(f.frames[0],nullptr,0),SimulationStoppingError);
+    auto prescribed = EndFrameqt::With("translationUnsupportedContactTime");
+    prescribed->setMarkerFrame(ordinary->getMarkerFrame());
+    EXPECT_THROW(TranslationConstraintIeJe::With(prescribed,ground,0),SimulationStoppingError);
     Roller other;
     EXPECT_THROW(TranslationConstraintIeJe::With(f.frames[0],other.track,0),SimulationStoppingError);
+}
+
+TEST(AtPointConstraintContract, RootFactoryAndDirectInitializationValidateFrames) {
+    DisplacementFixture f;
+    auto q = f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto fixed = marker(f.system->asmFrame,"at-point-factory-ground")->endFrames->at(0);
+    auto t = EndFramet::With("at-point-t"); t->setMarkerFrame(fixed->getMarkerFrame());
+    auto qt = EndFrameqt::With("at-point-qt"); qt->setMarkerFrame(q->getMarkerFrame());
+    auto ordered = EndFrameqt::With("at-point-ordered"); ordered->setMarkerFrame(q->getMarkerFrame());
+    const std::vector<EndFrmsptr> frames = {fixed,q,t,qt,ordered};
+    for (auto i : frames) for (auto j : frames) for (size_t axis = 0; axis < 3; ++axis) {
+        const bool compatible = (j == q) || (i == q && j == fixed);
+        if (compatible) {
+            auto c = AtPointConstraintIeJe::With(i,j,axis);
+            EXPECT_EQ(typeid(*c),typeid(AtPointConstraintIeJe));
+            EXPECT_EQ(c->type(),(i == t || i == qt || i == ordered) ? essential : displacement);
+            AtPointConstraintIeJe raw(i,j,axis); EXPECT_NO_THROW(raw.initialize());
+        } else {
+            EXPECT_THROW(AtPointConstraintIeJe::With(i,j,axis),SimulationStoppingError);
+            AtPointConstraintIeJe raw(i,j,axis); EXPECT_THROW(raw.initialize(),SimulationStoppingError);
+        }
+    }
+    EXPECT_THROW(AtPointConstraintIeJe::With(nullptr,q,0),SimulationStoppingError);
+    EXPECT_THROW(AtPointConstraintIeJe::With(q,nullptr,0),SimulationStoppingError);
+    EXPECT_THROW(AtPointConstraintIeJe::With(q,fixed,3),SimulationStoppingError);
+}
+TEST(AtPointConstraintContract, OrdinaryAndPrescribedEndpointReactionsAccumulate) {
+    DisplacementFixture f;
+    auto i = f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j = f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto fixed = marker(f.system->asmFrame,"at-point-reaction-ground")->endFrames->at(0);
+    f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally();
+    f.system->asmFrame->postInput();
+    auto t = EndFramet::With("at-point-reaction-t"); t->setMarkerFrame(fixed->getMarkerFrame());
+    auto qt = EndFrameqt::With("at-point-reaction-qt"); qt->setMarkerFrame(i->getMarkerFrame());
+    for (EndFrmsptr frame : {std::static_pointer_cast<EndFrame>(t),std::static_pointer_cast<EndFrame>(qt)}) {
+        frame->initializeLocally(); frame->initializeGlobally(); frame->postInput();
+    }
+    const std::vector<std::pair<EndFrmsptr,EndFrmsptr>> pairs = {{i,fixed},{fixed,j},{i,j},{t,j},{qt,j}};
+    for (const auto& [a,b] : pairs) for (size_t axis = 0; axis < 3; ++axis) {
+        auto c = AtPointConstraintIeJe::With(a,b,axis);
+        systemLifecycle(c->dispIeJeO,&Item::initializeGlobally); systemLifecycle(c->dispIeJeO,&Item::postInput);
+        systemLifecycle(c,&Item::initializeGlobally); systemLifecycle(c,&Item::postInput); c->lam = 2.3;
+        auto fi = FullColumn<double>::With(3,0), ti = FullColumn<double>::With(3,0);
+        auto fj = FullColumn<double>::With(3,0.4), tj = FullColumn<double>::With(3,0.7);
+        c->addToJointForceI(fi); c->addToJointTorqueI(ti);
+        c->addToJointForceJ(fj); c->addToJointTorqueJ(tj);
+        const auto separation = b->rOeO->minusFullColumn(a->rOeO);
+        auto transfer = separation->cross(fi);
+        for (size_t k = 0; k < 3; ++k) {
+            EXPECT_NEAR(fi->at(k),k == axis ? -2.3 : 0,1e-12);
+            EXPECT_NEAR(fj->at(k),0.4-fi->at(k),1e-12);
+            EXPECT_NEAR(ti->at(k),a->has_qX() ? 0 : transfer->at(k),1e-12);
+            EXPECT_NEAR(tj->at(k),0.7+(b->has_qX() ? 0 : transfer->at(k)),1e-12);
+        }
+    }
+}
+
+TEST(AtPointConstraintContract, RootFactoryPreservesBodyAndPrescribedVelocityTerms) {
+    DisplacementFixture f;
+    auto i = f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j = f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto t = EndFramet::With("at-point-unit-motion");
+    t->setMarkerFrame(marker(f.system->asmFrame,"at-point-time-ground").get());
+    auto zero = Constant::With(0);
+    t->rmemBlks = std::make_shared<FullColumn<Symsptr>>(
+        std::initializer_list<Symsptr>{f.system->time,zero,zero});
+    t->initializeLocally(); t->initializeGlobally(); t->postInput();
+    for (EndFrmsptr a : {i,std::static_pointer_cast<EndFrame>(t)}) {
+        auto c = AtPointConstraintIeJe::With(a,j,0);
+        systemLifecycle(c->dispIeJeO,&Item::initializeGlobally); systemLifecycle(c->dispIeJeO,&Item::postInput);
+        systemLifecycle(c,&Item::initializeGlobally); systemLifecycle(c,&Item::postInput); c->iG = 24; systemLifecycle(c,&Item::useEquationNumbers);
+        systemLifecycle(c->dispIeJeO,&Item::preVelIC); systemLifecycle(c,&Item::preVelIC);
+        auto matrix = std::make_shared<SparseMatrix<double>>(25,25);
+        c->fillPosKineJacob(matrix);
+        EXPECT_DOUBLE_EQ(entry(matrix,24,j->iqX()),1);
+        if (a == i) EXPECT_DOUBLE_EQ(entry(matrix,24,i->iqX()),-1);
+        auto velocity = FullColumn<double>::With(25,0);
+        c->fillVelICError(velocity);
+        EXPECT_DOUBLE_EQ(velocity->at(24),a == i ? 0 : 1);
+    }
+}
+
+TEST(AngleZ, CompositionFactoryAndDeferredConstruction) {
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto fixed=marker(f.system->asmFrame,"angleFixed")->endFrames->at(0);
+    for(auto pair : {std::pair{i,j},std::pair{fixed,j},std::pair{i,fixed}}) {
+        auto angle=AngleZIeJe::With(pair.first,pair.second);
+        EXPECT_EQ(typeid(*angle),typeid(AngleZIeJe));
+        const auto& expected=pair.first==fixed ? typeid(DirectionCosineIeJeq)
+            : pair.second==fixed ? typeid(DirectionCosineIeqJe) : typeid(DirectionCosineIeqJeq);
+        for(auto cosine : {angle->aA00IeJe,angle->aA10IeJe}) {
+            EXPECT_EQ(typeid(*cosine),expected);
+            EXPECT_EQ(cosine->owner,angle.get());
+            EXPECT_EQ(cosine->axisJ,0);
+        }
+        EXPECT_EQ(angle->aA00IeJe->axisI,0);
+        EXPECT_EQ(angle->aA10IeJe->axisI,1);
+        angle->initializeLocally(); angle->initializeGlobally(); angle->postInput();
+        EXPECT_EQ(angle->pvaluepEI()==nullptr,pair.first==fixed);
+        EXPECT_EQ(angle->pvaluepEJ()==nullptr,pair.second==fixed);
+        if(pair.first==fixed) EXPECT_THROW(angle->ppvaluepEIpEI(),SimulationStoppingError);
+        if(pair.second==fixed) EXPECT_THROW(angle->ppvaluepEJpEJ(),SimulationStoppingError);
+        if(pair.first==fixed || pair.second==fixed)
+            EXPECT_THROW(angle->ppvaluepEIpEJ(),SimulationStoppingError);
+        auto deferred=AngleZIeJe::With();
+        EXPECT_FALSE(deferred->aA00IeJe);
+        deferred->eFrmI=pair.first; deferred->eFrmJ=pair.second;
+        deferred->initializeLocally(); deferred->initializeGlobally(); deferred->postInput();
+        EXPECT_NEAR(deferred->value(),angle->value(),1e-14);
+        EXPECT_EQ(typeid(*ASMTAngleIJz::With()->mbdKineIeJeWith(pair.first,pair.second)),typeid(AngleZIeJe));
+    }
+    auto qt=EndFrameqt::With("angleQT"); qt->setMarkerFrame(i->getMarkerFrame());
+    auto t=EndFramet::With("angleT"); t->setMarkerFrame(fixed->getMarkerFrame());
+    for(auto frame : {std::static_pointer_cast<EndFrame>(qt),std::static_pointer_cast<EndFrame>(t),f.frames[0]}) {
+        EXPECT_THROW(AngleZIeJe::With(frame,j),SimulationStoppingError);
+        EXPECT_THROW(AngleZIeJe::With(i,frame),SimulationStoppingError);
+    }
+    EXPECT_THROW(AngleZIeJe::With(fixed,fixed),SimulationStoppingError);
+    EXPECT_THROW(AngleZIeJe::With(nullptr,j),SimulationStoppingError);
+    EXPECT_THROW(AngleZIeJe::With(i,nullptr),SimulationStoppingError);
+    EXPECT_EQ(typeid(*ASMTAngleIJz::With()->mbdClassNew()),typeid(AngleZIeJe));
+}
+
+TEST(AngleZ, AnalyticRotationAndContinuousRevolutions) {
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    f.parts[0]->setqE(col({0,0,0,1}));
+    f.parts[1]->setqE(col({0,0,std::sin(-0.15),std::cos(-0.15)}));
+    f.apply(f.state());
+    auto angle=AngleZIeJe::With(i,j);
+    angle->initializeLocally(); angle->initializeGlobally(); angle->postInput();
+    EXPECT_NEAR(angle->value(),-0.3,1e-13);
+    for(int step=0;step<=80;++step) {
+        const double theta=-0.3+0.2*step;
+        f.parts[1]->setqE(col({0,0,std::sin(theta/2),std::cos(theta/2)}));
+        f.apply(f.state()); angle->postPosICIteration();
+        EXPECT_NEAR(angle->value(),theta,2e-13);
+    }
+    for(int step=80;step>=-40;--step) {
+        const double theta=-0.3+0.2*step;
+        f.parts[1]->setqE(col({0,0,std::sin(theta/2),std::cos(theta/2)}));
+        f.apply(f.state()); angle->postDynCorrectorIteration();
+        EXPECT_NEAR(angle->value(),theta,2e-13);
+    }
+}
+
+TEST(AngleZ, GradientsAndHessiansMatchIndependentScalarDifferences) {
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto fixed=marker(f.system->asmFrame,"angleDerivativeFixed")->endFrames->at(0);
+    for(auto pair : {std::pair{i,j},std::pair{fixed,j},std::pair{i,fixed}}) {
+        auto angle=AngleZIeJe::With(pair.first,pair.second);
+        angle->initializeLocally(); angle->initializeGlobally(); angle->postInput();
+        auto state=f.state();
+        const auto scalar=[&](FColDsptr q) {
+            f.apply(q);
+            // Independent defining expression from the updated endpoint axes.
+            auto x=pair.second->aAjOe(0);
+            return std::atan2(pair.first->aAjOe(1)->dot(x),pair.first->aAjOe(0)->dot(x));
+        };
+        const double value=scalar(state);
+        angle->preVelIC(); EXPECT_NEAR(angle->value(),value,1e-13);
+        std::vector<size_t> columns;
+        std::vector<double> gradient;
+        std::vector<std::vector<double>> hessian;
+        for(size_t role=0;role<2;++role) {
+            if((role==0 ? pair.first : pair.second)==fixed) continue;
+            auto row=role==0 ? angle->pvaluepEI() : angle->pvaluepEJ();
+            for(size_t a=0;a<4;++a) {
+                columns.push_back(7*role+3+a); gradient.push_back(row->at(a));
+            }
+        }
+        for(size_t a=0;a<columns.size();++a) {
+            hessian.emplace_back();
+            const bool aI=columns[a]<7;
+            for(size_t b=0;b<columns.size();++b) {
+                const bool bI=columns[b]<7;
+                auto block=aI && bI ? angle->ppvaluepEIpEI() : !aI && !bI
+                    ? angle->ppvaluepEJpEJ() : angle->ppvaluepEIpEJ();
+                size_t u=columns[a]%7-3,v=columns[b]%7-3;
+                hessian.back().push_back(block->at(aI || !bI ? u : v)->at(aI || !bI ? v : u));
+            }
+        }
+        constexpr double h=1e-4;
+        for(size_t a=0;a<columns.size();++a) {
+            auto plus=state->copy(),minus=state->copy();
+            plus->atiplusNumber(columns[a],h); minus->atiplusNumber(columns[a],-h);
+            EXPECT_NEAR(gradient[a],(scalar(plus)-scalar(minus))/(2*h),2e-7);
+            for(size_t b=0;b<columns.size();++b) {
+                double numerical;
+                if(a==b) numerical=(scalar(plus)-2*value+scalar(minus))/(h*h);
+                else {
+                    auto pp=plus->copy(),pm=plus->copy(),mp=minus->copy(),mm=minus->copy();
+                    pp->atiplusNumber(columns[b],h); pm->atiplusNumber(columns[b],-h);
+                    mp->atiplusNumber(columns[b],h); mm->atiplusNumber(columns[b],-h);
+                    numerical=(scalar(pp)-scalar(pm)-scalar(mp)+scalar(mm))/(4*h*h);
+                }
+                EXPECT_NEAR(hessian[a][b],numerical,2e-6) << "columns " << columns[a] << ", " << columns[b];
+            }
+        }
+        f.apply(state);
+    }
+}
+TEST(DAngleX, ConstructionAndASMTFactories) {
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto fixed=marker(f.system->asmFrame,"smallAngleFixed")->endFrames->at(0);
+    for(auto pair : {std::pair{i,j},std::pair{fixed,j},std::pair{i,fixed}}) {
+        auto angle=DAngleXIeJe::With(pair.first,pair.second);
+        auto cosine=angle->aA23IeJe;
+        const auto& expected=pair.first==fixed ? typeid(DirectionCosineIeJeq)
+            : pair.second==fixed ? typeid(DirectionCosineIeqJe) : typeid(DirectionCosineIeqJeq);
+        EXPECT_EQ(typeid(*cosine),expected);
+        EXPECT_EQ(cosine->owner,angle.get());
+        EXPECT_EQ(cosine->axisI,1);
+        EXPECT_EQ(cosine->axisJ,2);
+        angle->initializeLocally(); angle->initializeGlobally(); angle->postInput();
+        EXPECT_EQ(angle->pvaluepEI()==nullptr,pair.first==fixed);
+        EXPECT_EQ(angle->pvaluepEJ()==nullptr,pair.second==fixed);
+        if(pair.first==fixed) EXPECT_THROW(angle->ppvaluepEIpEI(),SimulationStoppingError);
+        if(pair.second==fixed) EXPECT_THROW(angle->ppvaluepEJpEJ(),SimulationStoppingError);
+        if(pair.first==fixed || pair.second==fixed)
+            EXPECT_THROW(angle->ppvaluepEIpEJ(),SimulationStoppingError);
+        auto deferred=ASMTdAngleIJx::With()->mbdClassNew();
+        ASSERT_TRUE(std::dynamic_pointer_cast<DAngleXIeJe>(deferred));
+        deferred->eFrmI=pair.first; deferred->eFrmJ=pair.second;
+        deferred->initializeLocally(); deferred->initializeGlobally(); deferred->postInput();
+        EXPECT_NEAR(deferred->value(),angle->value(),1e-14);
+        auto asmt=ASMTdAngleIJx::With()->mbdKineIeJeWith(pair.first,pair.second);
+        ASSERT_TRUE(std::dynamic_pointer_cast<DAngleXIeJe>(asmt));
+        asmt->initializeLocally(); asmt->initializeGlobally(); asmt->postInput();
+        EXPECT_NEAR(asmt->value(),angle->value(),1e-14);
+    }
+    auto qt=EndFrameqt::With("smallAngleQT"); qt->setMarkerFrame(i->getMarkerFrame());
+    auto t=EndFramet::With("smallAngleT"); t->setMarkerFrame(fixed->getMarkerFrame());
+    for(auto frame : {std::static_pointer_cast<EndFrame>(qt),std::static_pointer_cast<EndFrame>(t),f.frames[0]}) {
+        EXPECT_THROW(DAngleXIeJe::With(frame,j),SimulationStoppingError);
+        EXPECT_THROW(DAngleXIeJe::With(i,frame),SimulationStoppingError);
+    }
+    EXPECT_THROW(DAngleXIeJe::With(fixed,fixed),SimulationStoppingError);
+    EXPECT_THROW(DAngleXIeJe::With(nullptr,j),SimulationStoppingError);
+    EXPECT_THROW(DAngleXIeJe::With(i,nullptr),SimulationStoppingError);
+    auto unattached=DAngleXIeJe::With();
+    EXPECT_THROW(unattached->initializeLocally(),SimulationStoppingError);
+}
+
+TEST(DAngleX, AnalyticRotationThroughLifecycleUpdates) {
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    f.parts[0]->setqE(col({0,0,0,1}));
+    f.apply(f.state());
+    auto angle=DAngleXIeJe::With(i,j);
+    angle->initializeLocally(); angle->initializeGlobally();
+    double theta=-0.4;
+    for(auto phase : {&Item::postInput,&Item::prePosIC,&Item::postPosICIteration,
+        &Item::preVelIC,&Item::preAccIC,&Item::preStatic,&Item::postStaticIteration,
+        &Item::postDynPredictor,&Item::postDynCorrectorIteration,&Item::preDynOutput,
+        &Item::simUpdateAll}) {
+        f.parts[1]->setqE(col({std::sin(theta/2),0,0,std::cos(theta/2)}));
+        f.apply(f.state());
+        (angle.get()->*phase)();
+        // For a pure relative X rotation, -A23 = sin(theta), in radians
+        // to first order only; this quantity is not the finite rotation angle.
+        EXPECT_NEAR(angle->value(),std::sin(theta),1e-13);
+        theta+=0.17;
+    }
+}
+
+TEST(DAngleX, GradientsAndHessiansMatchIndependentScalarDifferences) {
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto fixed=marker(f.system->asmFrame,"smallAngleDerivativeFixed")->endFrames->at(0);
+    for(auto pair : {std::pair{i,j},std::pair{fixed,j},std::pair{i,fixed}}) {
+        auto angle=DAngleXIeJe::With(pair.first,pair.second);
+        angle->initializeLocally(); angle->initializeGlobally(); angle->postInput();
+        auto state=f.state();
+        const auto scalar=[&](FColDsptr q) {
+            f.apply(q);
+            // Independent defining expression from the updated endpoint axes.
+            return -pair.first->aAjOe(1)->dot(pair.second->aAjOe(2));
+        };
+        const double value=scalar(state);
+        angle->preVelIC(); EXPECT_NEAR(angle->value(),value,1e-13);
+        std::vector<size_t> columns;
+        std::vector<double> gradient;
+        std::vector<std::vector<double>> hessian;
+        for(size_t role=0;role<2;++role) {
+            if((role==0 ? pair.first : pair.second)==fixed) continue;
+            auto row=role==0 ? angle->pvaluepEI() : angle->pvaluepEJ();
+            for(size_t a=0;a<4;++a) {
+                columns.push_back(7*role+3+a); gradient.push_back(row->at(a));
+            }
+        }
+        for(size_t a=0;a<columns.size();++a) {
+            hessian.emplace_back();
+            const bool aI=columns[a]<7;
+            for(size_t b=0;b<columns.size();++b) {
+                const bool bI=columns[b]<7;
+                auto block=aI && bI ? angle->ppvaluepEIpEI() : !aI && !bI
+                    ? angle->ppvaluepEJpEJ() : angle->ppvaluepEIpEJ();
+                size_t u=columns[a]%7-3,v=columns[b]%7-3;
+                hessian.back().push_back(block->at(aI || !bI ? u : v)->at(aI || !bI ? v : u));
+            }
+        }
+        constexpr double h=1e-4;
+        for(size_t a=0;a<columns.size();++a) {
+            auto plus=state->copy(),minus=state->copy();
+            plus->atiplusNumber(columns[a],h); minus->atiplusNumber(columns[a],-h);
+            EXPECT_NEAR(gradient[a],(scalar(plus)-scalar(minus))/(2*h),2e-7);
+            for(size_t b=0;b<columns.size();++b) {
+                double numerical;
+                if(a==b) numerical=(scalar(plus)-2*value+scalar(minus))/(h*h);
+                else {
+                    auto pp=plus->copy(),pm=plus->copy(),mp=minus->copy(),mm=minus->copy();
+                    pp->atiplusNumber(columns[b],h); pm->atiplusNumber(columns[b],-h);
+                    mp->atiplusNumber(columns[b],h); mm->atiplusNumber(columns[b],-h);
+                    numerical=(scalar(pp)-scalar(pm)-scalar(mp)+scalar(mm))/(4*h*h);
+                }
+                EXPECT_NEAR(hessian[a][b],numerical,2e-6) << "columns " << columns[a] << ", " << columns[b];
+            }
+        }
+        f.apply(state);
+    }
+}
+
+TEST(DAngleY, ConstructionAndASMTFactories) {
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto fixed=marker(f.system->asmFrame,"smallYAngleFixed")->endFrames->at(0);
+    for(auto pair : {std::pair{i,j},std::pair{fixed,j},std::pair{i,fixed}}) {
+        auto angle=DAngleYIeJe::With(pair.first,pair.second);
+        auto cosine=angle->aA13IeJe;
+        const auto& expected=pair.first==fixed ? typeid(DirectionCosineIeJeq)
+            : pair.second==fixed ? typeid(DirectionCosineIeqJe) : typeid(DirectionCosineIeqJeq);
+        EXPECT_EQ(typeid(*cosine),expected);
+        EXPECT_EQ(cosine->owner,angle.get());
+        EXPECT_EQ(cosine->axisI,0);
+        EXPECT_EQ(cosine->axisJ,2);
+        angle->initializeLocally(); angle->initializeGlobally(); angle->postInput();
+        EXPECT_EQ(angle->pvaluepEI()==nullptr,pair.first==fixed);
+        EXPECT_EQ(angle->pvaluepEJ()==nullptr,pair.second==fixed);
+        if(pair.first==fixed) EXPECT_THROW(angle->ppvaluepEIpEI(),SimulationStoppingError);
+        if(pair.second==fixed) EXPECT_THROW(angle->ppvaluepEJpEJ(),SimulationStoppingError);
+        if(pair.first==fixed || pair.second==fixed)
+            EXPECT_THROW(angle->ppvaluepEIpEJ(),SimulationStoppingError);
+        auto deferred=ASMTdAngleIJy::With()->mbdClassNew();
+        ASSERT_TRUE(std::dynamic_pointer_cast<DAngleYIeJe>(deferred));
+        deferred->eFrmI=pair.first; deferred->eFrmJ=pair.second;
+        deferred->initializeLocally(); deferred->initializeGlobally(); deferred->postInput();
+        EXPECT_NEAR(deferred->value(),angle->value(),1e-14);
+        auto asmt=ASMTdAngleIJy::With()->mbdKineIeJeWith(pair.first,pair.second);
+        ASSERT_TRUE(std::dynamic_pointer_cast<DAngleYIeJe>(asmt));
+        asmt->initializeLocally(); asmt->initializeGlobally(); asmt->postInput();
+        EXPECT_NEAR(asmt->value(),angle->value(),1e-14);
+    }
+    auto qt=EndFrameqt::With("smallYAngleQT"); qt->setMarkerFrame(i->getMarkerFrame());
+    auto t=EndFramet::With("smallYAngleT"); t->setMarkerFrame(fixed->getMarkerFrame());
+    for(auto frame : {std::static_pointer_cast<EndFrame>(qt),std::static_pointer_cast<EndFrame>(t),f.frames[0]}) {
+        EXPECT_THROW(DAngleYIeJe::With(frame,j),SimulationStoppingError);
+        EXPECT_THROW(DAngleYIeJe::With(i,frame),SimulationStoppingError);
+    }
+    EXPECT_THROW(DAngleYIeJe::With(fixed,fixed),SimulationStoppingError);
+    EXPECT_THROW(DAngleYIeJe::With(nullptr,j),SimulationStoppingError);
+    EXPECT_THROW(DAngleYIeJe::With(i,nullptr),SimulationStoppingError);
+    auto unattached=DAngleYIeJe::With();
+    EXPECT_THROW(unattached->initializeLocally(),SimulationStoppingError);
+}
+
+TEST(DAngleY, AnalyticRotationThroughLifecycleUpdates) {
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    f.parts[0]->setqE(col({0,0,0,1}));
+    f.apply(f.state());
+    auto angle=DAngleYIeJe::With(i,j);
+    angle->initializeLocally(); angle->initializeGlobally();
+    double theta=-0.4;
+    for(auto phase : {&Item::postInput,&Item::prePosIC,&Item::postPosICIteration,
+        &Item::preVelIC,&Item::preAccIC,&Item::preStatic,&Item::postStaticIteration,
+        &Item::postDynPredictor,&Item::postDynCorrectorIteration,&Item::preDynOutput,
+        &Item::simUpdateAll}) {
+        f.parts[1]->setqE(col({0,std::sin(theta/2),0,std::cos(theta/2)}));
+        f.apply(f.state());
+        (angle.get()->*phase)();
+        // For a pure relative Y rotation, A13 = sin(theta), in radians
+        // to first order only; this quantity is not the finite rotation angle.
+        EXPECT_NEAR(angle->value(),std::sin(theta),1e-13);
+        theta+=0.17;
+    }
+}
+
+TEST(DAngleY, GradientsAndHessiansMatchIndependentScalarDifferences) {
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto fixed=marker(f.system->asmFrame,"smallYAngleDerivativeFixed")->endFrames->at(0);
+    for(auto pair : {std::pair{i,j},std::pair{fixed,j},std::pair{i,fixed}}) {
+        auto angle=DAngleYIeJe::With(pair.first,pair.second);
+        angle->initializeLocally(); angle->initializeGlobally(); angle->postInput();
+        auto state=f.state();
+        const auto scalar=[&](FColDsptr q) {
+            f.apply(q);
+            // Independent defining expression from the updated endpoint axes.
+            return pair.first->aAjOe(0)->dot(pair.second->aAjOe(2));
+        };
+        const double value=scalar(state);
+        angle->preVelIC(); EXPECT_NEAR(angle->value(),value,1e-13);
+        std::vector<size_t> columns;
+        std::vector<double> gradient;
+        std::vector<std::vector<double>> hessian;
+        for(size_t role=0;role<2;++role) {
+            if((role==0 ? pair.first : pair.second)==fixed) continue;
+            auto row=role==0 ? angle->pvaluepEI() : angle->pvaluepEJ();
+            for(size_t a=0;a<4;++a) {
+                columns.push_back(7*role+3+a); gradient.push_back(row->at(a));
+            }
+        }
+        for(size_t a=0;a<columns.size();++a) {
+            hessian.emplace_back();
+            const bool aI=columns[a]<7;
+            for(size_t b=0;b<columns.size();++b) {
+                const bool bI=columns[b]<7;
+                auto block=aI && bI ? angle->ppvaluepEIpEI() : !aI && !bI
+                    ? angle->ppvaluepEJpEJ() : angle->ppvaluepEIpEJ();
+                size_t u=columns[a]%7-3,v=columns[b]%7-3;
+                hessian.back().push_back(block->at(aI || !bI ? u : v)->at(aI || !bI ? v : u));
+            }
+        }
+        constexpr double h=1e-4;
+        for(size_t a=0;a<columns.size();++a) {
+            auto plus=state->copy(),minus=state->copy();
+            plus->atiplusNumber(columns[a],h); minus->atiplusNumber(columns[a],-h);
+            EXPECT_NEAR(gradient[a],(scalar(plus)-scalar(minus))/(2*h),2e-7);
+            for(size_t b=0;b<columns.size();++b) {
+                double numerical;
+                if(a==b) numerical=(scalar(plus)-2*value+scalar(minus))/(h*h);
+                else {
+                    auto pp=plus->copy(),pm=plus->copy(),mp=minus->copy(),mm=minus->copy();
+                    pp->atiplusNumber(columns[b],h); pm->atiplusNumber(columns[b],-h);
+                    mp->atiplusNumber(columns[b],h); mm->atiplusNumber(columns[b],-h);
+                    numerical=(scalar(pp)-scalar(pm)-scalar(mp)+scalar(mm))/(4*h*h);
+                }
+                EXPECT_NEAR(hessian[a][b],numerical,2e-6) << "columns " << columns[a] << ", " << columns[b];
+            }
+        }
+        f.apply(state);
+    }
+}
+
+// Distance consumes endpoint specialization through its shared world displacement.
+TEST(Distance, AnalyticNormDerivativesAndFailedUpdateRecovery) {
+    DisplacementFixture f;
+    for(size_t n=0;n<3;++n) {
+        f.parts[n]->setqE(col({0,0,0,1})); f.parts[n]->setqX(col({0,0,0}));
+        f.frames[n]->getMarkerFrame()->rpmp=col({0,0,0});
+    }
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto c=DistIeJe::With(i,j);
+    EXPECT_THROW(c->value(),SimulationStoppingError);
+    systemLifecycle(c->dispIeJeO,&Item::initializeGlobally);
+    f.parts[1]->setqX(col({3,4,0})); systemLifecycle(c->dispIeJeO); c->simUpdateAll();
+    EXPECT_NEAR(c->value(),5,1e-12);
+    const double u[]={0.6,0.8,0};
+    auto g=c->pvaluepXJ(); auto h=c->ppvaluepXJpXJ();
+    auto mixed=c->ppvaluepXIpXJ(); auto du=c->puIeJeOpXJ();
+    for(size_t a=0;a<3;++a) {
+        EXPECT_NEAR(g->at(a),u[a],1e-12);
+        EXPECT_NEAR(c->pvaluepXI()->at(a),-u[a],1e-12);
+        for(size_t b=0;b<3;++b) {
+            const double expected=((a==b ? 1.0 : 0.0)-u[a]*u[b])/5;
+            EXPECT_NEAR(h->at(a)->at(b),expected,1e-12);
+            EXPECT_NEAR(mixed->at(a)->at(b),-expected,1e-12);
+            EXPECT_NEAR(du->at(a)->at(b),expected,1e-12);
+        }
+    }
+    EXPECT_DOUBLE_EQ(c->pvaluept(),0);
+    EXPECT_DOUBLE_EQ(c->ppvalueptpt(),0);
+    f.parts[1]->setqX(col({0,0,0})); systemLifecycle(c->dispIeJeO);
+    EXPECT_THROW(c->simUpdateAll(),SimulationStoppingError);
+    EXPECT_FALSE(c->uIeJeO); EXPECT_FALSE(c->muIeJeO);
+    EXPECT_THROW(c->value(),SimulationStoppingError);
+    EXPECT_THROW(c->pvaluepXI(),SimulationStoppingError);
+    EXPECT_THROW(c->ppvaluepEIpEJ(),SimulationStoppingError);
+    EXPECT_THROW(c->puIeJeOpXJ(),SimulationStoppingError);
+    EXPECT_THROW(c->pvaluept(),SimulationStoppingError);
+    f.parts[1]->setqX(col({3,4,0})); systemLifecycle(c->dispIeJeO); c->simUpdateAll();
+    EXPECT_NEAR(c->value(),5,1e-12);
+}
+
+TEST(Distance, FactoryCompositionAndFrameRestrictions) {
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0),j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto fixed=marker(f.system->asmFrame,"distanceFixed")->endFrames->at(0);
+    for(auto pair : {std::pair{i,j},std::pair{fixed,j},std::pair{i,fixed}}) {
+        auto c=DistIeJe::With(pair.first,pair.second);
+        EXPECT_EQ(typeid(*c),typeid(DistIeJe));
+        EXPECT_EQ(c->dispIeJeO->owner,c.get());
+        const auto& expected=pair.first==fixed ? typeid(DispIeJeqO) : pair.second==fixed ? typeid(DispIeqJeO) : typeid(DispIeqJeqO);
+        EXPECT_EQ(typeid(*c->dispIeJeO),expected);
+        systemLifecycle(c->dispIeJeO,&Item::initializeGlobally); systemLifecycle(c->dispIeJeO); c->simUpdateAll();
+        EXPECT_EQ(c->pvaluepXI()==nullptr,pair.first==fixed);
+        EXPECT_EQ(c->pvaluepEI()==nullptr,pair.first==fixed);
+        EXPECT_EQ(c->pvaluepXJ()==nullptr,pair.second==fixed);
+        EXPECT_EQ(c->pvaluepEJ()==nullptr,pair.second==fixed);
+        EXPECT_EQ(c->ppvaluepEIpEJ()==nullptr,pair.first==fixed || pair.second==fixed);
+    }
+    auto qt=EndFrameqt::With("distanceQT"); qt->setMarkerFrame(i->getMarkerFrame());
+    auto t=EndFramet::With("distanceT"); t->setMarkerFrame(fixed->getMarkerFrame());
+    EXPECT_NO_THROW(DistIeJe::With(qt,j));
+    EXPECT_NO_THROW(DistIeJe::With(t,j));
+    EXPECT_THROW(DistIeJe::With(qt,fixed),SimulationStoppingError);
+    EXPECT_THROW(DistIeJe::With(i,qt),SimulationStoppingError);
+    EXPECT_THROW(DistIeJe::With(i,t),SimulationStoppingError);
+    EXPECT_THROW(DistIeJe::With(fixed,fixed),SimulationStoppingError);
+    EXPECT_THROW(DistIeJe::With(f.frames[0],j),SimulationStoppingError);
+    EXPECT_THROW(DistIeJe::With(i,f.frames[1]),SimulationStoppingError);
+    EXPECT_THROW(DistIeJe::With(nullptr,j),SimulationStoppingError);
+    EXPECT_THROW(DistIeJe::With(i,nullptr),SimulationStoppingError);
+}
+
+TEST(Distance, GradientsDirectionsAndAllHessianBlocksMatchIndependentDifferences) {
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0),j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto fixed=marker(f.system->asmFrame,"distanceDerivativeFixed")->endFrames->at(0);
+    auto support=marker(f.parts[0]->partFrame,"distanceSharedBody"); support->rpmp=col({1,0.4,-0.2});
+    auto shared=support->endFrames->at(0);
+    f.parts[0]->initializeLocally(); f.parts[0]->initializeGlobally(); f.parts[0]->postPosICIteration();
+    const auto state=f.state();
+    using Hessian=FMatDsptr(DistIeJe::*)();
+    struct Block {size_t a,b; Hessian getter;};
+    const Block blocks[]={
+        {0,0,&DistIeJe::ppvaluepXIpXI},{0,1,&DistIeJe::ppvaluepXIpEI},{1,1,&DistIeJe::ppvaluepEIpEI},
+        {0,2,&DistIeJe::ppvaluepXIpXJ},{0,3,&DistIeJe::ppvaluepXIpEJ},{1,2,&DistIeJe::ppvaluepEIpXJ},
+        {1,3,&DistIeJe::ppvaluepEIpEJ},{2,2,&DistIeJe::ppvaluepXJpXJ},{2,3,&DistIeJe::ppvaluepXJpEJ},
+        {3,3,&DistIeJe::ppvaluepEJpEJ}};
+    for(auto pair : {std::pair{i,j},std::pair{fixed,j},std::pair{i,fixed},std::pair{i,shared}}) {
+        auto c=DistIeJe::With(pair.first,pair.second);
+        systemLifecycle(c->dispIeJeO,&Item::initializeGlobally);
+        auto update=[&](FColDsptr q) {f.apply(q); systemLifecycle(c->dispIeJeO); c->simUpdateAll();};
+        // Reference values come directly from independently updated endpoint positions.
+        auto length=[&](FColDsptr q) {update(q); return pair.second->rOeO->minusFullColumn(pair.first->rOeO)->length();};
+        update(state);
+        const double h=1e-6;
+        for(size_t body=0;body<3;++body) for(size_t q=0;q<7;++q) {
+            auto frame=f.parts[body]->partFrame.get(); const size_t column=q<3 ? q : q-3;
+            auto g=q<3 ? c->pvaluepX(frame) : c->pvaluepE(frame);
+            auto du=q<3 ? c->puIeJeOpX(frame) : c->puIeJeOpE(frame);
+            auto plus=state->copy(),minus=state->copy(); plus->at(7*body+q)+=h; minus->at(7*body+q)-=h;
+            const double vp=length(plus); auto up=pair.second->rOeO->minusFullColumn(pair.first->rOeO)->times(1.0/vp);
+            const double vm=length(minus); auto um=pair.second->rOeO->minusFullColumn(pair.first->rOeO)->times(1.0/vm);
+            EXPECT_NEAR(g ? g->at(column) : 0,(vp-vm)/(2*h),3e-8);
+            for(size_t k=0;k<3;++k) EXPECT_NEAR(du ? du->at(k)->at(column) : 0,(up->at(k)-um->at(k))/(2*h),3e-8);
+            update(state);
+        }
+        // Independent endpoint roles share coordinates in the shared-body case;
+        // that case is checked above through the summed body query instead.
+        if(pair.second==shared) continue;
+        const size_t offsets[]={0,3,7,10}, sizes[]={3,4,3,4};
+        const bool active[]={pair.first!=fixed,pair.first!=fixed,pair.second!=fixed,pair.second!=fixed};
+        const double hh=2e-4;
+        for(const auto& block : blocks) {
+            auto exact=(c.get()->*block.getter)();
+            if(!active[block.a] || !active[block.b]) {EXPECT_FALSE(exact); continue;}
+            ASSERT_TRUE(exact);
+            for(size_t a=0;a<sizes[block.a];++a) for(size_t b=0;b<sizes[block.b];++b) {
+                SCOPED_TRACE(::testing::Message()<<block.a<<","<<block.b<<":"<<a<<","<<b);
+                const size_t qa=offsets[block.a]+a,qb=offsets[block.b]+b;
+                auto pp=state->copy(),pm=state->copy(),mp=state->copy(),mm=state->copy();
+                pp->at(qa)+=hh; pp->at(qb)+=hh; pm->at(qa)+=hh; pm->at(qb)-=hh;
+                mp->at(qa)-=hh; mp->at(qb)+=hh; mm->at(qa)-=hh; mm->at(qb)-=hh;
+                const double numerical=(length(pp)-length(pm)-length(mp)+length(mm))/(4*hh*hh);
+                EXPECT_NEAR(exact->at(a)->at(b),numerical,2e-6);
+            }
+            update(state);
+        }
+    }
+}
+
+TEST(Distance, PrescribedTimeDerivativesFollowNormChainRule) {
+    for(bool movingBody : {false,true}) {
+        DisplacementFixture f;
+        auto groundSupport=marker(f.system->asmFrame,"distancePrescribedGround");
+        auto support=movingBody ? f.frames[0]->getMarkerFrame() : groundSupport.get();
+        EndFrmsptr i=movingBody ? std::static_pointer_cast<EndFrame>(EndFrameqt::With("distanceQT"))
+                               : std::static_pointer_cast<EndFrame>(EndFramet::With("distanceT"));
+        i->setMarkerFrame(support);
+        auto zero=Constant::With(0),one=Constant::With(0.3);
+        auto expression=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{
+            Symbolic::times(f.system->time,f.system->time),Symbolic::times(one,f.system->time),zero});
+        if(movingBody) std::dynamic_pointer_cast<EndFrameqt>(i)->rmemBlks=expression;
+        else std::dynamic_pointer_cast<EndFramet>(i)->rmemBlks=expression;
+        i->initializeLocally(); i->initializeGlobally();
+        auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        auto c=DistIeJe::With(i,j); systemLifecycle(c->dispIeJeO,&Item::initializeGlobally);
+        auto update=[&](double time) {f.system->mbdTimeValue(time); systemLifecycle(c->dispIeJeO); c->simUpdateAll();};
+        auto length=[&](double time) {update(time); return j->rOeO->minusFullColumn(i->rOeO)->length();};
+        const std::array<FRowDsptr(DistIeJe::*)(),4> gs={&DistIeJe::pvaluepXI,&DistIeJe::pvaluepEI,&DistIeJe::pvaluepXJ,&DistIeJe::pvaluepEJ};
+        const std::array<FRowDsptr(DistIeJe::*)(),4> mts={&DistIeJe::ppvaluepXIpt,&DistIeJe::ppvaluepEIpt,&DistIeJe::ppvaluepXJpt,&DistIeJe::ppvaluepEJpt};
+        for(double time : {0.2,0.8}) {
+            update(time); const double first=c->pvaluept(),second=c->ppvalueptpt(),h=2e-4;
+            const double vp=length(time+h),vm=length(time-h),v=length(time);
+            EXPECT_NEAR(first,(vp-vm)/(2*h),3e-7);
+            EXPECT_NEAR(second,(vp-2*v+vm)/(h*h),2e-6);
+            for(size_t block=0;block<4;++block) {
+                auto exact=(c.get()->*mts[block])();
+                // A smaller step avoids second-order truncation error in mixed derivatives.
+                const double mixedStep=1e-5;
+                update(time+mixedStep); auto gp=(c.get()->*gs[block])();
+                update(time-mixedStep); auto gm=(c.get()->*gs[block])();
+                if(exact) for(size_t q=0;q<exact->size();++q) EXPECT_NEAR(exact->at(q),(gp->at(q)-gm->at(q))/(2*mixedStep),3e-8);
+                else {EXPECT_FALSE(gp); EXPECT_FALSE(gm);}
+                update(time);
+            }
+        }
+    }
+}
+
+TEST(Distance, SystemSchedulesSharedDisplacementWithoutNestedUpdates) {
+    for(bool withForces : {false,true}) {
+        DisplacementFixture f;
+        auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0),j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        auto world=std::make_shared<CountedWorldDisplacement<DispIeqJeqO>>(i,j);
+        world->initialize(); world->owner=f.system.get(); f.system->dispIeJeOs->push_back(world);
+        auto c=DistIeJe::With(i,j); c->owner=f.system.get(); c->useUniqueDispIeJeO(); c->initializeLocally();
+        ASSERT_EQ(c->dispIeJeO,world);
+        auto consumer=JointIJ::With(); f.system->addJoint(consumer);
+        f.system->initializeGlobally();
+        const std::array<void(Item::*)(),6> phases={&Item::postInput,&Item::postPosICIteration,
+            &Item::preVelIC,&Item::preAccIC,&Item::postDynCorrectorIteration,&Item::preDynOutput};
+        for(size_t n=0;n<phases.size();++n) {
+            f.parts[1]->setqX(col({2+double(n),1,3}));
+            world->updates=world->calculations=0; bool reached=false;
+            const auto dispatch=[&](auto item) {
+                (item.get()->*phases[n])();
+                if(item.get()==consumer.get()) {
+                    reached=true; (c.get()->*phases[n])();
+                    EXPECT_NEAR(c->value(),j->rOeO->minusFullColumn(i->rOeO)->length(),1e-12);
+                    EXPECT_EQ(world->updates,1u); EXPECT_EQ(world->calculations,1u);
+                }
+            };
+            if(withForces) f.system->partsJointsMotionsLimitsForcesTorquesDo(dispatch);
+            else f.system->partsJointsMotionsLimitsDo(dispatch);
+            EXPECT_TRUE(reached); EXPECT_EQ(world->updates,1u); EXPECT_EQ(world->calculations,1u);
+        }
+    }
+}
+
+TEST(Distance, ConstraintAndInlineForceConsumeSharedScheduledResults) {
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0),j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto constraint=DistanceConstraintIeJe::With(i,j);
+    constraint->aConstant=0.7;
+    auto joint=JointIJ::With(); f.system->addJoint(joint); joint->addConstraint(constraint);
+    auto force=ForceTorqueInLine::With(i,j); f.system->addForceTorque(force);
+    force->setTension(Constant::With(2)); force->setTwist(Constant::With(0));
+    f.system->initializeLocally();
+    ASSERT_EQ(constraint->distIeJe->dispIeJeO,force->distIeJe->dispIeJeO);
+    ASSERT_EQ(force->dispIeJeO,force->distIeJe->dispIeJeO);
+    f.system->initializeGlobally();
+    for(auto phase : {&Item::postInput,&Item::postPosICIteration,&Item::preVelIC,&Item::preAccIC,
+                      &Item::postDynCorrectorIteration,&Item::preDynOutput}) {
+        f.parts[1]->setqX(col({2,1,3}));
+        f.system->partsJointsMotionsLimitsForcesTorquesDo([&](auto item) {(item.get()->*phase)();});
+        const auto r=j->rOeO->minusFullColumn(i->rOeO); const double d=r->length(); auto u=r->times(1.0/d);
+        EXPECT_NEAR(constraint->aG,d-0.7,1e-12);
+        for(size_t k=0;k<3;++k) {
+            EXPECT_NEAR(constraint->pGpXJ->at(k),u->at(k),1e-12);
+            EXPECT_NEAR(force->aFIeO->at(k),2*u->at(k),1e-12);
+            EXPECT_NEAR(force->aFJeO->at(k),-2*u->at(k),1e-12);
+            for(size_t q=0;q<3;++q) {
+                const double expected=((k==q ? 1.0 : 0.0)-u->at(k)*u->at(q))/d;
+                EXPECT_NEAR(constraint->ppGpXJpXJ->at(k)->at(q),expected,1e-12);
+                EXPECT_NEAR(force->pFIeOpXJ->at(k)->at(q),2*expected,1e-12);
+            }
+        }
+    }
+}
+
+namespace {
+    FColDsptr independentIe(EndFrmsptr i,EndFrmsptr j) {
+        return i->aAOe->transposeTimesFullColumn(j->rOeO->minusFullColumn(i->rOeO));
+    }
+
+    // All ten Hessian blocks, including finite differences outside normalized qE.
+    template<class Quantity,class Reference>
+    void checkIeOrPlanarDerivatives(DisplacementFixture& f,std::shared_ptr<Quantity> c,
+                                    std::shared_ptr<DispIeJeIe> v,Reference reference) {
+        const auto state=f.state();
+        using Scalar=KinematicScalarIeJe;
+        const std::array<FRowDsptr(Scalar::*)(),4> first={&Scalar::pvaluepXI,&Scalar::pvaluepEI,&Scalar::pvaluepXJ,&Scalar::pvaluepEJ};
+        struct Block {size_t a,b; FMatDsptr(Scalar::*getter)();};
+        const Block second[]={
+            {0,0,&Scalar::ppvaluepXIpXI},{0,1,&Scalar::ppvaluepXIpEI},{1,1,&Scalar::ppvaluepEIpEI},
+            {0,2,&Scalar::ppvaluepXIpXJ},{0,3,&Scalar::ppvaluepXIpEJ},{1,2,&Scalar::ppvaluepEIpXJ},
+            {1,3,&Scalar::ppvaluepEIpEJ},{2,2,&Scalar::ppvaluepXJpXJ},{2,3,&Scalar::ppvaluepXJpEJ},
+            {3,3,&Scalar::ppvaluepEJpEJ}};
+        const size_t widths[]={3,4,3,4}, offsets[]={0,3,7,10};
+        const bool active[]={v->eFrmI->has_qX(),v->eFrmI->has_qX(),v->eFrmJ->has_qX(),v->eFrmJ->has_qX()};
+        auto update=[&](FColDsptr q) {f.apply(q); systemLifecycle(v); c->simUpdateAll();};
+        auto value=[&](FColDsptr q) {update(q); return reference();};
+        update(state); EXPECT_NEAR(c->value(),reference(),1e-12);
+        const double h=1e-6,hh=2e-4;
+        for(size_t block=0;block<4;++block) {
+            auto exact=(c.get()->*first[block])();
+            if(!active[block]) {EXPECT_FALSE(exact); continue;}
+            ASSERT_TRUE(exact);
+            for(size_t q=0;q<widths[block];++q) {
+                auto plus=state->copy(),minus=state->copy(); plus->at(offsets[block]+q)+=h; minus->at(offsets[block]+q)-=h;
+                EXPECT_NEAR(exact->at(q),(value(plus)-value(minus))/(2*h),3e-8);
+            }
+            update(state);
+        }
+        for(const auto& block : second) {
+            auto exact=(c.get()->*block.getter)();
+            if(!active[block.a] || !active[block.b]) {EXPECT_FALSE(exact); continue;}
+            ASSERT_TRUE(exact);
+            for(size_t a=0;a<widths[block.a];++a) for(size_t b=0;b<widths[block.b];++b) {
+                SCOPED_TRACE(::testing::Message()<<block.a<<","<<block.b<<":"<<a<<","<<b);
+                const size_t qa=offsets[block.a]+a,qb=offsets[block.b]+b;
+                auto pp=state->copy(),pm=state->copy(),mp=state->copy(),mm=state->copy();
+                pp->at(qa)+=hh; pp->at(qb)+=hh; pm->at(qa)+=hh; pm->at(qb)-=hh;
+                mp->at(qa)-=hh; mp->at(qb)+=hh; mm->at(qa)-=hh; mm->at(qb)-=hh;
+                EXPECT_NEAR(exact->at(a)->at(b),(value(pp)-value(pm)-value(mp)+value(mm))/(4*hh*hh),3e-6);
+            }
+            update(state);
+        }
+    }
+}
+
+TEST(OrbitAngle, GradientsAndAllTenHessiansMatchIndependentEndpointExpression) {
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0),j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto fixed=marker(f.system->asmFrame,"orbitFixed")->endFrames->at(0);
+    auto orientation=EulerParameters<double>::With({0.2,-0.1,0.3,0.9});
+    orientation->normalizeSelf(); orientation->calcABC(); fixed->getMarkerFrame()->aApm=orientation->aA;
+    for(auto pair : {std::pair{i,j},std::pair{i,fixed},std::pair{fixed,j}}) {
+        auto c=OrbitAngleZIeJe::With(pair.first,pair.second); c->owner=f.system.get();
+        c->useUniqueDispIeJeO(); c->useUniqueDispIeJeKe(); c->initializeLocally();
+        EXPECT_EQ(typeid(*c),typeid(OrbitAngleZIeJe));
+        ASSERT_EQ(c->xIeJeIe->dispIeJeIe,c->yIeJeIe->dispIeJeIe);
+        auto v=c->xIeJeIe->dispIeJeIe;
+        systemLifecycle(v,&Item::initializeGlobally);
+        // Keep the independent atan2 reference on the same continuous branch.
+        auto r=independentIe(pair.first,pair.second); c->thez=std::atan2(r->at(1),r->at(0));
+        checkIeOrPlanarDerivatives(f,c,v,[&]() {
+            auto r=independentIe(pair.first,pair.second); return std::atan2(r->at(1),r->at(0));
+        });
+    }
+    EXPECT_THROW(OrbitAngleZIeJe::With(nullptr,j),SimulationStoppingError);
+    EXPECT_THROW(OrbitAngleZIeJe::With(fixed,fixed),SimulationStoppingError);
+    EXPECT_THROW(OrbitAngleZIeJe::With(f.frames[0],j),SimulationStoppingError);
+    auto qt=EndFrameqt::With("orbitQT"); qt->setMarkerFrame(i->getMarkerFrame());
+    auto t=EndFramet::With("orbitT"); t->setMarkerFrame(fixed->getMarkerFrame());
+    for(auto pair : {std::pair<EndFrmsptr,EndFrmsptr>{qt,j},{i,qt},{t,j},{i,t}})
+        EXPECT_THROW(OrbitAngleZIeJe::With(pair.first,pair.second),SimulationStoppingError);
+    // Frameless construction defers the owned components until endpoint assignment.
+    auto deferred=std::make_shared<OrbitAngleZIeJe>(); deferred->initialize();
+    deferred->eFrmI=i; deferred->eFrmJ=j; deferred->initializeLocally();
+    EXPECT_TRUE(deferred->xIeJeIe); EXPECT_TRUE(deferred->yIeJeIe);
+}
+
+TEST(OrbitAngle, AnalyticDerivativesRevolutionsAndSingularityRecovery) {
+    DisplacementFixture f;
+    for(size_t n=0;n<2;++n) {
+        f.parts[n]->setqE(col({0,0,0,1})); f.parts[n]->setqX(col({0,0,0}));
+        f.frames[n]->getMarkerFrame()->rpmp=col({0,0,0});
+    }
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0),j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto c=OrbitAngleZIeJe::With(i,j); c->owner=f.system.get();
+    c->useUniqueDispIeJeO(); c->useUniqueDispIeJeKe(); c->initializeLocally();
+    auto update=[&](double x,double y,double z=0.0) {
+        f.parts[1]->setqX(col({x,y,z})); systemLifecycle(c->xIeJeIe->dispIeJeIe);
+    };
+    systemLifecycle(c->xIeJeIe->dispIeJeIe,&Item::initializeGlobally);
+    EXPECT_THROW(c->value(),SimulationStoppingError);
+    EXPECT_THROW(c->pvaluepXI(),SimulationStoppingError);
+    update(3,4); c->postInput();
+    EXPECT_NEAR(c->value(),std::atan2(4.0,3.0),1e-12);
+    auto g=c->pvaluepXJ();
+    auto h=c->ppvaluepXJpXJ();
+    EXPECT_NEAR(g->at(0),-4.0/25,1e-12); EXPECT_NEAR(g->at(1),3.0/25,1e-12); EXPECT_EQ(g->at(2),0);
+    EXPECT_NEAR(h->at(0)->at(0),24.0/625,1e-12);
+    EXPECT_NEAR(h->at(0)->at(1),7.0/625,1e-12);
+    EXPECT_NEAR(h->at(1)->at(1),-24.0/625,1e-12);
+    for(int n=0;n<=90;++n) {
+        const double angle=0.2*n; update(std::cos(angle),std::sin(angle)); c->postPosICIteration();
+        EXPECT_NEAR(c->value(),angle,2e-12);
+    }
+    for(int n=90;n>=-40;--n) {
+        const double angle=0.2*n; update(std::cos(angle),std::sin(angle)); c->postDynCorrectorIteration();
+        EXPECT_NEAR(c->value(),angle,2e-12);
+    }
+    const double history=c->thez;
+    update(0,0,12); EXPECT_THROW(c->simUpdateAll(),SimulationStoppingError);
+    EXPECT_THROW(c->value(),SimulationStoppingError);
+    EXPECT_THROW(c->pvaluepEI(),SimulationStoppingError);
+    EXPECT_THROW(c->ppvaluepEIpEJ(),SimulationStoppingError); EXPECT_EQ(c->thez,history);
+    update(std::cos(history),std::sin(history)); c->simUpdateAll(); EXPECT_NEAR(c->value(),history,1e-12);
+    update(std::numeric_limits<double>::quiet_NaN(),0);
+    EXPECT_THROW(c->postInput(),SimulationStoppingError);
+    EXPECT_THROW(c->value(),SimulationStoppingError);
+    update(std::cos(history),std::sin(history)); c->simUpdateAll(); EXPECT_NEAR(c->value(),history,1e-12);
+}
+
+TEST(OrbitAngle, SharedBodyQueriesSumBothEndpointRoles) {
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto support=marker(f.parts[0]->partFrame,"orbitShared"); support->rpmp=col({0.8,0.4,-0.3});
+    auto j=support->endFrames->at(0);
+    f.parts[0]->initializeLocally(); f.parts[0]->initializeGlobally(); f.parts[0]->postPosICIteration();
+    auto c=OrbitAngleZIeJe::With(i,j); c->owner=f.system.get();
+    c->useUniqueDispIeJeO(); c->useUniqueDispIeJeKe(); c->initializeLocally();
+    systemLifecycle(c->xIeJeIe->dispIeJeIe,&Item::initializeGlobally);
+    systemLifecycle(c->xIeJeIe->dispIeJeIe); c->simUpdateAll();
+    auto dx=c->pvaluepX(f.parts[0]->partFrame.get()),de=c->pvaluepE(f.parts[0]->partFrame.get());
+    EXPECT_NEAR(dx->maxMagnitude(),0,1e-12);
+    EXPECT_FALSE(c->pvaluepE(f.parts[1]->partFrame.get()));
+    const auto state=f.state(); const double h=1e-6;
+    for(size_t q=0;q<7;++q) {
+        auto p=state->copy(),m=state->copy(); p->at(q)+=h; m->at(q)-=h;
+        f.apply(p); auto rp=independentIe(i,j); f.apply(m); auto rm=independentIe(i,j);
+        const double numerical=std::remainder(std::atan2(rp->at(1),rp->at(0))-std::atan2(rm->at(1),rm->at(0)),2*std::numbers::pi)/(2*h);
+        EXPECT_NEAR(q<3 ? dx->at(q) : de->at(q-3),numerical,3e-8);
+    }
+}
+
+TEST(OrbitAngle, GearConsumerAndBothTraversalsUpdateSharedDisplacementsExactlyOnce) {
+    for(bool withForces : {false,true}) {
+        DisplacementFixture f;
+        auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0),j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        auto world=std::make_shared<CountedWorldDisplacement<DispIeqJeqO>>(i,j);
+        auto local=std::make_shared<CountedWorldDisplacement<DispIeqJeqIeq>>(i,j);
+        world->initialize(); world->owner=f.system.get(); f.system->dispIeJeOs->push_back(world);
+        local->initialize(); f.system->useUniqueDispIeJeIe(local);
+        auto c=GearConstraintIeJe::With(i,j); c->radiusI=2; c->radiusJ=3; c->aConstant=0.7;
+        auto joint=JointIJ::With(); f.system->addJoint(joint); joint->addConstraint(c);
+        f.system->initializeLocally(); f.system->initializeGlobally();
+        auto orbit=c->orbitIeJe;
+        EXPECT_EQ(orbit->xIeJeIe->dispIeJeIe,local); EXPECT_EQ(orbit->yIeJeIe->dispIeJeIe,local);
+        EXPECT_EQ(local->dispIeJeO,world); EXPECT_EQ(local->owner,f.system.get()); EXPECT_EQ(world->owner,f.system.get());
+        EXPECT_EQ(world->initializations,1u); EXPECT_EQ(local->initializations,1u);
+        for(auto phase : {&Item::postInput,&Item::prePosIC,&Item::postPosICIteration,&Item::preVelIC,&Item::preAccIC,
+                          &Item::preStatic,&Item::postStaticIteration,&Item::postDynPredictor,
+                          &Item::postDynCorrectorIteration,&Item::preDynOutput}) {
+            f.parts[0]->setqE(col({0.1,-0.2,0.3,0.9})); f.parts[1]->setqX(col({2,1,3}));
+            world->updates=world->calculations=local->updates=local->calculations=0;
+            bool reached=false;
+            const auto dispatch=[&](auto item) {
+                if(item.get()==local.get()) EXPECT_EQ(world->updates,1u);
+                (item.get()->*phase)();
+                if(item==joint) {
+                    reached=true;
+                    auto r=independentIe(i,j),s=independentIe(j,i);
+                    const double a=std::atan2(r->at(1),r->at(0)),b=std::atan2(s->at(1),s->at(0));
+                    EXPECT_NEAR(std::remainder(orbit->value()-a,2*std::numbers::pi),0,1e-12);
+                    EXPECT_NEAR(std::remainder(c->orbitJeIe->value()-b,2*std::numbers::pi),0,1e-12);
+                    EXPECT_NEAR(c->aG,c->orbitJeIe->value()+(2.0/3)*orbit->value()-0.7,1e-12);
+                    EXPECT_EQ(local->updates,1u); EXPECT_EQ(local->calculations,1u);
+                }
+            };
+            if(withForces) f.system->partsJointsMotionsLimitsForcesTorquesDo(dispatch);
+            else f.system->partsJointsMotionsLimitsDo(dispatch);
+            EXPECT_TRUE(reached); EXPECT_EQ(world->updates,1u); EXPECT_EQ(world->calculations,1u);
+            EXPECT_EQ(local->updates,1u); EXPECT_EQ(local->calculations,1u);
+        }
+        // prePosIC retires equation numbers; restore this fixture's state layout.
+        for(size_t n=0;n<3;++n) {
+            f.parts[n]->iqX(7*n); f.parts[n]->iqE(7*n+3); f.frames[n]->parameterIndex(21+n);
+        }
+        // Check the consumer's assembled derivatives against the gear expression.
+        const auto state=f.state(); const double h=1e-6;
+        const std::array<FRowDsptr,4> gradients={c->pGpXI,c->pGpEI,c->pGpXJ,c->pGpEJ};
+        const size_t widths[]={3,4,3,4},offsets[]={0,3,7,10};
+        const auto reference=[&](FColDsptr q) {
+            f.apply(q); auto r=independentIe(i,j),s=independentIe(j,i);
+            return std::atan2(s->at(1),s->at(0))+(2.0/3)*std::atan2(r->at(1),r->at(0))-0.7;
+        };
+        for(size_t block=0;block<4;++block) for(size_t a=0;a<widths[block];++a) {
+            auto p=state->copy(),m=state->copy(); p->at(offsets[block]+a)+=h; m->at(offsets[block]+a)-=h;
+            EXPECT_NEAR(gradients[block]->at(a),(reference(p)-reference(m))/(2*h),3e-8);
+        }
+        struct Block {size_t a,b; FMatDsptr matrix;};
+        const Block hessians[]={
+            {0,0,c->ppGpXIpXI},{0,1,c->ppGpXIpEI},{1,1,c->ppGpEIpEI},{0,2,c->ppGpXIpXJ},
+            {0,3,c->ppGpXIpEJ},{1,2,c->ppGpEIpXJ},{1,3,c->ppGpEIpEJ},{2,2,c->ppGpXJpXJ},
+            {2,3,c->ppGpXJpEJ},{3,3,c->ppGpEJpEJ}};
+        const double hh=2e-4;
+        for(const auto& block : hessians) {
+            for(size_t a=0;a<widths[block.a];++a) for(size_t b=0;b<widths[block.b];++b) {
+                SCOPED_TRACE(::testing::Message()<<block.a<<","<<block.b<<":"<<a<<","<<b);
+                const size_t qa=offsets[block.a]+a,qb=offsets[block.b]+b;
+                auto pp=state->copy(),pm=state->copy(),mp=state->copy(),mm=state->copy();
+                pp->at(qa)+=hh; pp->at(qb)+=hh; pm->at(qa)+=hh; pm->at(qb)-=hh;
+                mp->at(qa)-=hh; mp->at(qb)+=hh; mm->at(qa)-=hh; mm->at(qb)-=hh;
+                EXPECT_NEAR(block.matrix->at(a)->at(b),(reference(pp)-reference(pm)-reference(mp)+reference(mm))/(4*hh*hh),3e-6);
+            }
+        }
+    }
+}
+
+TEST(IeDisplacement, ApprovedHierarchyFactoriesAndIndependentWorldComposition) {
+    static_assert(std::is_base_of_v<KinematicVectorIeJe,DispIeJeIe>);
+    static_assert(!std::is_base_of_v<DispIeJeKe,DispIeJeIe>);
+    static_assert(std::is_base_of_v<DispIeqJeIeq,DispIeqJeqIeq>);
+    static_assert(std::is_base_of_v<DispIeqJeqIeq,DispIeqtJeqIeqt>);
+    static_assert(std::is_base_of_v<DispIeJeqIe,DispIetJeqIet>);
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0),j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto fixed=marker(f.system->asmFrame,"ieFixed")->endFrames->at(0);
+    EXPECT_EQ(typeid(*DispIeJeIe::With(i,j)),typeid(DispIeqJeqIeq));
+    EXPECT_EQ(typeid(*DispIeJeIe::With(i,fixed)),typeid(DispIeqJeIeq));
+    EXPECT_EQ(typeid(*DispIeJeIe::With(fixed,j)),typeid(DispIeJeqIe));
+    auto qt=EndFrameqt::With("ieQT"); qt->setMarkerFrame(i->getMarkerFrame());
+    auto t=EndFramet::With("ieT"); t->setMarkerFrame(fixed->getMarkerFrame());
+    EXPECT_EQ(typeid(*DispIeJeIe::With(qt,j)),typeid(DispIeqtJeqIeqt));
+    EXPECT_EQ(typeid(*DispIeJeIe::With(t,j)),typeid(DispIetJeqIet));
+    EXPECT_THROW(DispIeqJeIeq::With(i,j),SimulationStoppingError);
+    EXPECT_THROW(DispIeJeIe::With(i,qt),SimulationStoppingError);
+    EXPECT_THROW(DispIeJeIe::With(i,t),SimulationStoppingError);
+    EXPECT_THROW(DispIeJeIe::With(qt,fixed),SimulationStoppingError);
+    EXPECT_THROW(DispIeJeIe::With(fixed,fixed),SimulationStoppingError);
+    EXPECT_THROW(DispIeJeIe::With(f.frames[0],j),SimulationStoppingError);
+    EXPECT_THROW(DispIeJeIe::With(i,f.frames[1]),SimulationStoppingError);
+    EXPECT_THROW(DispIeJeIe::With(nullptr,j),SimulationStoppingError);
+    auto c=DispCompiIeJeIe::With(i,j,0);
+    auto v=std::dynamic_pointer_cast<DispIeJeIe>(c->dispIeJeIe); ASSERT_TRUE(v);
+    auto xy=DistxyIeJe::With(i,j); c->owner=f.system.get(); xy->owner=f.system.get();
+    c->useUniqueDispIeJeO(); c->useUniqueDispIeJeKe(); xy->useUniqueDispIeJeO(); xy->useUniqueDispIeJeKe();
+    EXPECT_EQ(xy->dispIeJeIe,c->dispIeJeIe);
+    EXPECT_EQ(f.system->dispIeJeOs->size(),1u); EXPECT_EQ(f.system->dispIeJeIes->size(),1u);
+    EXPECT_TRUE(f.system->dispIeJeKes->empty()); EXPECT_EQ(v->owner,f.system.get());
+    auto unattached=DispIeJeIe::With(i,j);
+    EXPECT_EQ(f.system->useUniqueDispIeJeIe(unattached),v);
+    f.system->initializeGlobally();
+    systemLifecycle(v); xy->simUpdateAll();
+    EXPECT_FALSE(v->getpVectorpEK()); EXPECT_FALSE(v->getppVectorpEKpEK());
+    f.system->clear(); EXPECT_TRUE(f.system->dispIeJeIes->empty());
+}
+
+TEST(IeDisplacement, DirectGradientsAndHessiansMatchIndependentEndpointExpressions) {
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0),j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto fixed=marker(f.system->asmFrame,"ieDerivativeFixed")->endFrames->at(0);
+    // A rotated stationary reference exercises projection without I coordinate blocks.
+    auto fixedOrientation=EulerParameters<double>::With({0.2,-0.1,0.3,0.9});
+    fixedOrientation->normalizeSelf(); fixedOrientation->calcABC();
+    fixed->getMarkerFrame()->aApm=fixedOrientation->aA;
+    for(auto pair : {std::pair{i,j},std::pair{i,fixed},std::pair{fixed,j}}) {
+        for(size_t axis=0;axis<3;++axis) {
+            auto c=DispCompiIeJeIe::With(pair.first,pair.second,axis);
+            auto v=std::dynamic_pointer_cast<DispIeJeIe>(c->dispIeJeIe); ASSERT_TRUE(v);
+            systemLifecycle(v,&Item::initializeGlobally);
+            checkIeOrPlanarDerivatives(f,c,v,[&]() {return independentIe(pair.first,pair.second)->at(axis);});
+        }
+        auto xy=DistxyIeJe::With(pair.first,pair.second);
+        systemLifecycle(xy->dispIeJeIe,&Item::initializeGlobally);
+        checkIeOrPlanarDerivatives(f,xy,xy->dispIeJeIe,[&]() {auto r=independentIe(pair.first,pair.second); return std::hypot(r->at(0),r->at(1));});
+    }
+}
+
+TEST(PlanarDistance, RotatingIProjectedSingularityAndRecovery) {
+    DisplacementFixture f;
+    for(size_t n=0;n<2;++n) {
+        f.parts[n]->setqE(col({0,0,0,1})); f.parts[n]->setqX(col({0,0,0}));
+        f.frames[n]->getMarkerFrame()->rpmp=col({0,0,0});
+    }
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0),j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto c=DistxyIeJe::With(i,j); EXPECT_THROW(c->value(),SimulationStoppingError);
+    f.parts[1]->setqX(col({3,4,12})); systemLifecycle(c->dispIeJeIe); c->simUpdateAll();
+    EXPECT_NEAR(c->value(),5,1e-12);
+    EXPECT_NEAR(c->pvaluepXJ()->at(0),0.6,1e-12); EXPECT_NEAR(c->pvaluepXJ()->at(1),0.8,1e-12);
+    EXPECT_NEAR(c->pvaluepXJ()->at(2),0,1e-12);
+    const double root=std::sqrt(0.5);
+    f.parts[0]->setqE(col({0,root,0,root})); systemLifecycle(c->dispIeJeIe); c->simUpdateAll();
+    EXPECT_NEAR(c->value(),std::sqrt(160.0),1e-12);
+    f.parts[0]->setqE(col({0,0,0,1})); f.parts[1]->setqX(col({0,0,12})); systemLifecycle(c->dispIeJeIe);
+    EXPECT_THROW(c->simUpdateAll(),SimulationStoppingError);
+    EXPECT_THROW(c->value(),SimulationStoppingError);
+    EXPECT_THROW(c->pvaluepEI(),SimulationStoppingError);
+    EXPECT_THROW(c->ppvaluepEIpEJ(),SimulationStoppingError);
+    EXPECT_THROW(c->ppvalueptpt(),SimulationStoppingError);
+    f.parts[1]->setqX(col({3,4,12})); systemLifecycle(c->dispIeJeIe); c->simUpdateAll();
+    EXPECT_NEAR(c->value(),5,1e-12);
+}
+
+TEST(IeDisplacement, PrescribedTranslationRotationAndMixedPartials) {
+    for(bool moving : {false,true}) {
+        DisplacementFixture f;
+        auto ground=marker(f.system->asmFrame,"iePrescribedGround");
+        EndFrmsptr i=moving ? std::static_pointer_cast<EndFrame>(EndFrameqt::With("ieQT"))
+                           : std::static_pointer_cast<EndFrame>(EndFramet::With("ieT"));
+        i->setMarkerFrame(moving ? f.frames[0]->getMarkerFrame() : ground.get());
+        auto zero=Constant::With(0);
+        auto time=f.system->time;
+        auto translation=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{Symbolic::times(time,time),zero,zero});
+        auto angles=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{time,zero,time});
+        if(moving) {auto p=std::dynamic_pointer_cast<EndFrameqt>(i); p->rmemBlks=translation; p->the1x2y3zBlks=angles;}
+        else {auto p=std::dynamic_pointer_cast<EndFramet>(i); p->rmemBlks=translation; p->the1x2y3zBlks=angles;}
+        i->initializeLocally(); i->initializeGlobally();
+        auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        const std::array<FMatDsptr(KinematicVectorIeJe::*)(),4> first={&KinematicVectorIeJe::getpVectorpXI,&KinematicVectorIeJe::getpVectorpEI,&KinematicVectorIeJe::getpVectorpXJ,&KinematicVectorIeJe::getpVectorpEJ};
+        const std::array<FMatDsptr(KinematicVectorIeJe::*)(),4> mixed={&KinematicVectorIeJe::getppVectorpXIpt,&KinematicVectorIeJe::getppVectorpEIpt,&KinematicVectorIeJe::getppVectorpXJpt,&KinematicVectorIeJe::getppVectorpEJpt};
+        const std::array<FRowDsptr(KinematicScalarIeJe::*)(),4> distanceFirst={&KinematicScalarIeJe::pvaluepXI,&KinematicScalarIeJe::pvaluepEI,&KinematicScalarIeJe::pvaluepXJ,&KinematicScalarIeJe::pvaluepEJ};
+        const std::array<FRowDsptr(KinematicScalarIeJe::*)(),4> distanceMixed={&KinematicScalarIeJe::ppvaluepXIpt,&KinematicScalarIeJe::ppvaluepEIpt,&KinematicScalarIeJe::ppvaluepXJpt,&KinematicScalarIeJe::ppvaluepEJpt};
+        auto v=DispIeJeIe::With(i,j); auto xy=DistxyIeJe::With(i,j); xy->dispIeJeIe=v;
+        systemLifecycle(v,&Item::initializeGlobally);
+        auto update=[&](double t) {f.system->mbdTimeValue(t); systemLifecycle(v); xy->simUpdateAll();};
+        const double t=0.4,h=1e-5,hh=2e-4;
+        update(t); const auto exact=v->getpVectorpt()->copy(),exact2=v->getppVectorptpt()->copy();
+        const double d1=xy->pvaluept(),d2=xy->ppvalueptpt();
+        update(t+h); auto plus=independentIe(i,j);
+        update(t-h); auto minus=independentIe(i,j);
+        for(size_t k=0;k<3;++k) EXPECT_NEAR(exact->at(k),(plus->at(k)-minus->at(k))/(2*h),3e-8);
+        EXPECT_NEAR(d1,(std::hypot(plus->at(0),plus->at(1))-std::hypot(minus->at(0),minus->at(1)))/(2*h),3e-8);
+        update(t+hh); plus=independentIe(i,j); update(t-hh); minus=independentIe(i,j); update(t); auto center=independentIe(i,j);
+        for(size_t k=0;k<3;++k) EXPECT_NEAR(exact2->at(k),(plus->at(k)-2*center->at(k)+minus->at(k))/(hh*hh),3e-6);
+        EXPECT_NEAR(d2,(std::hypot(plus->at(0),plus->at(1))-2*std::hypot(center->at(0),center->at(1))+std::hypot(minus->at(0),minus->at(1)))/(hh*hh),3e-6);
+        for(size_t b=0;b<4;++b) {
+            auto exactMixed=(v.get()->*mixed[b])();
+            auto exactDistanceMixed=(xy.get()->*distanceMixed[b])();
+            update(t+h); auto p=(v.get()->*first[b])(); auto dp=(xy.get()->*distanceFirst[b])();
+            update(t-h); auto m=(v.get()->*first[b])(); auto dm=(xy.get()->*distanceFirst[b])();
+            if(exactMixed) for(size_t k=0;k<3;++k) for(size_t q=0;q<exactMixed->ncol();++q)
+                EXPECT_NEAR(exactMixed->at(k)->at(q),(p->at(k)->at(q)-m->at(k)->at(q))/(2*h),4e-8);
+            else {EXPECT_FALSE(p); EXPECT_FALSE(m);}
+            if(exactDistanceMixed) for(size_t q=0;q<exactDistanceMixed->size();++q)
+                EXPECT_NEAR(exactDistanceMixed->at(q),(dp->at(q)-dm->at(q))/(2*h),4e-8);
+            else {EXPECT_FALSE(dp); EXPECT_FALSE(dm);}
+            update(t);
+        }
+        // Prescribed coordinate Hessians also include I's moving endpoint and changing basis.
+        auto component=DispCompiIeJeIe::With(i,j,0); component->dispIeJeIe=v;
+        checkIeOrPlanarDerivatives(f,component,v,[&]() {return independentIe(i,j)->at(0);});
+        checkIeOrPlanarDerivatives(f,xy,v,[&]() {auto r=independentIe(i,j); return std::hypot(r->at(0),r->at(1));});
+    }
+}
+
+TEST(IeDisplacement, SharedBodyQueriesSumEndpointAndReferenceContributions) {
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto support=marker(f.parts[0]->partFrame,"ieShared"); support->rpmp=col({0.8,0.4,-0.3});
+    auto j=support->endFrames->at(0);
+    f.parts[0]->initializeLocally(); f.parts[0]->initializeGlobally(); f.parts[0]->postPosICIteration();
+    auto xy=DistxyIeJe::With(i,j); systemLifecycle(xy->dispIeJeIe); xy->simUpdateAll();
+    auto state=f.state(); const double h=1e-6;
+    auto dx=xy->pvaluepX(f.parts[0]->partFrame.get()),de=xy->pvaluepE(f.parts[0]->partFrame.get());
+    EXPECT_NEAR(dx->maxMagnitude(),0,1e-12);
+    EXPECT_FALSE(xy->pvaluepE(f.parts[1]->partFrame.get()));
+    for(size_t q=0;q<7;++q) {
+        auto plus=state->copy(),minus=state->copy(); plus->at(q)+=h; minus->at(q)-=h;
+        f.apply(plus); auto p=independentIe(i,j); f.apply(minus); auto m=independentIe(i,j);
+        const double numerical=(std::hypot(p->at(0),p->at(1))-std::hypot(m->at(0),m->at(1)))/(2*h);
+        EXPECT_NEAR(q<3 ? dx->at(q) : de->at(q-3),numerical,3e-8);
+    }
+}
+
+TEST(IeDisplacement, BothSystemTraversalsScheduleSharedWorldAndIeExactlyOnce) {
+    for(bool withForces : {false,true}) {
+        DisplacementFixture f;
+        auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0),j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        auto world=std::make_shared<CountedWorldDisplacement<DispIeqJeqO>>(i,j);
+        auto local=std::make_shared<CountedWorldDisplacement<DispIeqJeqIeq>>(i,j);
+        world->initialize(); world->owner=f.system.get(); f.system->dispIeJeOs->push_back(world);
+        local->initialize(); local->owner=f.system.get(); f.system->useUniqueDispIeJeIe(local);
+        auto c=DistxyIeJe::With(i,j); c->owner=f.system.get(); c->useUniqueDispIeJeO(); c->useUniqueDispIeJeKe(); c->initializeLocally();
+        auto x=DispCompiIeJeIe::With(i,j,0); x->owner=f.system.get(); x->useUniqueDispIeJeO(); x->useUniqueDispIeJeKe();
+        ASSERT_EQ(c->dispIeJeIe,local); ASSERT_EQ(x->dispIeJeIe,local); ASSERT_EQ(local->dispIeJeO,world);
+        auto consumer=JointIJ::With(); f.system->addJoint(consumer); f.system->initializeGlobally();
+        EXPECT_EQ(world->initializations,1u); EXPECT_EQ(local->initializations,1u);
+        const std::array<void(Item::*)(),6> phases={&Item::postInput,&Item::postPosICIteration,&Item::preVelIC,&Item::preAccIC,&Item::postDynCorrectorIteration,&Item::preDynOutput};
+        for(size_t n=0;n<phases.size();++n) {
+            f.parts[0]->setqE(col({0.1+0.02*n,-0.2,0.3,0.9})); f.parts[1]->setqX(col({2+double(n),1,3}));
+            world->updates=world->calculations=local->updates=local->calculations=0;
+            bool reached=false;
+            const auto dispatch=[&](auto item) {
+                if(item.get()==local.get()) EXPECT_EQ(world->updates,1u);
+                (item.get()->*phases[n])();
+                if(item==consumer) {
+                    reached=true; (c.get()->*phases[n])();
+                    auto expected=independentIe(i,j);
+                    EXPECT_NEAR(c->value(),std::hypot(expected->at(0),expected->at(1)),1e-12);
+                    EXPECT_NEAR(x->value(),expected->at(0),1e-12);
+                    EXPECT_EQ(local->updates,1u); EXPECT_EQ(local->calculations,1u);
+                }
+            };
+            if(withForces) f.system->partsJointsMotionsLimitsForcesTorquesDo(dispatch);
+            else f.system->partsJointsMotionsLimitsDo(dispatch);
+            EXPECT_TRUE(reached); EXPECT_EQ(world->updates,1u); EXPECT_EQ(world->calculations,1u);
+            EXPECT_EQ(local->updates,1u); EXPECT_EQ(local->calculations,1u);
+        }
+    }
+}
+
+TEST(PlanarDistance, ExistingSquaredConstraintUsesIeAndRemainsRegularOnAxis) {
+    DisplacementFixture f;
+    for(size_t n=0;n<2;++n) {
+        f.parts[n]->setqE(col({0,0,0,1})); f.parts[n]->setqX(col({0,0,0}));
+        f.frames[n]->getMarkerFrame()->rpmp=col({0,0,0});
+    }
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0),j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto constraint=DistancexyConstraintIeJe::With(i,j); constraint->aConstant=2;
+    auto joint=JointIJ::With(); f.system->addJoint(joint); joint->addConstraint(constraint);
+    auto xy=DistxyIeJe::With(i,j); xy->owner=f.system.get(); xy->useUniqueDispIeJeO(); xy->useUniqueDispIeJeKe();
+    EXPECT_EQ(constraint->xIeJeIe->dispIeJeIe,xy->dispIeJeIe);
+    EXPECT_EQ(constraint->yIeJeIe->dispIeJeIe,xy->dispIeJeIe);
+    f.system->initializeLocally(); f.system->initializeGlobally();
+    for(double x : {3.0,0.0}) {
+        f.parts[1]->setqX(col({x,0,10}));
+        for(auto phase : {&Item::postInput,&Item::postPosICIteration,&Item::preVelIC,&Item::preAccIC,&Item::postDynCorrectorIteration,&Item::preDynOutput}) {
+            f.system->partsJointsMotionsLimitsDo([&](auto item) {(item.get()->*phase)();});
+            EXPECT_NEAR(constraint->aG,x*x-4,1e-12);
+            for(size_t a=0;a<3;++a) {
+                EXPECT_NEAR(constraint->pGpXJ->at(a),a==0 ? 2*x : 0,1e-12);
+                for(size_t b=0;b<3;++b)
+                    EXPECT_NEAR(constraint->ppGpXJpXJ->at(a)->at(b),a==b && a<2 ? 2 : 0,1e-12);
+            }
+        }
+        if(x==0) EXPECT_THROW(xy->simUpdateAll(),SimulationStoppingError);
+        else {xy->simUpdateAll(); EXPECT_NEAR(xy->value(),3,1e-12);}
+    }
+}
+
+TEST(ParameterizedIeDisplacement, FactoriesParentContractsAndAnalyticContactAxes) {
+    static_assert(std::is_base_of_v<DispIeqJeqIeq,DispIeqsJeqsIeqs>);
+    static_assert(std::is_base_of_v<DispIeJeqIe,DispIesJeqsIes>);
+    static_assert(!std::is_base_of_v<DispIeJeKe,DispIeqsJeqsIeqs>);
+    Roller r;
+    r.part->setqX(col({0,0,0})); r.roller->setParameters({0});
+    r.track->getMarkerFrame()->rpmp=col({4,2,0}); r.initialize();
+    r.part->iqX(0); r.part->iqE(3); r.system->numberContactParameters(7);
+    auto moving=DispIeqsJesIeqs::With(r.roller,r.track);
+    auto stationary=DispIesJeqsIes::With(r.track,r.roller);
+    EXPECT_EQ(typeid(*DispIeJeIe::With(r.roller,r.track)),typeid(DispIeqsJesIeqs));
+    EXPECT_EQ(typeid(*DispIeJeIe::With(r.track,r.roller)),typeid(DispIesJeqsIes));
+    EXPECT_THROW(DispIesJeqsIes::With(r.roller,r.track),SimulationStoppingError);
+    EXPECT_THROW(DispIeqsJeqsIeqs::With(r.track,r.roller),SimulationStoppingError);
+    systemLifecycle(moving,&Item::useEquationNumbers); systemLifecycle(stationary,&Item::useEquationNumbers);
+    EXPECT_NEAR(moving->getVector()->at(0),2,1e-12);
+    EXPECT_NEAR(moving->getVector()->at(1),0,1e-12);
+    EXPECT_NEAR(moving->getVector()->at(2),3,1e-12);
+    EXPECT_EQ(moving->coordinateIndices().size(),9u);
+    EXPECT_EQ(stationary->coordinateIndices().size(),9u);
+    std::shared_ptr<DispIeqJeIeq> parentMoving=moving;
+    std::shared_ptr<DispIeJeqIe> parentStationary=stationary;
+    EXPECT_FALSE(parentMoving->getpVectorpEJ()); EXPECT_FALSE(parentStationary->getpVectorpEI());
+    EXPECT_FALSE(parentMoving->getpVectorpEK()); EXPECT_FALSE(parentStationary->getppVectorpEKpEK());
+    parentMoving->calcpVectorpXI(); parentMoving->calcpVectorpEI(); parentMoving->calcppVectorpXIpEI();
+    parentMoving->calcppVectorpEIpEI();
+    parentStationary->calcpVectorpXJ(); parentStationary->calcpVectorpEJ(); parentStationary->calcppVectorpEJpEJ();
+    EXPECT_NEAR(parentMoving->getppCompipEIpEI(0)->at(2)->at(2),
+                moving->component(0).hessian[5][5],1e-12);
+    EXPECT_TRUE(moving->getpVectorpSI()); EXPECT_TRUE(moving->getpVectorpSJ());
+    EXPECT_DOUBLE_EQ(parentMoving->getpVectorpt()->length(),0);
+    EXPECT_DOUBLE_EQ(parentStationary->getppVectorptpt()->length(),0);
+}
+
+TEST(ParameterizedIeDisplacement, CurveAndSurfaceBodyParameterGradientsAndHessians) {
+    DisplacementFixture f;
+    auto support=marker(f.system->asmFrame,"parameterizedIeGround");
+    auto ground=EndFrames::With(support,std::make_shared<EllipseContactGeometry>(1.4,0.6),{0.7});
+    ground->parameterIndex(24); f.stateSize=25;
+    f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally();
+    auto surface=EndFrames::With(marker(f.parts[2]->partFrame,"parameterizedIeSurface"),std::make_shared<SaddleGeometry>(),{0.2,-0.3});
+    surface->parameterIndex(25); f.stateSize=27;
+    f.parts[2]->initializeLocally(); f.parts[2]->initializeGlobally();
+    auto moving=DispIeqsJeqsIeqs::With(f.frames[0],f.frames[1]);
+    auto groundJ=DispIeqsJesIeqs::With(f.frames[0],ground);
+    auto groundI=DispIesJeqsIes::With(ground,f.frames[1]);
+    auto surfaceI=DispIeqsJeqsIeqs::With(surface,f.frames[1]);
+    auto surfaceJ=DispIesJeqsIes::With(ground,surface);
+    checkDisplacementDerivatives(f,moving); checkDisplacementDerivatives(f,groundJ);
+    checkDisplacementDerivatives(f,groundI); checkDisplacementDerivatives(f,surfaceI); checkDisplacementDerivatives(f,surfaceJ);
+    EXPECT_EQ(surfaceI->getpVectorpSI()->ncol(),2u); EXPECT_EQ(surfaceJ->getpVectorpSJ()->ncol(),2u);
+    EXPECT_EQ(surfaceI->secondDerivative(DisplacementCoordinate::SI,DisplacementCoordinate::SJ)->nrow(),2u);
+    EXPECT_FALSE(surfaceI->firstDerivative(DisplacementCoordinate::SK));
+    EXPECT_EQ(moving->coordinateIndices().size(),16u); // I's reference role adds no columns.
+    for(const auto& v : {std::static_pointer_cast<DispIeJeIe>(moving),std::static_pointer_cast<DispIeJeIe>(groundI)}) {
+        systemLifecycle(v);
+        auto world=v->eFrmJ->rOeO->minusFullColumn(v->eFrmI->rOeO);
+        for(size_t axis=0;axis<3;++axis) {
+            auto direction=v->eFrmI->aAjOe(axis); direction=direction->times(1/direction->length());
+            EXPECT_NEAR(v->getVector()->at(axis),direction->dot(world),1e-12);
+        }
+    }
+    // Coordinate contractions contain endpoint/reference-I motion once.
+    systemLifecycle(moving); const auto state=f.state(); const auto rates=moving->coordinateRates();
+    const auto acceleration=moving->coordinateAccelerations(); const auto columns=moving->coordinateIndices();
+    const auto components=std::array{moving->component(0),moving->component(1),moving->component(2)};
+    auto forward=state->copy(),backward=state->copy(); const double dt=1e-4;
+    for(size_t a=0;a<columns.size();++a) {
+        forward->at(columns[a])+=dt*rates[a]+0.5*dt*dt*acceleration[a];
+        backward->at(columns[a])+=-dt*rates[a]+0.5*dt*dt*acceleration[a];
+    }
+    f.apply(forward); systemLifecycle(moving); auto vp=moving->getVector()->copy();
+    f.apply(backward); systemLifecycle(moving); auto vm=moving->getVector()->copy();
+    f.apply(state); systemLifecycle(moving);
+    for(size_t k=0;k<3;++k) {
+        double velocity=0,second=0;
+        for(size_t a=0;a<columns.size();++a) {
+            velocity+=components[k].gradient[a]*rates[a]; second+=components[k].gradient[a]*acceleration[a];
+            for(size_t b=0;b<columns.size();++b) second+=rates[a]*components[k].hessian[a][b]*rates[b];
+        }
+        EXPECT_NEAR(velocity,(vp->at(k)-vm->at(k))/(2*dt),2e-6);
+        EXPECT_NEAR(second,(vp->at(k)-2*moving->getVector()->at(k)+vm->at(k))/(dt*dt),2e-6);
+    }
+}
+
+TEST(ParameterizedIeDisplacement, RejectsMixedSupportsCrossSystemAndSharedBodyFrames) {
+    DisplacementFixture f;
+    auto ordinary=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    EXPECT_THROW(DispIeJeIe::With(ordinary,f.frames[1]),SimulationStoppingError);
+    EXPECT_THROW(DispIeJeIe::With(f.frames[0],ordinary),SimulationStoppingError);
+    EXPECT_THROW(DispIeJeIe::With(f.frames[0],f.frames[0]),SimulationStoppingError);
+    auto shared=EndFrames::With(marker(f.parts[0]->partFrame,"parameterizedIeShared"),std::make_shared<CircleContactGeometry>(1),{0.3});
+    EXPECT_THROW(DispIeJeIe::With(shared,f.frames[0]),SimulationStoppingError);
+    DisplacementFixture other;
+    EXPECT_THROW(DispIeJeIe::With(f.frames[0],other.frames[1]),SimulationStoppingError);
+    auto invalid=std::make_shared<DispIesJeqsIes>(f.frames[0],f.frames[1]);
+    EXPECT_THROW(invalid->initialize(),SimulationStoppingError);
+    EXPECT_THROW(DistxyIeJe::With(f.frames[0],f.frames[1]),SimulationStoppingError);
+}
+
+TEST(ParameterizedIeDisplacement, NumberingChangesSharingAndBothSystemSchedules) {
+    for(bool withForces : {false,true}) {
+        DisplacementFixture f;
+        auto i=f.frames[0],j=f.frames[1];
+        auto world=std::make_shared<CountedWorldDisplacement<DispIeqsJeqsO>>(i,j);
+        world->initialize(); world->owner=f.system.get(); f.system->dispIeJeOs->push_back(world);
+        auto local=std::make_shared<CountedWorldDisplacement<DispIeqsJeqsIeqs>>(i,j);
+        local->initialize(); f.system->useUniqueDispIeJeIe(local);
+        auto x=DispCompiIeJeIe::With(i,j,0),y=DispCompiIeJeIe::With(i,j,1);
+        for(auto c : {x,y}) {c->owner=f.system.get(); c->useUniqueDispIeJeO(); c->useUniqueDispIeJeKe(); c->initializeLocally();}
+        ASSERT_EQ(x->dispIeJeIe,local); ASSERT_EQ(y->dispIeJeIe,local);
+        EXPECT_TRUE(f.system->dispIeJeKes->empty()); EXPECT_EQ(local->dispIeJeO,world);
+        auto consumer=JointIJ::With(); f.system->addJoint(consumer); f.system->initializeGlobally();
+        EXPECT_EQ(world->initializations,1u); EXPECT_EQ(local->initializations,1u);
+        const std::array<void(Item::*)(),7> phases={&Item::postInput,&Item::postPosICIteration,&Item::useEquationNumbers,
+            &Item::preVelIC,&Item::preAccIC,&Item::postDynCorrectorIteration,&Item::preDynOutput};
+        for(size_t phase=0;phase<phases.size();++phase) {
+            i->setParameters({0.3+0.08*phase}); j->setParameters({-0.2+0.03*phase});
+            f.parts[1]->setqX(col({2+double(phase),1,3}));
+            world->updates=world->calculations=local->updates=local->calculations=0;
+            bool reached=false;
+            const auto dispatch=[&](auto item) {
+                if(item.get()==local.get()) EXPECT_EQ(world->updates,1u);
+                (item.get()->*phases[phase])();
+                if(item==consumer) {
+                    reached=true;
+                    auto delta=j->rOeO->minusFullColumn(i->rOeO);
+                    auto tangent=i->aAjOe(0); tangent=tangent->times(1/tangent->length());
+                    EXPECT_NEAR(x->value(),tangent->dot(delta),1e-12);
+                    EXPECT_EQ(local->updates,1u); EXPECT_EQ(local->calculations,1u);
+                }
+            };
+            if(withForces) f.system->partsJointsMotionsLimitsForcesTorquesDo(dispatch);
+            else f.system->partsJointsMotionsLimitsDo(dispatch);
+            EXPECT_TRUE(reached); EXPECT_EQ(world->updates,1u); EXPECT_EQ(world->calculations,1u);
+            EXPECT_EQ(local->updates,1u); EXPECT_EQ(local->calculations,1u);
+        }
+        i->parameterIndex(24); j->parameterIndex(25);
+        f.system->partsJointsMotionsLimitsDo([](auto item) {item->useEquationNumbers();});
+        EXPECT_EQ(local->coordinateIndices().size(),16u);
+        EXPECT_NE(std::find(local->coordinateIndices().begin(),local->coordinateIndices().end(),24),local->coordinateIndices().end());
+        i->parameterIndex(SIZE_MAX); f.system->partsJointsMotionsLimitsDo([](auto item) {item->useEquationNumbers();});
+        EXPECT_THROW(local->getpVectorpSI(),SimulationStoppingError);
+        EXPECT_TRUE(std::isfinite(x->value()));
+        i->parameterIndex(24); f.system->partsJointsMotionsLimitsDo([](auto item) {item->useEquationNumbers();});
+        EXPECT_EQ(local->getpVectorpSI()->ncol(),1u);
+    }
+}
+
+TEST(ParameterizedIeDisplacement, StationaryJSubtypeFactoryDerivativesAndScheduledLifetime) {
+    static_assert(std::is_base_of_v<DispIeqJeIeq,DispIeqsJesIeqs>);
+    static_assert(!std::is_base_of_v<DispIeqJeqIeq,DispIeqsJesIeqs>);
+    for(bool withForces : {false,true}) {
+        DisplacementFixture f;
+        auto i=f.frames[0];
+        auto ground=EndFrames::With(marker(f.system->asmFrame,"ieStationaryJSurface"),
+            std::make_shared<SaddleGeometry>(),{0.25,-0.2});
+        ground->parameterIndex(24); f.stateSize=26;
+        f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally();
+        auto direct=DispIeqsJesIeqs::With(i,ground);
+        EXPECT_EQ(typeid(*DispIeJeIe::With(i,ground)),typeid(DispIeqsJesIeqs));
+        EXPECT_EQ(typeid(*DispIeJeIe::With(i,f.frames[1])),typeid(DispIeqsJeqsIeqs));
+        EXPECT_THROW(DispIeqsJeqsIeqs::With(i,ground),SimulationStoppingError);
+        EXPECT_THROW(DispIeqsJesIeqs::With(i,f.frames[1]),SimulationStoppingError);
+        auto invalid=std::make_shared<DispIeqsJesIeqs>(i,f.frames[1]);
+        EXPECT_THROW(invalid->initialize(),SimulationStoppingError);
+        auto invalidBoth=std::make_shared<DispIeqsJeqsIeqs>(i,ground);
+        EXPECT_THROW(invalidBoth->initialize(),SimulationStoppingError);
+        auto ordinary=i->getMarkerFrame()->endFrames->at(0);
+        EXPECT_THROW(DispIeqsJesIeqs::With(ordinary,ground),SimulationStoppingError);
+        if(!withForces) {
+            checkDisplacementDerivatives(f,direct);
+            EXPECT_EQ(direct->getpVectorpSJ()->ncol(),2u);
+            EXPECT_EQ(direct->secondDerivative(DisplacementCoordinate::SI,DisplacementCoordinate::SJ)->ncol(),2u);
+            DisplacementFixture other;
+            auto foreign=EndFrames::With(marker(other.system->asmFrame,"foreignStationaryJ"),
+                std::make_shared<CircleContactGeometry>(1),{0.2});
+            EXPECT_THROW(DispIeqsJesIeqs::With(i,foreign),SimulationStoppingError);
+        }
+        std::shared_ptr<DispIeqJeIeq> parent=direct;
+        systemLifecycle(parent,&Item::useEquationNumbers);
+        parent->calcpVectorpXI(); parent->calcpVectorpEI(); parent->calcppVectorpXIpEI(); parent->calcppVectorpEIpEI();
+        EXPECT_FALSE(parent->getpVectorpXJ()); EXPECT_FALSE(parent->getpVectorpEJ());
+        EXPECT_FALSE(parent->getppVectorpEIpXJ()); EXPECT_FALSE(parent->getppVectorpEIpEJ());
+        EXPECT_FALSE(parent->getppVectorpXJpXJ()); EXPECT_FALSE(parent->getppVectorpXJpEJ()); EXPECT_FALSE(parent->getppVectorpEJpEJ());
+        EXPECT_FALSE(parent->getpVectorpEK()); EXPECT_FALSE(parent->getppVectorpXJpt());
+        EXPECT_DOUBLE_EQ(parent->getppVectorpEIpt()->maxMagnitude(),0);
+        EXPECT_DOUBLE_EQ(parent->getpVectorpt()->length(),0);
+        auto world=std::make_shared<CountedWorldDisplacement<DispIeqsJeqsO>>(i,ground);
+        world->initialize(); world->owner=f.system.get(); f.system->dispIeJeOs->push_back(world);
+        auto local=std::make_shared<CountedWorldDisplacement<DispIeqsJesIeqs>>(i,ground);
+        local->initialize(); f.system->useUniqueDispIeJeIe(local);
+        auto x=DispCompiIeJeIe::With(i,ground,0),y=DispCompiIeJeIe::With(i,ground,1);
+        for(auto c : {x,y}) { c->owner=f.system.get(); c->useUniqueDispIeJeO(); c->useUniqueDispIeJeKe(); c->initializeLocally(); }
+        ASSERT_EQ(x->dispIeJeIe,local); ASSERT_EQ(y->dispIeJeIe,local); ASSERT_EQ(local->dispIeJeO,world);
+        EXPECT_TRUE(f.system->dispIeJeKes->empty()); EXPECT_EQ(local->owner,f.system.get());
+        auto consumer=JointIJ::With(); f.system->addJoint(consumer); f.system->initializeGlobally();
+        EXPECT_EQ(world->initializations,1u); EXPECT_EQ(local->initializations,1u);
+        const std::array<void(Item::*)(),7> phases={&Item::postInput,&Item::postPosICIteration,&Item::useEquationNumbers,
+            &Item::preVelIC,&Item::preAccIC,&Item::postDynCorrectorIteration,&Item::preDynOutput};
+        for(size_t p=0;p<phases.size();++p) {
+            i->setParameters({0.4+0.03*p}); ground->setParameters({0.2+0.02*p,-0.3+0.01*p});
+            f.parts[0]->setqX(col({0.2*double(p),-0.4,0.3}));
+            world->updates=world->calculations=local->updates=local->calculations=0;
+            bool reached=false;
+            const auto dispatch=[&](auto item) {
+                if(item.get()==local.get()) EXPECT_EQ(world->updates,1u);
+                (item.get()->*phases[p])();
+                if(item==consumer) {
+                    reached=true;
+                    auto delta=ground->rOeO->minusFullColumn(i->rOeO);
+                    auto axis=i->aAjOe(0); axis=axis->times(1/axis->length());
+                    EXPECT_NEAR(x->value(),axis->dot(delta),1e-12);
+                    EXPECT_EQ(local->updates,1u); EXPECT_EQ(local->calculations,1u);
+                }
+            };
+            if(withForces) f.system->partsJointsMotionsLimitsForcesTorquesDo(dispatch);
+            else f.system->partsJointsMotionsLimitsDo(dispatch);
+            EXPECT_TRUE(reached); EXPECT_EQ(world->updates,1u); EXPECT_EQ(world->calculations,1u);
+            EXPECT_EQ(local->updates,1u); EXPECT_EQ(local->calculations,1u);
+        }
+        ground->parameterIndex(26); f.system->partsJointsMotionsLimitsDo([](auto item) {item->useEquationNumbers();});
+        EXPECT_EQ(local->coordinateIndices().size(),10u);
+        EXPECT_NE(std::find(local->coordinateIndices().begin(),local->coordinateIndices().end(),27),local->coordinateIndices().end());
+        ground->parameterIndex(SIZE_MAX); f.system->partsJointsMotionsLimitsDo([](auto item) {item->useEquationNumbers();});
+        EXPECT_THROW(local->getpVectorpSJ(),SimulationStoppingError);
+        EXPECT_TRUE(std::isfinite(x->value()));
+        ground->parameterIndex(24); f.system->partsJointsMotionsLimitsDo([](auto item) {item->useEquationNumbers();});
+        EXPECT_EQ(local->getpVectorpSJ()->ncol(),2u);
+    }
+}
+
+TEST(TranslationConstraintContract, OrdinaryFactoryAssemblesIndependentExpression) {
+    DisplacementFixture f;
+    auto i = f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j = f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto fixed = marker(f.system->asmFrame,"translationGround")->endFrames->at(0);
+    auto same = marker(f.parts[0]->partFrame,"translationSameBody")->endFrames->at(0);
+    auto rotation = EulerParameters<double>::With({0.2,-0.1,0.3,0.9});
+    rotation->normalizeSelf(); rotation->calcABC(); fixed->getMarkerFrame()->aApm = rotation->aA;
+    fixed->getMarkerFrame()->initializeLocally(); same->getMarkerFrame()->initializeLocally();
+    for (const auto& [a,b] : {std::pair{i,j},std::pair{i,fixed},std::pair{fixed,j},std::pair{i,same}}) {
+        for (size_t axis = 0; axis < 3; ++axis) {
+            SCOPED_TRACE(::testing::Message()<<a->has_qX()<<","<<b->has_qX()<<":"<<axis);
+            auto base = TranslationConstraintIeJe::With(a,b,axis);
+            EXPECT_EQ(typeid(*base),typeid(TranslationConstraintIeJe));
+            EXPECT_EQ(base->type(),displacement);
+            checkTranslationConstraint(f,base);
+        }
+    }
+    EXPECT_THROW(TranslationConstraintIeJe::With(fixed,fixed,0),SimulationStoppingError);
+    EXPECT_THROW(TranslationConstraintIeJe::With(i,j,3),SimulationStoppingError);
+    EXPECT_THROW(TranslationConstraintIeJe::With(nullptr,j,0),SimulationStoppingError);
+}
+
+namespace {
+    EndFrmsptr prescribedTranslationFrame(DisplacementFixture& f, bool moving, bool rotating = true) {
+        EndFrmsptr i = moving ? std::static_pointer_cast<EndFrame>(EndFrameqt::With("translationQT"))
+                             : std::static_pointer_cast<EndFrame>(EndFramet::With("translationT"));
+        i->setMarkerFrame(moving ? f.frames[0]->getMarkerFrame()
+                                : marker(f.system->asmFrame,"translationTimeGround").get());
+        auto zero = Constant::With(0);
+        auto time = f.system->time;
+        auto translation = std::make_shared<FullColumn<Symsptr>>(
+            std::initializer_list<Symsptr>{Symbolic::times(time,time),zero,zero});
+        Symsptr angle = zero;
+        if (rotating) angle = time;
+        auto angles = std::make_shared<FullColumn<Symsptr>>(
+            std::initializer_list<Symsptr>{angle,zero,angle});
+        if (moving) {
+            auto frame = std::dynamic_pointer_cast<EndFrameqt>(i);
+            frame->rmemBlks = translation; frame->the1x2y3zBlks = angles;
+        } else {
+            auto frame = std::dynamic_pointer_cast<EndFramet>(i);
+            frame->rmemBlks = translation; frame->the1x2y3zBlks = angles;
+        }
+        i->initializeLocally(); i->initializeGlobally();
+        i->getMarkerFrame()->addEndFrame(i);
+        return i;
+    }
+}
+
+TEST(DirectionCosineConstraintContract, PrescribedForcingAndAssemblyAllAxes) {
+    for (bool moving : {false,true}) for (bool sharedBody : {false,true}) {
+        DisplacementFixture f;
+        auto i = prescribedTranslationFrame(f,moving);
+        auto j = f.frames[sharedBody && moving ? 0 : 1]->getMarkerFrame()->endFrames->at(0);
+        for (size_t axisI = 0; axisI < 3; ++axisI) for (size_t axisJ = 0; axisJ < 3; ++axisJ) {
+            auto c = DirectionCosineConstraintIeJe::With(i,j,axisI,axisJ);
+            c->initializeLocally(); systemLifecycle(c,&Item::initializeGlobally);
+            systemLifecycle(c,&Item::postInput); c->iG = 24; c->useEquationNumbers();
+            c->setConstant(0.17);
+            auto essentialGroup = std::make_shared<std::vector<std::shared_ptr<Constraint>>>();
+            auto perpendicularGroup = std::make_shared<std::vector<std::shared_ptr<Constraint>>>();
+            c->fillEssenConstraints(essentialGroup); c->fillPerpenConstraints(perpendicularGroup);
+            ASSERT_EQ(essentialGroup->size(),1u); EXPECT_TRUE(perpendicularGroup->empty());
+            const auto state = f.state();
+            const auto reference = [&](double timeValue, FColDsptr q) {
+                f.system->mbdTimeValue(timeValue); f.apply(q); systemLifecycle(c);
+                return i->aAjOe(axisI)->dot(j->aAjOe(axisJ))-0.17;
+            };
+            for (double t : {0.0,0.4,0.9}) {
+                SCOPED_TRACE(::testing::Message()<<moving<<":"<<sharedBody<<":"<<axisI<<":"<<axisJ<<":"<<t);
+                const double center = reference(t,state);
+                EXPECT_NEAR(c->aG,center,1e-12);
+                c->lam = 2.3;
+                auto kine = std::make_shared<SparseMatrix<double>>(25,25);
+                c->fillPosKineJacob(kine);
+                auto jacobian = std::make_shared<SparseMatrix<double>>(25,25);
+                c->fillPosICJacob(jacobian);
+                const auto residual = [&]() {
+                    auto result = FullColumn<double>::With(25,0);
+                    c->fillPosICError(result); return result;
+                };
+                for (size_t a = 0; a < f.stateSize; ++a) {
+                    auto plus = state->copy(), minus = state->copy();
+                    plus->at(a) += 1e-6; minus->at(a) -= 1e-6;
+                    const auto vp = reference(t,plus); const auto rp = residual();
+                    const auto vm = reference(t,minus); const auto rm = residual();
+                    EXPECT_NEAR(entry(kine,24,a),(vp-vm)/(2e-6),8e-8);
+                    for (size_t b = 0; b < 25; ++b)
+                        EXPECT_NEAR(entry(jacobian,b,a),(rp->at(b)-rm->at(b))/(2e-6),8e-7);
+                    EXPECT_NEAR(entry(jacobian,a,24),entry(kine,24,a),1e-12);
+                }
+                reference(t,state); systemLifecycle(c,&Item::preVelIC);
+                auto velocity = FullColumn<double>::With(25,0.61); c->fillVelICError(velocity);
+                EXPECT_NEAR(velocity->at(24),0.61-
+                    (reference(t+1e-5,state)-reference(t-1e-5,state))/(2e-5),4e-8);
+                for (size_t a = 0; a < 24; ++a) EXPECT_DOUBLE_EQ(velocity->at(a),0.61);
+                // Separate I/J rates as well as simultaneous rates expose missing mixed-time terms.
+                for (int rateCase = 0; rateCase < 3; ++rateCase) {
+                    reference(t,state); systemLifecycle(c,&Item::preAccIC);
+                    auto rates = FullColumn<double>::With(f.stateSize,0);
+                    auto accelerations = FullColumn<double>::With(f.stateSize,0);
+                    for (auto part : f.parts) {
+                        auto pf = part->partFrame;
+                        const bool active = rateCase == 0 ||
+                            (rateCase == 1 && pf.get() == i->getPartFrame()) ||
+                            (rateCase == 2 && pf.get() == j->getPartFrame());
+                        if (active) for (size_t a = pf->iqE(); a < pf->iqE()+4; ++a) {
+                            rates->at(a) = 0.07+0.013*a;
+                            accelerations->at(a) = -0.08+0.009*a;
+                        }
+                        part->setqsudot(rates);
+                        pf->qEddotState = FullColumn<double>::With(4,0);
+                        for (size_t a = 0; a < 4; ++a) pf->qEddotState->at(a) = accelerations->at(pf->iqE()+a);
+                    }
+                    c->lam = 2.3;
+                    auto acceleration = FullColumn<double>::With(25,0); c->fillAccICIterError(acceleration);
+                    const double dt = 2e-4;
+                    auto forward = state->copy(), backward = state->copy();
+                    for (size_t a = 0; a < f.stateSize; ++a) {
+                        forward->at(a) += dt*rates->at(a)+0.5*dt*dt*accelerations->at(a);
+                        backward->at(a) += -dt*rates->at(a)+0.5*dt*dt*accelerations->at(a);
+                        EXPECT_NEAR(acceleration->at(a),2.3*entry(kine,24,a),1e-12);
+                    }
+                    EXPECT_NEAR(acceleration->at(24),
+                        (reference(t+dt,forward)-2*center+reference(t-dt,backward))/(dt*dt),5e-6);
+                }
+                reference(t,state);
+            }
+        }
+    }
+}
+
+TEST(DirectionCosineConstraintContract, EssentialAtZeroTimeRateAndRejectsUnsupportedFrames) {
+    for (bool moving : {false,true}) {
+        DisplacementFixture f;
+        auto i = prescribedTranslationFrame(f,moving);
+        auto j = f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        auto zero = Constant::With(0);
+        auto angles = std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{
+            zero,zero,Symbolic::times(f.system->time,f.system->time)});
+        if (moving) std::static_pointer_cast<EndFrameqt>(i)->the1x2y3zBlks = angles;
+        else std::static_pointer_cast<EndFramet>(i)->the1x2y3zBlks = angles;
+        i->initializeGlobally();
+        for (auto part : f.parts) { part->setqE(col({0,0,0,1})); part->setqsudot(FullColumn<double>::With(24,0)); }
+        f.system->mbdTimeValue(0);
+        auto c = DirectionCosineConstraintIeJe::With(i,j,0,1);
+        c->initializeLocally(); systemLifecycle(c,&Item::initializeGlobally);
+        systemLifecycle(c,&Item::postInput); c->iG = 24; c->useEquationNumbers();
+        systemLifecycle(c,&Item::preVelIC);
+        auto velocity = FullColumn<double>::With(25,0); c->fillVelICError(velocity);
+        EXPECT_DOUBLE_EQ(velocity->maxMagnitude(),0); EXPECT_EQ(c->type(),essential);
+        systemLifecycle(c,&Item::preAccIC);
+        auto acceleration = FullColumn<double>::With(25,0); c->fillAccICIterError(acceleration);
+        // G(t)=sin(t^2), so G_t(0)=0 while G_tt(0)=2.
+        EXPECT_NEAR(acceleration->at(24),2,1e-12);
+        auto fixed = marker(f.system->asmFrame,"cosineUnsupported")->endFrames->at(0);
+        for (const auto& [a,b] : {std::pair{j,i},std::pair{i,i},std::pair{i,fixed},std::pair{i,f.frames[0]}}) {
+            EXPECT_THROW(DirectionCosineConstraintIeJe::With(a,b,0,0),SimulationStoppingError);
+            DirectionCosineConstraintIeJe direct(a,b,0,0);
+            EXPECT_THROW(direct.initialize(),SimulationStoppingError);
+        }
+    }
+}
+
+TEST(TranslationConstraintContract, PrescribedFactoryRetainsTimeTermsAndClassification) {
+    for (bool moving : {false,true}) {
+        DisplacementFixture f;
+        auto i = prescribedTranslationFrame(f,moving);
+        auto j = f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        for (size_t axis = 0; axis < 3; ++axis) {
+            auto c = TranslationConstraintIeJe::With(i,j,axis);
+            EXPECT_EQ(typeid(*c),typeid(TranslationConstraintIeJe));
+            c->initializeLocally(); systemLifecycle(c,&Item::initializeGlobally);
+            systemLifecycle(c,&Item::postInput); c->iG = 24;
+            systemLifecycle(c,&Item::useEquationNumbers);
+            c->setConstant(0.17);
+            auto essentialConstraints = std::make_shared<std::vector<std::shared_ptr<Constraint>>>();
+            auto displacementConstraints = std::make_shared<std::vector<std::shared_ptr<Constraint>>>();
+            c->fillEssenConstraints(essentialConstraints); c->fillDispConstraints(displacementConstraints);
+            ASSERT_EQ(essentialConstraints->size(),1u); EXPECT_EQ(essentialConstraints->front(),c);
+            EXPECT_TRUE(displacementConstraints->empty());
+            const auto state = f.state();
+            const auto reference = [&](double timeValue, FColDsptr q) {
+                f.system->mbdTimeValue(timeValue); f.apply(q); systemLifecycle(c);
+                return independentIe(i,j)->at(axis)-0.17;
+            };
+            for (double t : {0.0,0.4,0.9}) {
+                SCOPED_TRACE(::testing::Message()<<moving<<":"<<axis<<":"<<t<<":"<<typeid(*c).name());
+                EXPECT_EQ(c->type(),essential);
+                const double center = reference(t,state);
+                EXPECT_NEAR(c->aG,center,1e-12);
+                auto kine = std::make_shared<SparseMatrix<double>>(25,25);
+                c->fillPosKineJacob(kine);
+                const double h = 1e-6;
+                for (size_t a = 0; a < f.stateSize; ++a) {
+                    auto plus = state->copy(), minus = state->copy();
+                    plus->at(a) += h; minus->at(a) -= h;
+                    EXPECT_NEAR(entry(kine,24,a),
+                        (reference(t,plus)-reference(t,minus))/(2*h),5e-8);
+                }
+                reference(t,state); systemLifecycle(c,&Item::preVelIC);
+                auto velocity = FullColumn<double>::With(25,0.61); c->fillVelICError(velocity);
+                const double ht = 1e-5;
+                EXPECT_NEAR(velocity->at(24),0.61-
+                    (reference(t+ht,state)-reference(t-ht,state))/(2*ht),4e-8);
+                for (size_t a = 0; a < 24; ++a) EXPECT_DOUBLE_EQ(velocity->at(a),0.61);
+                reference(t,state); systemLifecycle(c,&Item::preAccIC);
+                EXPECT_EQ(c->ppGpXIpt == nullptr,!moving);
+                EXPECT_EQ(c->ppGpEIpt == nullptr,!moving);
+                ASSERT_TRUE(c->ppGpXJpt); ASSERT_TRUE(c->ppGpEJpt);
+                auto rates = FullColumn<double>::With(f.stateSize,0);
+                auto accelerations = FullColumn<double>::With(f.stateSize,0);
+                for (size_t a = 0; a < 21; ++a) {
+                    rates->at(a) = 0.07+0.013*a;
+                    accelerations->at(a) = -0.08+0.009*a;
+                }
+                for (auto part : f.parts) {
+                    part->setqsudot(rates);
+                    auto pf = part->partFrame;
+                    pf->qXddotState = FullColumn<double>::With(3,0);
+                    pf->qEddotState = FullColumn<double>::With(4,0);
+                    for (size_t a = 0; a < 3; ++a) pf->qXddotState->at(a) = accelerations->at(pf->iqX()+a);
+                    for (size_t a = 0; a < 4; ++a) pf->qEddotState->at(a) = accelerations->at(pf->iqE()+a);
+                }
+                reference(t,state); c->lam = 2.3;
+                auto acceleration = FullColumn<double>::With(25,0); c->fillAccICIterError(acceleration);
+                const double dt = 2e-4;
+                auto forward = state->copy(), backward = state->copy();
+                for (size_t a = 0; a < f.stateSize; ++a) {
+                    forward->at(a) += dt*rates->at(a)+0.5*dt*dt*accelerations->at(a);
+                    backward->at(a) += -dt*rates->at(a)+0.5*dt*dt*accelerations->at(a);
+                    EXPECT_NEAR(acceleration->at(a),2.3*entry(kine,24,a),1e-12);
+                }
+                EXPECT_NEAR(acceleration->at(24),
+                    (reference(t+dt,forward)-2*center+reference(t-dt,backward))/(dt*dt),5e-6);
+                reference(t,state);
+            }
+        }
+    }
+}
+
+TEST(TranslationConstraintContract, PrescribedClassificationAtZeroRateAndUnsupportedPairs) {
+    for (bool moving : {false,true}) {
+        DisplacementFixture f;
+        auto i = prescribedTranslationFrame(f,moving,false);
+        auto j = f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        auto c = TranslationConstraintIeJe::With(i,j,0);
+        c->initializeLocally(); systemLifecycle(c,&Item::initializeGlobally);
+        systemLifecycle(c,&Item::postInput); c->iG = 24;
+        systemLifecycle(c,&Item::useEquationNumbers);
+        f.system->mbdTimeValue(0); systemLifecycle(c,&Item::preVelIC);
+        EXPECT_DOUBLE_EQ(c->pGpt,0); EXPECT_EQ(c->type(),essential);
+        auto velocity = FullColumn<double>::With(25,0); c->fillVelICError(velocity);
+        EXPECT_DOUBLE_EQ(velocity->maxMagnitude(),0);
+        systemLifecycle(c,&Item::preAccIC);
+        // rmem(t) = (t^2,0,0) is expressed in I's support frame. Projection
+        // into I cancels the support rotation at these unit-quaternion states.
+        EXPECT_NEAR(c->ppGptpt,-2,1e-12);
+        auto ordinary = f.frames[0]->getMarkerFrame()->endFrames->at(0);
+        auto fixed = marker(f.system->asmFrame,"translationUnsupportedGround")->endFrames->at(0);
+        EXPECT_THROW(TranslationConstraintIeJe::With(ordinary,i,0),SimulationStoppingError);
+        EXPECT_THROW(TranslationConstraintIeJe::With(i,i,0),SimulationStoppingError);
+        EXPECT_THROW(TranslationConstraintIeJe::With(i,fixed,0),SimulationStoppingError);
+        EXPECT_THROW(TranslationConstraintIeJe::With(i,j,3),SimulationStoppingError);
+        EXPECT_THROW(TranslationConstraintIeJe::With(nullptr,j,0),SimulationStoppingError);
+    }
+}
+
+TEST(TranslationConstraintContract, PrescribedBothTraversalsConsumeScheduledDisplacementsExactlyOnce) {
+    for (bool moving : {false,true}) for (bool withForces : {false,true}) {
+        DisplacementFixture f;
+        auto i = prescribedTranslationFrame(f,moving);
+        auto j = f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        const auto check = [&]<class World,class Local>() {
+            auto world = std::make_shared<CountedWorldDisplacement<World>>(i,j);
+            auto local = std::make_shared<CountedWorldDisplacement<Local>>(i,j);
+            world->initialize(); world->owner = f.system.get(); f.system->dispIeJeOs->push_back(world);
+            local->initialize(); f.system->useUniqueDispIeJeIe(local);
+            auto c = TranslationConstraintIeJe::With(i,j,1);
+            auto joint = JointIJ::With(); f.system->addJoint(joint); joint->addConstraint(c);
+            c->initializeLocally(); f.system->initializeGlobally();
+            EXPECT_EQ(c->dispIeJeO,world); EXPECT_EQ(c->riIeJeIe->dispIeJeIe,local);
+            EXPECT_EQ(world->initializations,1u); EXPECT_EQ(local->initializations,1u);
+            const std::array<void(Item::*)(),6> phases = {&Item::postInput,&Item::postPosICIteration,
+                &Item::preVelIC,&Item::preAccIC,&Item::postDynCorrectorIteration,&Item::preDynOutput};
+            for (size_t phase = 0; phase < phases.size(); ++phase) {
+                SCOPED_TRACE(::testing::Message()<<moving<<":"<<withForces<<":"<<phase);
+                f.system->mbdTimeValue(0.1+0.07*phase);
+                f.parts[1]->setqX(col({2+0.1*phase,1,3}));
+                world->updates = world->calculations = local->updates = local->calculations = 0;
+                bool reached = false;
+                const auto dispatch = [&](auto item) {
+                    if (item.get() == local.get()) EXPECT_EQ(world->updates,1u);
+                    (item.get()->*phases[phase])();
+                    if (item == joint) {
+                        reached = true;
+                        EXPECT_NEAR(c->aG,independentIe(i,j)->at(1),1e-12);
+                        EXPECT_EQ(c->type(),essential);
+                        EXPECT_EQ(world->updates,1u); EXPECT_EQ(local->updates,1u);
+                    }
+                };
+                if (withForces) f.system->partsJointsMotionsLimitsForcesTorquesDo(dispatch);
+                else f.system->partsJointsMotionsLimitsDo(dispatch);
+                EXPECT_TRUE(reached);
+                EXPECT_EQ(world->updates,1u); EXPECT_EQ(world->calculations,1u);
+                EXPECT_EQ(local->updates,1u); EXPECT_EQ(local->calculations,1u);
+                if (phases[phase] == &Item::preVelIC) EXPECT_NEAR(c->pGpt,c->riIeJeIe->pvaluept(),1e-12);
+                if (phases[phase] == &Item::preAccIC) EXPECT_NEAR(c->ppGptpt,c->riIeJeIe->ppvalueptpt(),1e-12);
+            }
+        };
+        if (moving) check.template operator()<DispIeqtJeqO,DispIeqtJeqIeqt>();
+        else check.template operator()<DispIetJeqO,DispIetJeqIet>();
+    }
+}
+
+TEST(ParameterizedTranslationConstraint, ConsumersShareScheduledCachesRetireAndRecover) {
+    for (size_t configuration = 0; configuration < 3; ++configuration) for (bool withForces : {false,true}) {
+        SCOPED_TRACE(::testing::Message()<<configuration<<":"<<withForces);
+        DisplacementFixture f;
+        auto ground = EndFrames::With(marker(f.system->asmFrame,"translationScheduleGround"),
+            std::make_shared<EllipseContactGeometry>(1.4,0.6),{0.7});
+        ground->parameterIndex(24); f.stateSize = 25;
+        auto i = configuration == 1 ? ground : f.frames[0];
+        auto j = configuration == 2 ? ground : f.frames[1];
+        const auto check = [&]<class World,class Local>() {
+            auto world = std::make_shared<CountedWorldDisplacement<World>>(i,j);
+            auto local = std::make_shared<CountedWorldDisplacement<Local>>(i,j);
+            world->initialize(); world->owner = f.system.get(); f.system->dispIeJeOs->push_back(world);
+            local->initialize(); f.system->useUniqueDispIeJeIe(local);
+            auto root = TranslationConstraintIeJe::With(i,j,0);
+            auto shared = TranslationConstraintIeJe::With(i,j,0);
+            auto joint = JointIJ::With(); f.system->addJoint(joint);
+            for (const auto& c : {root,shared}) {
+                joint->addConstraint(c); c->initializeLocally();
+                EXPECT_EQ(c->dispIeJeO,world); EXPECT_EQ(c->riIeJeIe->dispIeJeIe,local);
+                EXPECT_EQ(c->type(),essential);
+            }
+            EXPECT_EQ(typeid(*root),typeid(TranslationConstraintIeJe));
+            EXPECT_NE(root,shared);
+            auto component = DispCompiIeJeIe::With(i,j,0);
+            component->owner = f.system.get(); component->useUniqueDispIeJeO();
+            component->useUniqueDispIeJeKe(); component->initializeLocally();
+            ASSERT_EQ(component->dispIeJeIe,local);
+            f.system->initializeGlobally();
+            EXPECT_EQ(world->initializations,1u); EXPECT_EQ(local->initializations,1u);
+            EXPECT_EQ(world->owner,f.system.get()); EXPECT_EQ(local->owner,f.system.get());
+            EXPECT_TRUE(f.system->dispIeJeKes->empty());
+            root->iG = 25; shared->iG = 26;
+            const auto dispatch = [&](void(Item::*phase)()) {
+                bool reached = false;
+                const auto visit = [&](auto item) {
+                    if (item.get() == local.get()) EXPECT_EQ(world->updates,1u);
+                    (item.get()->*phase)();
+                    if (item == joint) {
+                        reached = true;
+                        const auto axis = i->aAjOe(0);
+                        const double expected = axis->dot(j->rOeO->minusFullColumn(i->rOeO))/axis->length();
+                        EXPECT_NEAR(root->aG,expected,1e-12); EXPECT_NEAR(shared->aG,expected,1e-12);
+                        EXPECT_NEAR(component->value(),expected,1e-12);
+                        EXPECT_EQ(world->updates,1u); EXPECT_EQ(local->updates,1u);
+                    }
+                };
+                world->updates = world->calculations = local->updates = local->calculations = 0;
+                if (withForces) f.system->partsJointsMotionsLimitsForcesTorquesDo(visit);
+                else f.system->partsJointsMotionsLimitsDo(visit);
+                EXPECT_TRUE(reached);
+                EXPECT_EQ(world->updates,1u); EXPECT_EQ(world->calculations,1u);
+                EXPECT_EQ(local->updates,1u); EXPECT_EQ(local->calculations,1u);
+            };
+            const std::array<void(Item::*)(),7> phases = {&Item::postInput,&Item::useEquationNumbers,
+                &Item::postPosICIteration,&Item::preVelIC,&Item::preAccIC,
+                &Item::postDynCorrectorIteration,&Item::preDynOutput};
+            for (size_t n = 0; n < phases.size(); ++n) {
+                SCOPED_TRACE(n);
+                i->setParameters({0.25+0.06*n}); j->setParameters({-0.35+0.04*n});
+                f.parts[0]->setqX(col({0.3+0.1*n,-0.7,0.2}));
+                // Numbering consumes current frame geometry; it does not update it.
+                if (phases[n] == &Item::useEquationNumbers) dispatch(&Item::postPosICIteration);
+                dispatch(phases[n]);
+                for (const auto& c : {root,shared}) {
+                    c->lam = 2.3;
+                    auto force = FullColumn<double>::With(3,0.41), torque = FullColumn<double>::With(3,0.71);
+                    c->addToJointForceJ(force); c->addToJointTorqueJ(torque);
+                    const auto axis = i->aAjOe(0);
+                    for (size_t a = 0; a < 3; ++a) {
+                        EXPECT_NEAR(force->at(a),0.41+2.3*axis->at(a)/axis->length(),1e-12);
+                        EXPECT_NEAR(torque->at(a),0.71,1e-12);
+                    }
+                }
+            }
+            auto before = FullColumn<double>::With(34,0); root->fillPosICError(before);
+            const auto oldI = i->parameterIndex(), oldJ = j->parameterIndex();
+            i->parameterIndex(30); j->parameterIndex(31); dispatch(&Item::useEquationNumbers);
+            auto after = FullColumn<double>::With(34,0); root->fillPosICError(after);
+            EXPECT_NEAR(after->at(30),before->at(oldI),1e-12);
+            EXPECT_NEAR(after->at(31),before->at(oldJ),1e-12);
+            EXPECT_DOUBLE_EQ(after->at(oldI),0); EXPECT_DOUBLE_EQ(after->at(oldJ),0);
+            j->parameterIndex(SIZE_MAX); i->setParameters({0.9});
+            dispatch(&Item::postPosICIteration);
+            for (const auto& c : {root,shared}) {
+                auto col = FullColumn<double>::With(34,0);
+                auto matrix = std::make_shared<SparseMatrix<double>>(34,34);
+                EXPECT_THROW(c->fillPosICError(col),SimulationStoppingError);
+                EXPECT_THROW(c->fillAccICIterError(col),SimulationStoppingError);
+                EXPECT_THROW(c->fillPosICJacob(matrix),SimulationStoppingError);
+                EXPECT_THROW(c->fillPosKineJacob(matrix),SimulationStoppingError);
+                EXPECT_THROW(c->fillVelICJacob(matrix),SimulationStoppingError);
+                EXPECT_THROW(c->fillpFpy(matrix),SimulationStoppingError);
+                EXPECT_THROW(c->fillpFpydot(matrix),SimulationStoppingError);
+                EXPECT_DOUBLE_EQ(col->maxMagnitude(),0);
+                for (size_t a = 0; a < 34; ++a) for (size_t b = 0; b < 34; ++b)
+                    EXPECT_DOUBLE_EQ(entry(matrix,a,b),0);
+            }
+            j->parameterIndex(31); dispatch(&Item::useEquationNumbers);
+            for (const auto& c : {root,shared}) {
+                auto recovered = FullColumn<double>::With(34,0);
+                EXPECT_NO_THROW(c->fillPosICError(recovered));
+                EXPECT_NEAR(recovered->at(c->iG),c->aG,1e-12);
+            }
+        };
+        if (configuration == 1) check.template operator()<DispIesJeqsO,DispIesJeqsIes>();
+        else if (configuration == 2) check.template operator()<DispIeqsJeqsO,DispIeqsJesIeqs>();
+        else check.template operator()<DispIeqsJeqsO,DispIeqsJeqsIeqs>();
+    }
+}
+
+namespace {
+    double independentConstraintAngle(const std::shared_ptr<AngleZConstraintIeJe>& c) {
+        const auto x = c->eFrmJ->aAjOe(0);
+        return std::atan2(c->eFrmI->aAjOe(1)->dot(x), c->eFrmI->aAjOe(0)->dot(x));
+    }
+
+    void checkAngleConstraint(DisplacementFixture& f, EndFrmsptr i, EndFrmsptr j) {
+        auto c = AngleZConstraintIeJe::With(i,j);
+        EXPECT_EQ(typeid(*c),typeid(AngleZConstraintIeJe));
+        EXPECT_EQ(c->type(),essential);
+        EXPECT_EQ(c->constraintSpec(),"AngleZConstraintIeJe");
+        EXPECT_EQ(c->thezIeJe->owner,c.get());
+        c->setConstant(0.17);
+        c->initializeLocally(); c->initializeGlobally(); c->postInput();
+        c->iG = f.stateSize; c->useEquationNumbers(); c->lam = 2.3;
+        const auto state = f.state();
+        const size_t n = f.stateSize+1;
+        const auto update = [&](FColDsptr q) { f.apply(q); c->postPosICIteration(); };
+        const auto residual = [&]() {
+            auto result = FullColumn<double>::With(n,0);
+            c->fillPosICError(result); return result;
+        };
+        update(state);
+        const auto base = residual();
+        EXPECT_NEAR(base->at(c->iG),independentConstraintAngle(c)-0.17,1e-13);
+        auto jac = std::make_shared<SparseMatrix<double>>(n,n);
+        c->fillPosICJacob(jac);
+        constexpr double h = 1e-6;
+        auto numericalGradient = FullColumn<double>::With(f.stateSize,0);
+        for (size_t b=0; b<n; ++b) {
+            SCOPED_TRACE(b);
+            auto plus=state->copy(),minus=state->copy();
+            if (b<f.stateSize) { plus->at(b)+=h; minus->at(b)-=h; }
+            else c->lam=2.3+h;
+            update(plus); const auto rp=residual(); const auto vp=independentConstraintAngle(c);
+            if (b==f.stateSize) c->lam=2.3-h;
+            update(minus); const auto rm=residual(); const auto vm=independentConstraintAngle(c);
+            if (b<f.stateSize) {
+                numericalGradient->at(b)=(vp-vm)/(2*h);
+                EXPECT_NEAR(base->at(b),2.3*numericalGradient->at(b),8e-8);
+            }
+            for (size_t a=0; a<n; ++a) {
+                SCOPED_TRACE(a);
+                EXPECT_NEAR(entry(jac,a,b),(rp->at(a)-rm->at(a))/(2*h),8e-7);
+            }
+            c->lam=2.3; update(state);
+        }
+        auto kine=std::make_shared<SparseMatrix<double>>(n,n);
+        auto vel=std::make_shared<SparseMatrix<double>>(n,n);
+        auto acc=std::make_shared<SparseMatrix<double>>(n,n);
+        auto stat=std::make_shared<SparseMatrix<double>>(n,n);
+        c->fillPosKineJacob(kine); c->fillVelICJacob(vel);
+        c->fillAccICIterJacob(acc); c->fillStaticJacob(stat);
+        for (size_t a=0; a<n; ++a) for (size_t b=0; b<n; ++b) {
+            const double full=entry(jac,a,b);
+            EXPECT_NEAR(entry(kine,a,b),a==c->iG ? full : 0,1e-12);
+            EXPECT_NEAR(entry(vel,a,b),(a==c->iG || b==c->iG) ? full : 0,1e-12);
+            EXPECT_NEAR(entry(acc,a,b),entry(vel,a,b),1e-12);
+            EXPECT_NEAR(entry(stat,a,b),full,1e-12);
+        }
+        // Independent time difference includes both endpoint rates and accelerations.
+        auto rates=FullColumn<double>::With(f.stateSize,0);
+        auto accelerations=FullColumn<double>::With(f.stateSize,0);
+        for (size_t a=0; a<f.stateSize; ++a) {
+            rates->at(a)=0.07+0.013*a; accelerations->at(a)=-0.08+0.009*a;
+        }
+        for (auto part : f.parts) {
+            part->setqsudot(rates);
+            auto pf=part->partFrame;
+            pf->qEddotState=FullColumn<double>::With(4,0);
+            for (size_t a=0; a<4; ++a) pf->qEddotState->at(a)=accelerations->at(pf->iqE()+a);
+        }
+        c->preAccIC();
+        c->lam=2.3;
+        auto error=FullColumn<double>::With(n,0);
+        c->fillAccICIterError(error);
+        const double dt=1e-4, v0=independentConstraintAngle(c);
+        auto forward=state->copy(),backward=state->copy();
+        for (size_t a=0; a<f.stateSize; ++a) {
+            forward->at(a)+=dt*rates->at(a)+0.5*dt*dt*accelerations->at(a);
+            backward->at(a)+=-dt*rates->at(a)+0.5*dt*dt*accelerations->at(a);
+        }
+        f.apply(forward); const double vf=independentConstraintAngle(c);
+        f.apply(backward); const double vb=independentConstraintAngle(c);
+        EXPECT_NEAR(error->at(c->iG),(vf-2*v0+vb)/(dt*dt),2e-6);
+        for (size_t a=0; a<f.stateSize; ++a) EXPECT_NEAR(error->at(a),base->at(a),1e-12);
+        update(state);
+        // Reaction reporting must add to the caller's existing force/torque.
+        auto force=FullColumn<double>::With(3,0.41),torque=FullColumn<double>::With(3,0.71);
+        c->addToJointForceI(force); c->addToJointTorqueI(torque);
+        for (size_t a=0; a<3; ++a) EXPECT_DOUBLE_EQ(force->at(a),0.41);
+        if (i->getPartFrame()!=j->getPartFrame()) {
+            const auto frame=i->has_qX() ? i : j;
+            auto generalized=FullColumn<double>::With(4,0);
+            for (size_t a=0; a<4; ++a) generalized->at(a)=numericalGradient->at(frame->iqE()+a);
+            const auto expected=frame->aBOp()->timesFullColumn(generalized)->times(i->has_qX() ? 1.15 : -1.15);
+            for (size_t a=0; a<3; ++a) EXPECT_NEAR(torque->at(a),0.71+expected->at(a),1e-8);
+        }
+    }
+}
+
+TEST(AngleZConstraint, FactoryAssemblyAccelerationAndReactions) {
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto fixed=marker(f.system->asmFrame,"angleConstraintFixed")->endFrames->at(0);
+    auto rotation=EulerParameters<double>::With({0.2,-0.1,0.3,0.9}); rotation->normalizeSelf(); rotation->calcABC();
+    fixed->getMarkerFrame()->aApm=rotation->aA;
+    auto same=marker(f.parts[0]->partFrame,"angleConstraintShared")->endFrames->at(0);
+    same->getMarkerFrame()->aApm=rotation->aA;
+    fixed->getMarkerFrame()->initializeLocally(); same->getMarkerFrame()->initializeLocally();
+    fixed->getMarkerFrame()->initializeGlobally(); same->getMarkerFrame()->initializeGlobally();
+    f.apply(f.state());
+    for (auto pair : {std::pair{i,j},std::pair{i,fixed},std::pair{fixed,j},std::pair{i,same}}) {
+        SCOPED_TRACE(::testing::Message()<<pair.first->has_qX()<<","<<pair.second->has_qX()
+            <<","<<(pair.first->getPartFrame()==pair.second->getPartFrame()));
+        checkAngleConstraint(f,pair.first,pair.second);
+    }
+    auto qt=EndFrameqt::With("angleConstraintQT"); qt->setMarkerFrame(i->getMarkerFrame());
+    auto t=EndFramet::With("angleConstraintT"); t->setMarkerFrame(fixed->getMarkerFrame());
+    for (EndFrmsptr frame : {std::static_pointer_cast<EndFrame>(qt),std::static_pointer_cast<EndFrame>(t),f.frames[0]}) {
+        EXPECT_THROW(AngleZConstraintIeJe::With(frame,j),SimulationStoppingError);
+        EXPECT_THROW(AngleZConstraintIeJe::With(i,frame),SimulationStoppingError);
+    }
+    EXPECT_THROW(AngleZConstraintIeJe::With(nullptr,j),SimulationStoppingError);
+    EXPECT_THROW(AngleZConstraintIeJe::With(i,nullptr),SimulationStoppingError);
+    EXPECT_THROW(AngleZConstraintIeJe::With(fixed,fixed),SimulationStoppingError);
+}
+
+TEST(AngleZConstraint, RotationLimitLifecycleAndContinuousRevolutions) {
+    for (bool forcesTraversal : {false,true}) for (int pair=0; pair<3; ++pair) {
+        SCOPED_TRACE(::testing::Message()<<forcesTraversal<<","<<pair);
+        DisplacementFixture f;
+        auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+        auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        auto fixed=marker(f.system->asmFrame,"rotationLimitGround")->endFrames->at(0);
+        if (pair==1) j=fixed;
+        if (pair==2) i=fixed;
+        f.parts[0]->setqE(col({0,0,0,1})); f.parts[1]->setqE(col({0,0,0,1}));
+        auto limit=RotationLimitIJ::With(); f.system->addLimit(limit);
+        limit->connectsItoJ(i,j); limit->limit=0.4; limit->type="=<"; limit->tol=1e-10; limit->activate();
+        // New constraints are created globally, then initialized in the next pass.
+        do { f.system->initializeLocally(); f.system->initializeGlobally(); } while (f.system->hasChanged);
+        const auto dispatch=[&](void(Item::*phase)()) {
+            const auto action=[&](auto item) { (item.get()->*phase)(); };
+            if (forcesTraversal) f.system->partsJointsMotionsLimitsForcesTorquesDo(action);
+            else f.system->partsJointsMotionsLimitsDo(action);
+        };
+        dispatch(&Item::postInput);
+        ASSERT_EQ(limit->constraints->size(),1);
+        auto c=std::dynamic_pointer_cast<AngleZConstraintIeJe>(limit->constraints->front());
+        ASSERT_NE(c,nullptr); EXPECT_EQ(typeid(*c),typeid(AngleZConstraintIeJe));
+        EXPECT_NEAR(c->aG,-0.4,1e-13); EXPECT_TRUE(limit->satisfied());
+        const std::array<void(Item::*)(),9> phases={&Item::postPosICIteration,&Item::prePosIC,
+            &Item::preVelIC,&Item::preAccIC,&Item::preStatic,&Item::postStaticIteration,
+            &Item::postDynPredictor,&Item::postDynCorrectorIteration,&Item::preDynOutput};
+        for (int step=0; step<=90; ++step) {
+            const double theta=0.2*step;
+            auto part=pair==1 ? f.parts[0] : f.parts[1];
+            const double sign=pair==1 ? -1 : 1;
+            part->setqE(col({0,0,std::sin(sign*theta/2),std::cos(sign*theta/2)}));
+            dispatch(phases[step%phases.size()]);
+            EXPECT_NEAR(c->aG,theta-0.4,3e-13);
+            EXPECT_EQ(limit->satisfied(),theta<0.4+limit->tol);
+        }
+        for (int step=90; step>=-40; --step) {
+            const double theta=0.2*step;
+            auto part=pair==1 ? f.parts[0] : f.parts[1];
+            const double sign=pair==1 ? -1 : 1;
+            part->setqE(col({0,0,std::sin(sign*theta/2),std::cos(sign*theta/2)}));
+            dispatch(&Item::postDynCorrectorIteration); dispatch(&Item::postDynOutput);
+            EXPECT_NEAR(c->aG,theta-0.4,3e-13);
+        }
+    }
+}
+
+TEST(AtPointConstraintContract, OrdinaryFactoryAssemblesIndependentExpression) {
+    DisplacementFixture f;
+    auto i = f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j = f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto fixed = marker(f.system->asmFrame,"translationGround")->endFrames->at(0);
+    auto same = marker(f.parts[0]->partFrame,"translationSameBody")->endFrames->at(0);
+    auto rotation = EulerParameters<double>::With({0.2,-0.1,0.3,0.9});
+    rotation->normalizeSelf(); rotation->calcABC(); fixed->getMarkerFrame()->aApm = rotation->aA;
+    fixed->getMarkerFrame()->initializeLocally(); same->getMarkerFrame()->initializeLocally();
+    for (const auto& [a,b] : {std::pair{i,j},std::pair{i,fixed},std::pair{fixed,j},std::pair{i,same}}) {
+        for (size_t axis = 0; axis < 3; ++axis) {
+            SCOPED_TRACE(::testing::Message()<<a->has_qX()<<","<<b->has_qX()<<":"<<axis);
+            auto base = AtPointConstraintIeJe::With(a,b,axis);
+            EXPECT_EQ(typeid(*base),typeid(AtPointConstraintIeJe));
+            EXPECT_EQ(base->type(),displacement);
+            checkAtPointConstraint(f,base);
+        }
+    }
+    EXPECT_THROW(AtPointConstraintIeJe::With(fixed,fixed,0),SimulationStoppingError);
+    EXPECT_THROW(AtPointConstraintIeJe::With(i,j,3),SimulationStoppingError);
+    EXPECT_THROW(AtPointConstraintIeJe::With(nullptr,j,0),SimulationStoppingError);
+}
+
+TEST(AtPointConstraintContract, PrescribedFactoryRetainsTimeTermsAndClassification) {
+    for (bool moving : {false,true}) {
+        DisplacementFixture f;
+        auto i = prescribedTranslationFrame(f,moving);
+        auto j = f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        for (size_t axis = 0; axis < 3; ++axis) {
+            auto c = AtPointConstraintIeJe::With(i,j,axis);
+            EXPECT_EQ(typeid(*c),typeid(AtPointConstraintIeJe));
+            c->initializeLocally(); systemLifecycle(c,&Item::initializeGlobally);
+            systemLifecycle(c,&Item::postInput); c->iG = 24;
+            systemLifecycle(c,&Item::useEquationNumbers);
+            c->setConstant(0.17);
+            auto essentialConstraints = std::make_shared<std::vector<std::shared_ptr<Constraint>>>();
+            auto displacementConstraints = std::make_shared<std::vector<std::shared_ptr<Constraint>>>();
+            c->fillEssenConstraints(essentialConstraints); c->fillDispConstraints(displacementConstraints);
+            ASSERT_EQ(essentialConstraints->size(),1u); EXPECT_EQ(essentialConstraints->front(),c);
+            EXPECT_TRUE(displacementConstraints->empty());
+            const auto state = f.state();
+            const auto reference = [&](double timeValue, FColDsptr q) {
+                f.system->mbdTimeValue(timeValue); f.apply(q); systemLifecycle(c);
+                return j->rOeO->at(axis)-i->rOeO->at(axis)-0.17;
+            };
+            for (double t : {0.0,0.4,0.9}) {
+                SCOPED_TRACE(::testing::Message()<<moving<<":"<<axis<<":"<<t<<":"<<typeid(*c).name());
+                EXPECT_EQ(c->type(),essential);
+                const double center = reference(t,state);
+                EXPECT_NEAR(c->aG,center,1e-12);
+                auto kine = std::make_shared<SparseMatrix<double>>(25,25);
+                c->fillPosKineJacob(kine);
+                const double h = 1e-6;
+                for (size_t a = 0; a < f.stateSize; ++a) {
+                    auto plus = state->copy(), minus = state->copy();
+                    plus->at(a) += h; minus->at(a) -= h;
+                    EXPECT_NEAR(entry(kine,24,a),
+                        (reference(t,plus)-reference(t,minus))/(2*h),5e-8);
+                }
+                reference(t,state); systemLifecycle(c,&Item::preVelIC);
+                auto velocity = FullColumn<double>::With(25,0.61); c->fillVelICError(velocity);
+                const double ht = 1e-5;
+                EXPECT_NEAR(velocity->at(24),0.61-
+                    (reference(t+ht,state)-reference(t-ht,state))/(2*ht),4e-8);
+                for (size_t a = 0; a < 24; ++a) EXPECT_DOUBLE_EQ(velocity->at(a),0.61);
+                reference(t,state); systemLifecycle(c,&Item::preAccIC);
+                EXPECT_EQ(c->ppGpEIpt == nullptr,!moving);
+                auto rates = FullColumn<double>::With(f.stateSize,0);
+                auto accelerations = FullColumn<double>::With(f.stateSize,0);
+                for (size_t a = 0; a < 21; ++a) {
+                    rates->at(a) = 0.07+0.013*a;
+                    accelerations->at(a) = -0.08+0.009*a;
+                }
+                for (auto part : f.parts) {
+                    part->setqsudot(rates);
+                    auto pf = part->partFrame;
+                    pf->qXddotState = FullColumn<double>::With(3,0);
+                    pf->qEddotState = FullColumn<double>::With(4,0);
+                    for (size_t a = 0; a < 3; ++a) pf->qXddotState->at(a) = accelerations->at(pf->iqX()+a);
+                    for (size_t a = 0; a < 4; ++a) pf->qEddotState->at(a) = accelerations->at(pf->iqE()+a);
+                }
+                reference(t,state); c->lam = 2.3;
+                auto acceleration = FullColumn<double>::With(25,0); c->fillAccICIterError(acceleration);
+                const double dt = 2e-4;
+                auto forward = state->copy(), backward = state->copy();
+                for (size_t a = 0; a < f.stateSize; ++a) {
+                    forward->at(a) += dt*rates->at(a)+0.5*dt*dt*accelerations->at(a);
+                    backward->at(a) += -dt*rates->at(a)+0.5*dt*dt*accelerations->at(a);
+                    EXPECT_NEAR(acceleration->at(a),2.3*entry(kine,24,a),1e-12);
+                }
+                EXPECT_NEAR(acceleration->at(24),
+                    (reference(t+dt,forward)-2*center+reference(t-dt,backward))/(dt*dt),5e-6);
+                reference(t,state);
+            }
+        }
+    }
+}
+
+TEST(AtPointConstraintContract, PrescribedClassificationAtZeroRateAndUnsupportedPairs) {
+    for (bool moving : {false,true}) {
+        DisplacementFixture f;
+        auto i = prescribedTranslationFrame(f,moving,false);
+        auto j = f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        auto c = AtPointConstraintIeJe::With(i,j,0);
+        c->initializeLocally(); systemLifecycle(c,&Item::initializeGlobally);
+        systemLifecycle(c,&Item::postInput); c->iG = 24;
+        systemLifecycle(c,&Item::useEquationNumbers);
+        f.system->mbdTimeValue(0); systemLifecycle(c,&Item::preVelIC);
+        EXPECT_DOUBLE_EQ(c->pGpt,0); EXPECT_EQ(c->type(),essential);
+        auto velocity = FullColumn<double>::With(25,0); c->fillVelICError(velocity);
+        EXPECT_DOUBLE_EQ(velocity->maxMagnitude(),0);
+        systemLifecycle(c,&Item::preAccIC);
+        const auto value = [&](double time) {
+            f.system->mbdTimeValue(time); systemLifecycle(c);
+            return j->rOeO->at(0)-i->rOeO->at(0);
+        };
+        const double center = value(0), h = 2e-4;
+        EXPECT_NEAR(c->ppGptpt,(value(h)-2*center+value(-h))/(h*h),1e-7);
+        auto ordinary = f.frames[0]->getMarkerFrame()->endFrames->at(0);
+        auto fixed = marker(f.system->asmFrame,"translationUnsupportedGround")->endFrames->at(0);
+        EXPECT_THROW(AtPointConstraintIeJe::With(ordinary,i,0),SimulationStoppingError);
+        EXPECT_THROW(AtPointConstraintIeJe::With(i,i,0),SimulationStoppingError);
+        EXPECT_THROW(AtPointConstraintIeJe::With(i,fixed,0),SimulationStoppingError);
+        EXPECT_THROW(AtPointConstraintIeJe::With(i,j,3),SimulationStoppingError);
+        EXPECT_THROW(AtPointConstraintIeJe::With(nullptr,j,0),SimulationStoppingError);
+    }
+}
+
+
+TEST(AtPointConstraintContract, BothTraversalsConsumeSharedWorldCacheExactlyOnce) {
+    for (size_t configuration = 0; configuration < 6; ++configuration) for (bool withForces : {false,true}) {
+        SCOPED_TRACE(::testing::Message()<<configuration<<":"<<withForces);
+        DisplacementFixture f;
+        const bool contact = configuration < 3;
+        auto ground = EndFrames::With(marker(f.system->asmFrame,"atPointScheduleGround"),
+            std::make_shared<EllipseContactGeometry>(1.4,0.6),{0.7});
+        ground->parameterIndex(24); f.stateSize = 25;
+        EndFrmsptr i = configuration == 1 ? ground : f.frames[0];
+        EndFrmsptr j = configuration == 2 ? ground : f.frames[1];
+        if (!contact) {
+            i = configuration == 5 ? f.frames[0]->getMarkerFrame()->endFrames->at(0)
+                                   : prescribedTranslationFrame(f,configuration == 3);
+            j = f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        }
+        const auto check = [&]<class World>() {
+            auto world = std::make_shared<CountedWorldDisplacement<World>>(i,j);
+            world->initialize(); world->owner = f.system.get(); f.system->dispIeJeOs->push_back(world);
+            auto root = AtPointConstraintIeJe::With(i,j,0);
+            auto shared = AtPointConstraintIeJe::With(i,j,0);
+            auto joint = JointIJ::With(); f.system->addJoint(joint);
+            for (const auto& c : {root,shared}) {
+                joint->addConstraint(c); c->initializeLocally();
+                EXPECT_EQ(c->dispIeJeO,world);
+            }
+            auto component = DispCompiIeJeO::With(i,j,0);
+            component->owner = f.system.get(); component->useUniqueDispIeJeO();
+            ASSERT_EQ(component->dispIeJeO,world);
+            f.system->initializeGlobally();
+            EXPECT_EQ(world->initializations,1u);
+            EXPECT_EQ(world->owner,f.system.get());
+            ASSERT_EQ(f.system->dispIeJeOs->size(),1u);
+            const auto dispatch = [&](void(Item::*phase)()) {
+                bool reached = false;
+                world->updates = world->calculations = 0;
+                const auto visit = [&](auto item) {
+                    (item.get()->*phase)();
+                    if (item == joint) {
+                        reached = true;
+                        const double expected = j->rOeO->at(0)-i->rOeO->at(0);
+                        EXPECT_NEAR(root->aG,expected,1e-12);
+                        EXPECT_NEAR(shared->aG,expected,1e-12);
+                        EXPECT_NEAR(component->value(),expected,1e-12);
+                    }
+                };
+                if (withForces) f.system->partsJointsMotionsLimitsForcesTorquesDo(visit);
+                else f.system->partsJointsMotionsLimitsDo(visit);
+                EXPECT_TRUE(reached);
+                const size_t expectedUpdates = phase == &Item::useEquationNumbers && !contact ? 0 : 1;
+                EXPECT_EQ(world->updates,expectedUpdates);
+                EXPECT_EQ(world->calculations,expectedUpdates);
+            };
+            const std::array<void(Item::*)(),10> phases = {&Item::postInput,&Item::postPosICIteration,
+                &Item::preVelIC,&Item::preAccIC,&Item::preStatic,&Item::postStaticIteration,
+                &Item::postDynPredictor,&Item::postDynCorrectorIteration,&Item::preDynOutput,
+                &Item::useEquationNumbers};
+            const auto initialI = contact ? i->parameterIndex() : SIZE_MAX;
+            const auto initialJ = contact ? j->parameterIndex() : SIZE_MAX;
+            for (size_t n = 0; n < phases.size(); ++n) {
+                SCOPED_TRACE(n);
+                if (contact) { i->setParameters({0.25+0.06*n}); j->setParameters({-0.35+0.04*n}); }
+                f.system->mbdTimeValue(0.1+0.07*n);
+                f.parts[0]->setqX(col({0.3+0.1*n,-0.7,0.2}));
+                if (phases[n] == &Item::useEquationNumbers) dispatch(&Item::postPosICIteration);
+                dispatch(phases[n]);
+                if (contact && phases[n] == &Item::preStatic) {
+                    i->parameterIndex(initialI); j->parameterIndex(initialJ);
+                    dispatch(&Item::useEquationNumbers);
+                }
+            }
+            root->iG = 25; shared->iG = 26;
+            if (!contact) return;
+            root->lam = shared->lam = 2.3;
+            auto before = FullColumn<double>::With(34,0); root->fillPosICError(before);
+            const auto oldI = i->parameterIndex(), oldJ = j->parameterIndex();
+            i->parameterIndex(30); j->parameterIndex(31); dispatch(&Item::useEquationNumbers);
+            auto after = FullColumn<double>::With(34,0); root->fillPosICError(after);
+            EXPECT_NEAR(after->at(30),before->at(oldI),1e-12);
+            EXPECT_NEAR(after->at(31),before->at(oldJ),1e-12);
+            EXPECT_DOUBLE_EQ(after->at(oldI),0); EXPECT_DOUBLE_EQ(after->at(oldJ),0);
+            j->parameterIndex(SIZE_MAX); i->setParameters({0.9});
+            dispatch(&Item::postPosICIteration);
+            for (const auto& c : {root,shared}) {
+                auto col = FullColumn<double>::With(34,0);
+                auto matrix = std::make_shared<SparseMatrix<double>>(34,34);
+                EXPECT_THROW(c->fillPosICError(col),SimulationStoppingError);
+                EXPECT_THROW(c->fillAccICIterError(col),SimulationStoppingError);
+                EXPECT_THROW(c->fillPosICJacob(matrix),SimulationStoppingError);
+                EXPECT_THROW(c->fillPosKineJacob(matrix),SimulationStoppingError);
+                EXPECT_THROW(c->fillVelICJacob(matrix),SimulationStoppingError);
+                EXPECT_THROW(c->fillpFpy(matrix),SimulationStoppingError);
+                EXPECT_THROW(c->fillpFpydot(matrix),SimulationStoppingError);
+                EXPECT_DOUBLE_EQ(col->maxMagnitude(),0);
+                for (size_t a = 0; a < 34; ++a) for (size_t b = 0; b < 34; ++b)
+                    EXPECT_DOUBLE_EQ(entry(matrix,a,b),0);
+            }
+            j->parameterIndex(31); dispatch(&Item::useEquationNumbers);
+            for (const auto& c : {root,shared}) {
+                auto recovered = FullColumn<double>::With(34,0);
+                EXPECT_NO_THROW(c->fillPosICError(recovered));
+                EXPECT_NEAR(recovered->at(c->iG),c->aG,1e-12);
+            }
+        };
+        if (configuration == 1) check.template operator()<DispIesJeqsO>();
+        else if (contact) check.template operator()<DispIeqsJeqsO>();
+        else if (configuration == 3) check.template operator()<DispIeqtJeqO>();
+        else if (configuration == 4) check.template operator()<DispIetJeqO>();
+        else check.template operator()<DispIeqJeqO>();
+    }
+}
+
+namespace {
+    double independentConstVelExpression(const std::shared_ptr<ConstVelConstraintIeJe>& c) {
+        return c->eFrmI->aAjOe(0)->dot(c->eFrmJ->aAjOe(1))
+             + c->eFrmI->aAjOe(1)->dot(c->eFrmJ->aAjOe(0));
+    }
+
+    void checkConstVelConstraint(DisplacementFixture& f, EndFrmsptr i, EndFrmsptr j) {
+        auto c = ConstVelConstraintIeJe::With(i,j);
+        EXPECT_EQ(typeid(*c),typeid(ConstVelConstraintIeJe));
+        EXPECT_EQ(c->type(),essential);
+        EXPECT_EQ(c->constraintSpec(),"ConstVelConstraintIeJe");
+        EXPECT_EQ(c->aA01IeJe->owner,c.get());
+        EXPECT_EQ(c->aA10IeJe->owner,c.get());
+        c->setConstant(0.17);
+        c->initializeLocally(); systemLifecycle(c,&Item::initializeGlobally); systemLifecycle(c,&Item::postInput);
+        c->iG = f.stateSize; c->useEquationNumbers(); c->lam = 2.3;
+        const auto state = f.state();
+        const size_t n = f.stateSize+1;
+        const auto update = [&](FColDsptr q) { f.apply(q); systemLifecycle(c,&Item::postPosICIteration); };
+        const auto residual = [&]() {
+            auto result = FullColumn<double>::With(n,0);
+            c->fillPosICError(result); return result;
+        };
+        update(state);
+        const auto base = residual();
+        EXPECT_NEAR(base->at(c->iG),independentConstVelExpression(c)-0.17,1e-13);
+        auto jac = std::make_shared<SparseMatrix<double>>(n,n);
+        c->fillPosICJacob(jac);
+        constexpr double h = 1e-6;
+        auto numericalGradient = FullColumn<double>::With(f.stateSize,0);
+        for (size_t b=0; b<n; ++b) {
+            SCOPED_TRACE(b);
+            auto plus=state->copy(),minus=state->copy();
+            if (b<f.stateSize) { plus->at(b)+=h; minus->at(b)-=h; }
+            else c->lam=2.3+h;
+            update(plus); const auto rp=residual(); const auto vp=independentConstVelExpression(c);
+            if (b==f.stateSize) c->lam=2.3-h;
+            update(minus); const auto rm=residual(); const auto vm=independentConstVelExpression(c);
+            if (b<f.stateSize) {
+                numericalGradient->at(b)=(vp-vm)/(2*h);
+                EXPECT_NEAR(base->at(b),2.3*numericalGradient->at(b),8e-8);
+            }
+            for (size_t a=0; a<n; ++a) {
+                SCOPED_TRACE(a);
+                EXPECT_NEAR(entry(jac,a,b),(rp->at(a)-rm->at(a))/(2*h),8e-7);
+            }
+            c->lam=2.3; update(state);
+        }
+        auto kine=std::make_shared<SparseMatrix<double>>(n,n);
+        auto vel=std::make_shared<SparseMatrix<double>>(n,n);
+        auto acc=std::make_shared<SparseMatrix<double>>(n,n);
+        auto stat=std::make_shared<SparseMatrix<double>>(n,n);
+        c->fillPosKineJacob(kine); c->fillVelICJacob(vel);
+        c->fillAccICIterJacob(acc); c->fillStaticJacob(stat);
+        for (size_t a=0; a<n; ++a) for (size_t b=0; b<n; ++b) {
+            const double full=entry(jac,a,b);
+            EXPECT_NEAR(entry(kine,a,b),a==c->iG ? full : 0,1e-12);
+            EXPECT_NEAR(entry(vel,a,b),(a==c->iG || b==c->iG) ? full : 0,1e-12);
+            EXPECT_NEAR(entry(acc,a,b),entry(vel,a,b),1e-12);
+            EXPECT_NEAR(entry(stat,a,b),full,1e-12);
+        }
+        auto fpy=std::make_shared<SparseMatrix<double>>(n,n);
+        auto fpydot=std::make_shared<SparseMatrix<double>>(n,n);
+        c->fillpFpy(fpy); c->fillpFpydot(fpydot);
+        for (size_t a=0; a<n; ++a) for (size_t b=0; b<n; ++b) {
+            EXPECT_NEAR(entry(fpy,a,b),b!=c->iG ? entry(jac,a,b) : 0,1e-12);
+            EXPECT_NEAR(entry(fpydot,a,b),b==c->iG ? entry(jac,a,b) : 0,1e-12);
+        }
+        // Check curvature against the endpoint-axis expression itself, without
+        // normalizing perturbed Euler parameters. Include aliased body roles.
+        std::vector<size_t> orientations;
+        for (auto frame : {i,j}) if (frame->has_qX()) for (size_t a=0; a<4; ++a) {
+            const size_t index=frame->iqE()+a;
+            if (std::find(orientations.begin(),orientations.end(),index)==orientations.end())
+                orientations.push_back(index);
+        }
+        const double h2=2e-4, center=independentConstVelExpression(c);
+        const auto value=[&](FColDsptr q) { f.apply(q); return independentConstVelExpression(c); };
+        for (auto a : orientations) for (auto b : orientations) {
+            SCOPED_TRACE(::testing::Message()<<a<<","<<b);
+            double expected;
+            if (a==b) {
+                auto plus=state->copy(),minus=state->copy(); plus->at(a)+=h2; minus->at(a)-=h2;
+                expected=(value(plus)-2*center+value(minus))/(h2*h2);
+            } else {
+                auto pp=state->copy(),pm=state->copy(),mp=state->copy(),mm=state->copy();
+                pp->at(a)+=h2; pp->at(b)+=h2; pm->at(a)+=h2; pm->at(b)-=h2;
+                mp->at(a)-=h2; mp->at(b)+=h2; mm->at(a)-=h2; mm->at(b)-=h2;
+                expected=(value(pp)-value(pm)-value(mp)+value(mm))/(4*h2*h2);
+            }
+            EXPECT_NEAR(entry(jac,a,b),2.3*expected,8e-6);
+        }
+        update(state);
+        auto staticError=FullColumn<double>::With(n,0),dynError=FullColumn<double>::With(n,0);
+        c->fillStaticError(staticError); c->fillDynError(dynError);
+        for (size_t a=0; a<n; ++a) {
+            EXPECT_NEAR(staticError->at(a),base->at(a),1e-12);
+            EXPECT_NEAR(dynError->at(a),base->at(a),1e-12);
+        }
+        auto velocity=FullColumn<double>::With(n,0.61);
+        systemLifecycle(c,&Item::preVelIC); c->fillVelICError(velocity);
+        for (size_t a=0; a<n; ++a) EXPECT_DOUBLE_EQ(velocity->at(a),0.61);
+        // Independent time difference includes both endpoint rates and accelerations.
+        auto rates=FullColumn<double>::With(f.stateSize,0);
+        auto accelerations=FullColumn<double>::With(f.stateSize,0);
+        for (size_t a=0; a<f.stateSize; ++a) {
+            rates->at(a)=0.07+0.013*a; accelerations->at(a)=-0.08+0.009*a;
+        }
+        // System preparation clears accelerations; assign the independent state afterwards.
+        systemLifecycle(c,&Item::preAccIC);
+        for (auto part : f.parts) {
+            part->setqsudot(rates);
+            auto pf=part->partFrame;
+            pf->qEddotState=FullColumn<double>::With(4,0);
+            for (size_t a=0; a<4; ++a) pf->qEddotState->at(a)=accelerations->at(pf->iqE()+a);
+        }
+
+        c->lam=2.3;
+        auto error=FullColumn<double>::With(n,0);
+        c->fillAccICIterError(error);
+        const double dt=1e-4, v0=independentConstVelExpression(c);
+        auto forward=state->copy(),backward=state->copy();
+        for (size_t a=0; a<f.stateSize; ++a) {
+            forward->at(a)+=dt*rates->at(a)+0.5*dt*dt*accelerations->at(a);
+            backward->at(a)+=-dt*rates->at(a)+0.5*dt*dt*accelerations->at(a);
+        }
+        f.apply(forward); const double vf=independentConstVelExpression(c);
+        f.apply(backward); const double vb=independentConstVelExpression(c);
+        EXPECT_NEAR(error->at(c->iG),(vf-2*v0+vb)/(dt*dt),2e-6);
+        for (size_t a=0; a<f.stateSize; ++a) EXPECT_NEAR(error->at(a),base->at(a),1e-12);
+        update(state);
+        // Reaction reporting must add to the caller's existing force/torque.
+        auto force=FullColumn<double>::With(3,0.41),torque=FullColumn<double>::With(3,0.71);
+        c->addToJointForceI(force); c->addToJointTorqueI(torque);
+        for (size_t a=0; a<3; ++a) EXPECT_DOUBLE_EQ(force->at(a),0.41);
+        if (i->getPartFrame()!=j->getPartFrame()) {
+            const auto frame=i->has_qX() ? i : j;
+            auto generalized=FullColumn<double>::With(4,0);
+            for (size_t a=0; a<4; ++a) generalized->at(a)=numericalGradient->at(frame->iqE()+a);
+            const auto expected=frame->aBOp()->timesFullColumn(generalized)->times(i->has_qX() ? 1.15 : -1.15);
+            for (size_t a=0; a<3; ++a) EXPECT_NEAR(torque->at(a),0.71+expected->at(a),1e-8);
+        }
+    }
+}
+
+TEST(ConstVelConstraint, FactoryAssemblyAccelerationAndReactions) {
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto fixed=marker(f.system->asmFrame,"constVelFixed")->endFrames->at(0);
+    auto same=marker(f.parts[0]->partFrame,"constVelShared")->endFrames->at(0);
+    auto rotation=EulerParameters<double>::With({0.2,-0.1,0.3,0.9}); rotation->normalizeSelf(); rotation->calcABC();
+    fixed->getMarkerFrame()->aApm=rotation->aA;
+    same->getMarkerFrame()->aApm=rotation->aA;
+    fixed->getMarkerFrame()->initializeLocally(); same->getMarkerFrame()->initializeLocally();
+    fixed->getMarkerFrame()->initializeGlobally(); same->getMarkerFrame()->initializeGlobally();
+    f.apply(f.state());
+    for (auto pair : {std::pair{i,j},std::pair{i,fixed},std::pair{i,same}}) {
+        SCOPED_TRACE(::testing::Message()<<pair.second->has_qX()
+            <<","<<(pair.first->getPartFrame()==pair.second->getPartFrame()));
+        checkConstVelConstraint(f,pair.first,pair.second);
+    }
+}
+
+TEST(ConstVelConstraint, RootFactoryAndDirectConstructionValidateEndpointCases) {
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto fixed=marker(f.system->asmFrame,"constVelFactoryFixed")->endFrames->at(0);
+    auto qt=EndFrameqt::With("constVelQT"); qt->setMarkerFrame(i->getMarkerFrame());
+    auto t=EndFramet::With("constVelT"); t->setMarkerFrame(fixed->getMarkerFrame());
+    const std::vector<EndFrmsptr> frames={nullptr,i,j,fixed,qt,t,f.frames[0]};
+    for (auto a : frames) for (auto b : frames) {
+        const bool supported=(a==i || a==j) && (b==i || b==j || b==fixed);
+        SCOPED_TRACE(::testing::Message()<<a.get()<<","<<b.get());
+        if (supported) {
+            auto c=ConstVelConstraintIeJe::With(a,b);
+            EXPECT_EQ(typeid(*c),typeid(ConstVelConstraintIeJe));
+            ConstVelConstraintIeJe direct(a,b); EXPECT_NO_THROW(direct.initialize());
+            for (const auto& cosine : {c->aA01IeJe,c->aA10IeJe}) {
+                EXPECT_EQ(cosine->owner,c.get());
+                if (b==fixed) EXPECT_EQ(typeid(*cosine),typeid(DirectionCosineIeqJe));
+                else EXPECT_EQ(typeid(*cosine),typeid(DirectionCosineIeqJeq));
+            }
+        } else {
+            EXPECT_THROW(ConstVelConstraintIeJe::With(a,b),SimulationStoppingError);
+            ConstVelConstraintIeJe direct(a,b); EXPECT_THROW(direct.initialize(),SimulationStoppingError);
+        }
+    }
+}
+
+TEST(ConstVelConstraint, AnalyticAxisRotation) {
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    f.parts[0]->setqE(col({0,0,0,1}));
+    auto c=ConstVelConstraintIeJe::With(i,j);
+    c->initializeLocally(); systemLifecycle(c,&Item::initializeGlobally);
+    c->setConstant(0.17);
+    // Rodrigues: R01+R10=2*(1-cos(theta))*nx*ny for n=(1,1,0)/sqrt(2).
+    for (double theta : {-1.1,0.0,0.4,1.7}) {
+        const double s=std::sin(theta/2)/std::sqrt(2.0);
+        f.parts[1]->setqE(col({s,s,0,std::cos(theta/2)}));
+        systemLifecycle(c,&Item::postPosICIteration);
+        EXPECT_NEAR(c->aG,1-std::cos(theta)-0.17,1e-12);
+    }
+}
+
+namespace {
+    template<class Base>
+    class CountedConstVelCosine : public Base {
+    public:
+        CountedConstVelCosine(EndFrmsptr i,EndFrmsptr j,size_t a,size_t b) : Base(i,j,a,b) {}
+        void initializeGlobally() override { ++initializations; Base::initializeGlobally(); }
+        void simUpdateAll() override { ++updates; Base::simUpdateAll(); }
+        size_t initializations=0,updates=0;
+    };
+}
+
+TEST(DirectionCosineConstraintContract, ActualConsumersUpdateOwnedCosineOnceInBothTraversals) {
+    for (bool withForces : {false,true}) for (int mode = 0; mode < 4; ++mode) {
+        SCOPED_TRACE(::testing::Message()<<withForces<<":"<<mode);
+        DisplacementFixture f;
+        EndFrmsptr i = f.frames[0]->getMarkerFrame()->endFrames->at(0);
+        EndFrmsptr j = f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        std::shared_ptr<ConstraintSet> consumer;
+        if (mode == 0) {
+            auto joint = RevoluteJoint::With(); joint->connectsItoJ(i,j);
+            f.system->addJoint(joint); consumer = joint;
+        }
+        else if (mode < 3) {
+            i = prescribedTranslationFrame(f,mode == 1);
+            auto motion = ZRotation::With(); motion->eFrmI = i; motion->eFrmJ = j;
+            motion->eulerAngleIJJBlks->at(0) = motion->eulerAngleIJJBlks->at(2) = f.system->time;
+            f.system->addMotion(motion); consumer = motion;
+        }
+        else {
+            i = f.frames[0]; j = f.frames[1];
+            auto contact = CVCVContact::With(i,j);
+            f.system->addContact(contact); consumer = contact;
+        }
+        const auto check = [&]<class Cosine,class World>() {
+            auto world = std::make_shared<CountedWorldDisplacement<World>>(i,j);
+            world->initialize(); world->owner = f.system.get(); f.system->dispIeJeOs->push_back(world);
+            consumer->initializeGlobally();
+            std::shared_ptr<DirectionCosineConstraintIeJe> c;
+            for (auto candidate : *consumer->constraints)
+                if (auto cosine = std::dynamic_pointer_cast<DirectionCosineConstraintIeJe>(candidate)) { c = cosine; break; }
+            ASSERT_TRUE(c);
+            auto cosine = std::make_shared<CountedConstVelCosine<Cosine>>(i,j,c->axisI,c->axisJ);
+            cosine->initialize(); cosine->owner = c.get(); c->aAijIeJe = cosine;
+            consumer->initializeLocally(); f.system->initializeGlobally();
+            EXPECT_EQ(c->dispIeJeO,world); EXPECT_EQ(world->owner,f.system.get());
+            EXPECT_EQ(cosine->owner,c.get()); EXPECT_EQ(cosine->initializations,1u);
+            const auto dispatch = [&](void(Item::*phase)(), bool updating) {
+                cosine->updates = world->updates = world->calculations = 0;
+                bool reached = false;
+                const auto visit = [&](auto item) {
+                    (item.get()->*phase)();
+                    if (item == consumer) {
+                        reached = true;
+                        auto a = i->aAjOe(c->axisI), b = j->aAjOe(c->axisJ);
+                        const double value = a->dot(b)/(mode == 3 ? a->length()*b->length() : 1.0);
+                        EXPECT_NEAR(c->aG,value-c->aConstant,1e-12);
+                        EXPECT_EQ(cosine->updates,updating ? 1u : 0u);
+                        EXPECT_EQ(world->updates,updating ? 1u : 0u);
+                        EXPECT_EQ(world->calculations,updating ? 1u : 0u);
+                    }
+                };
+                if (withForces) f.system->partsJointsMotionsLimitsForcesTorquesDo(visit);
+                else f.system->partsJointsMotionsLimitsDo(visit);
+                EXPECT_TRUE(reached);
+            };
+            const std::array<void(Item::*)(),10> phases = {&Item::postInput,&Item::prePosIC,
+                &Item::postPosICIteration,&Item::preVelIC,&Item::preAccIC,&Item::preStatic,
+                &Item::postStaticIteration,&Item::postDynPredictor,&Item::postDynCorrectorIteration,&Item::preDynOutput};
+            for (size_t phase = 0; phase < phases.size(); ++phase) {
+                SCOPED_TRACE(phase);
+                f.system->mbdTimeValue(0.1+0.07*phase);
+                auto orientation = col({0.1+0.02*phase,-0.2,0.05,0.96}); orientation->normalizeSelf();
+                f.parts[1]->setqE(orientation);
+                f.parts[1]->setqX(col({2+0.1*phase,1,3}));
+                if (mode == 3) j->setParameters({0.2+0.03*phase});
+                dispatch(phases[phase],true);
+            }
+            dispatch(&Item::preDyn,false); dispatch(&Item::postDynOutput,false);
+            EXPECT_EQ(cosine->initializations,1u); EXPECT_EQ(world->initializations,1u);
+        };
+        if (mode == 0) check.template operator()<DirectionCosineIeqJeq,DispIeqJeqO>();
+        else if (mode == 1) check.template operator()<DirectionCosineIeqtJeq,DispIeqtJeqO>();
+        else if (mode == 2) check.template operator()<DirectionCosineIetJeq,DispIetJeqO>();
+        else check.template operator()<DirectionCosineIeqsJeqs,DispIeqsJeqsO>();
+    }
+}
+
+TEST(ConstVelConstraint, ConstantVelocityJointLifecycleAndOwnedCosines) {
+    for (bool withForces : {false,true}) {
+        SCOPED_TRACE(withForces);
+        DisplacementFixture f;
+        auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+        auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        auto joint=ConstantVelocityJoint::With(); f.system->addJoint(joint);
+        joint->connectsItoJ(i,j); i=joint->eFrmI; j=joint->eFrmJ;
+        auto world=std::make_shared<CountedWorldDisplacement<DispIeqJeqO>>(i,j);
+        world->initialize(); world->owner=f.system.get(); f.system->dispIeJeOs->push_back(world);
+        // This pass creates the joint's constraints; the ordered System pass
+        // then initializes their registered dependencies before the consumers.
+        joint->initializeGlobally();
+        ASSERT_EQ(joint->constraints->size(),4u);
+        auto c=std::dynamic_pointer_cast<ConstVelConstraintIeJe>(joint->constraints->back());
+        ASSERT_TRUE(c); EXPECT_EQ(typeid(*c),typeid(ConstVelConstraintIeJe));
+        auto a01=std::make_shared<CountedConstVelCosine<DirectionCosineIeqJeq>>(i,j,0,1);
+        auto a10=std::make_shared<CountedConstVelCosine<DirectionCosineIeqJeq>>(i,j,1,0);
+        for (const auto& cosine : {a01,a10}) { cosine->initialize(); cosine->owner=c.get(); }
+        c->aA01IeJe=a01; c->aA10IeJe=a10;
+        c->initializeLocally(); f.system->initializeGlobally();
+        EXPECT_EQ(c->dispIeJeO,world);
+        EXPECT_EQ(world->owner,f.system.get());
+        EXPECT_EQ(world->initializations,1u);
+        EXPECT_EQ(a01->initializations,1u); EXPECT_EQ(a10->initializations,1u);
+        EXPECT_EQ(a01->root(),f.system.get()); EXPECT_EQ(a10->root(),f.system.get());
+        ASSERT_EQ(f.system->dispIeJeOs->size(),1u);
+        const auto dispatch=[&](void(Item::*phase)(),bool updating) {
+            world->updates=world->calculations=a01->updates=a10->updates=0;
+            bool reached=false;
+            const auto visit=[&](auto item) {
+                (item.get()->*phase)();
+                if (item==joint) {
+                    reached=true;
+                    EXPECT_NEAR(c->aG,independentConstVelExpression(c),1e-12);
+                    EXPECT_EQ(world->updates,updating ? 1u : 0u);
+                    EXPECT_EQ(world->calculations,updating ? 1u : 0u);
+                    EXPECT_EQ(a01->updates,updating ? 1u : 0u);
+                    EXPECT_EQ(a10->updates,updating ? 1u : 0u);
+                    EXPECT_EQ(c->type(),essential);
+                }
+            };
+            if (withForces) f.system->partsJointsMotionsLimitsForcesTorquesDo(visit);
+            else f.system->partsJointsMotionsLimitsDo(visit);
+            EXPECT_TRUE(reached);
+        };
+        const std::array<void(Item::*)(),10> phases={&Item::postInput,&Item::postPosICIteration,
+            &Item::preVelIC,&Item::preAccIC,&Item::preStatic,&Item::postStaticIteration,
+            &Item::postDynPredictor,&Item::postDynCorrectorIteration,&Item::preDynOutput,&Item::prePosIC};
+        for (size_t n=0; n<phases.size(); ++n) {
+            SCOPED_TRACE(n);
+            auto q=col({0.11+0.01*n,-0.07,0.19-0.005*n,0.97}); q->normalizeSelf();
+            f.parts[0]->setqE(q);
+            f.parts[1]->setqX(col({1.1+0.13*n,0.8,-0.4}));
+            dispatch(phases[n],true);
+            // Output completion does not refresh these ordinary quantities.
+            dispatch(&Item::postDynOutput,false);
+        }
+        for (size_t n=0; n<3; ++n) { f.parts[n]->iqX(7*n); f.parts[n]->iqE(7*n+3); }
+        c->iG=24; dispatch(&Item::useEquationNumbers,false); c->lam=2.3;
+        auto row=FullColumn<double>::With(25,0); c->fillPosICError(row);
+        EXPECT_NEAR(row->at(24),independentConstVelExpression(c),1e-12);
+        // Translation does not enter this orientation constraint.
+        for (size_t n=0; n<3; ++n) for (size_t a=0; a<3; ++a) EXPECT_DOUBLE_EQ(row->at(7*n+a),0);
+        EXPECT_EQ(world->initializations,1u);
+        EXPECT_EQ(a01->initializations,1u); EXPECT_EQ(a10->initializations,1u);
+    }
+}
+
+namespace {
+    template<class T,class Reference>
+    void checkConsolidatedConstraint(DisplacementFixture& f,const std::shared_ptr<T>& c,Reference reference) {
+        const auto i=c->eFrmI,j=c->eFrmJ;
+        EXPECT_EQ(typeid(*c),typeid(T));
+        c->initializeLocally(); systemLifecycle(c,&Item::initializeGlobally); systemLifecycle(c,&Item::postInput); c->setConstant(0.17);
+        c->iG = f.stateSize; c->useEquationNumbers(); c->lam = 2.3;
+        const auto state = f.state();
+        const size_t n = f.stateSize+1;
+        const auto update = [&](FColDsptr q) { f.apply(q); systemLifecycle(c,&Item::postPosICIteration); };
+        const auto residual = [&]() {
+            auto result = FullColumn<double>::With(n,0);
+            c->fillPosICError(result); return result;
+        };
+        update(state);
+        const auto base = residual();
+        EXPECT_NEAR(base->at(c->iG),reference(),1e-13);
+        auto jac = std::make_shared<SparseMatrix<double>>(n,n);
+        c->fillPosICJacob(jac);
+        constexpr double h = 1e-6;
+        auto numericalGradient = FullColumn<double>::With(f.stateSize,0);
+        for (size_t b=0; b<n; ++b) {
+            SCOPED_TRACE(b);
+            auto plus=state->copy(),minus=state->copy();
+            if (b<f.stateSize) { plus->at(b)+=h; minus->at(b)-=h; }
+            else c->lam=2.3+h;
+            update(plus); const auto rp=residual(); const auto vp=reference();
+            if (b==f.stateSize) c->lam=2.3-h;
+            update(minus); const auto rm=residual(); const auto vm=reference();
+            if (b<f.stateSize) {
+                numericalGradient->at(b)=(vp-vm)/(2*h);
+                EXPECT_NEAR(base->at(b),2.3*numericalGradient->at(b),8e-8);
+            }
+            for (size_t a=0; a<n; ++a) {
+                SCOPED_TRACE(a);
+                EXPECT_NEAR(entry(jac,a,b),(rp->at(a)-rm->at(a))/(2*h),8e-7);
+            }
+            c->lam=2.3; update(state);
+        }
+        auto kine=std::make_shared<SparseMatrix<double>>(n,n);
+        auto vel=std::make_shared<SparseMatrix<double>>(n,n);
+        auto acc=std::make_shared<SparseMatrix<double>>(n,n);
+        auto stat=std::make_shared<SparseMatrix<double>>(n,n);
+        c->fillPosKineJacob(kine); c->fillVelICJacob(vel);
+        c->fillAccICIterJacob(acc); c->fillStaticJacob(stat);
+        for (size_t a=0; a<n; ++a) for (size_t b=0; b<n; ++b) {
+            const double full=entry(jac,a,b);
+            EXPECT_NEAR(entry(kine,a,b),a==c->iG ? full : 0,1e-12);
+            EXPECT_NEAR(entry(vel,a,b),(a==c->iG || b==c->iG) ? full : 0,1e-12);
+            EXPECT_NEAR(entry(acc,a,b),entry(vel,a,b),1e-12);
+            EXPECT_NEAR(entry(stat,a,b),full,1e-12);
+        }
+        auto fpy=std::make_shared<SparseMatrix<double>>(n,n);
+        auto fpydot=std::make_shared<SparseMatrix<double>>(n,n);
+        c->fillpFpy(fpy); c->fillpFpydot(fpydot);
+        for (size_t a=0; a<n; ++a) for (size_t b=0; b<n; ++b) {
+            EXPECT_NEAR(entry(fpy,a,b),b!=c->iG ? entry(jac,a,b) : 0,1e-12);
+            EXPECT_NEAR(entry(fpydot,a,b),b==c->iG ? entry(jac,a,b) : 0,1e-12);
+        }
+        // Check curvature against the endpoint-axis expression itself, without
+        // normalizing perturbed Euler parameters. Include aliased body roles.
+        std::vector<size_t> coordinates;
+        for (auto frame : {i,j}) if (frame->has_qX()) for (size_t a=0; a<7; ++a) {
+            const size_t index=a<3 ? frame->iqX()+a : frame->iqE()+a-3;
+            if (std::find(coordinates.begin(),coordinates.end(),index)==coordinates.end())
+                coordinates.push_back(index);
+        }
+        const double h2=2e-4, center=reference();
+        const auto value=[&](FColDsptr q) { f.apply(q); return reference(); };
+        for (auto a : coordinates) for (auto b : coordinates) {
+            SCOPED_TRACE(::testing::Message()<<a<<","<<b);
+            const auto numericalHessian=[&](double step) {
+                if (a==b) {
+                    auto plus=state->copy(),minus=state->copy(); plus->at(a)+=step; minus->at(a)-=step;
+                    return (value(plus)-2*center+value(minus))/(step*step);
+                }
+                auto pp=state->copy(),pm=state->copy(),mp=state->copy(),mm=state->copy();
+                pp->at(a)+=step; pp->at(b)+=step; pm->at(a)+=step; pm->at(b)-=step;
+                mp->at(a)-=step; mp->at(b)+=step; mm->at(a)-=step; mm->at(b)-=step;
+                return (value(pp)-value(pm)-value(mp)+value(mm))/(4*step*step);
+            };
+            const double coarse=numericalHessian(h2),fine=numericalHessian(h2/2);
+            // Remove the leading O(h^2) truncation error independently of the
+            // analytical Hessian; important for the shared-body squared norm.
+            const double expected=(4*fine-coarse)/3;
+            EXPECT_NEAR(entry(jac,a,b),2.3*expected,8e-6);
+        }
+        update(state);
+        auto staticError=FullColumn<double>::With(n,0),dynError=FullColumn<double>::With(n,0);
+        c->fillStaticError(staticError); c->fillDynError(dynError);
+        for (size_t a=0; a<n; ++a) {
+            EXPECT_NEAR(staticError->at(a),base->at(a),1e-12);
+            EXPECT_NEAR(dynError->at(a),base->at(a),1e-12);
+        }
+        auto velocity=FullColumn<double>::With(n,0.61);
+        systemLifecycle(c,&Item::preVelIC); c->fillVelICError(velocity);
+        for (size_t a=0; a<n; ++a) EXPECT_DOUBLE_EQ(velocity->at(a),0.61);
+        // Independent time difference includes both endpoint rates and accelerations.
+        auto rates=FullColumn<double>::With(f.stateSize,0);
+        auto accelerations=FullColumn<double>::With(f.stateSize,0);
+        for (size_t a=0; a<f.stateSize; ++a) {
+            rates->at(a)=0.07+0.013*a; accelerations->at(a)=-0.08+0.009*a;
+        }
+        // System preparation clears accelerations; assign the independent state afterwards.
+        systemLifecycle(c,&Item::preAccIC);
+        for (auto part : f.parts) {
+            part->setqsudot(rates);
+            auto pf=part->partFrame;
+            pf->qXddotState=FullColumn<double>::With(3,0);
+            pf->qEddotState=FullColumn<double>::With(4,0);
+            for (size_t a=0; a<3; ++a) pf->qXddotState->at(a)=accelerations->at(pf->iqX()+a);
+            for (size_t a=0; a<4; ++a) pf->qEddotState->at(a)=accelerations->at(pf->iqE()+a);
+        }
+
+        c->lam=2.3;
+        auto error=FullColumn<double>::With(n,0);
+        c->fillAccICIterError(error);
+        const double dt=1e-4, v0=reference();
+        auto forward=state->copy(),backward=state->copy();
+        for (size_t a=0; a<f.stateSize; ++a) {
+            forward->at(a)+=dt*rates->at(a)+0.5*dt*dt*accelerations->at(a);
+            backward->at(a)+=-dt*rates->at(a)+0.5*dt*dt*accelerations->at(a);
+        }
+        f.apply(forward); const double vf=reference();
+        f.apply(backward); const double vb=reference();
+        EXPECT_NEAR(error->at(c->iG),(vf-2*v0+vb)/(dt*dt),2e-6);
+        for (size_t a=0; a<f.stateSize; ++a) EXPECT_NEAR(error->at(a),base->at(a),1e-12);
+        update(state);
+        // Reaction reporting must add to the caller's existing force/torque.
+        auto force=FullColumn<double>::With(3,0.41),torque=FullColumn<double>::With(3,0.71);
+        c->addToJointForceI(force); c->addToJointTorqueI(torque);
+        if (i->getPartFrame()!=j->getPartFrame()) {
+            auto expectedForce=FullColumn<double>::With(3,0),generalized=FullColumn<double>::With(4,0);
+            for (size_t a=0;a<3;++a) expectedForce->at(a)=2.3*numericalGradient->at(i->iqX()+a);
+            for (size_t a=0;a<4;++a) generalized->at(a)=2.3*numericalGradient->at(i->iqE()+a);
+            const auto moment=i->getprOeOpE()->transposeTimesFullColumn(expectedForce);
+            const auto expectedTorque=i->aBOp()->timesFullColumn(generalized->minusFullColumn(moment))->times(0.5);
+            for (size_t a=0;a<3;++a) {
+                EXPECT_NEAR(force->at(a),0.41+expectedForce->at(a),1e-8);
+                EXPECT_NEAR(torque->at(a),0.71+expectedTorque->at(a),1e-8);
+            }
+        }
+    }
+}
+
+namespace {
+    double independentRelativeAngle(EndFrmsptr i,EndFrmsptr j) {
+        const auto x=j->aAjOe(0);
+        return std::atan2(i->aAjOe(1)->dot(x),i->aAjOe(0)->dot(x));
+    }
+    double independentOrbit(EndFrmsptr i,EndFrmsptr j,double& initial) {
+        const auto r=independentIe(i,j);
+        const double principal=std::atan2(r->at(1),r->at(0));
+        // Legacy input selects [0,2*pi) for the left half-plane, and the
+        // principal branch for the right half-plane. Later values are continuous.
+        if (!std::isfinite(initial)) initial=r->at(0)<=0 && principal<0 ? principal+2*std::numbers::pi : principal;
+        return initial+std::remainder(principal-initial,2*std::numbers::pi);
+    }
+    template<class T>
+    void checkConsolidatedFamily() {
+        DisplacementFixture f;
+        auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+        auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        auto fixed=marker(f.system->asmFrame,"consolidatedFixed")->endFrames->at(0);
+        auto same=marker(f.parts[0]->partFrame,"consolidatedShared")->endFrames->at(0);
+        auto rotation=EulerParameters<double>::With({0.2,-0.1,0.3,0.9}); rotation->normalizeSelf(); rotation->calcABC();
+        same->getMarkerFrame()->aApm=rotation->aA; same->getMarkerFrame()->rpmp=col({1.3,0.5,-0.4});
+        fixed->getMarkerFrame()->aApm=rotation->aA;
+        fixed->getMarkerFrame()->initializeLocally(); same->getMarkerFrame()->initializeLocally();
+        fixed->getMarkerFrame()->initializeGlobally(); same->getMarkerFrame()->initializeGlobally();
+        f.apply(f.state());
+        std::vector<EndFrmsptr> endpoints={j,same};
+        if constexpr (std::is_same_v<T,DistanceConstraintIeJe>) endpoints.push_back(fixed);
+        for (auto b : endpoints) {
+            SCOPED_TRACE(::testing::Message()<<typeid(T).name()<<":"<<b->has_qX()<<":"<<(b==same));
+            auto c=T::With(i,b);
+            if constexpr (std::is_same_v<T,GearConstraintIeJe>) {c->radiusI=2; c->radiusJ=3;}
+            if constexpr (std::is_same_v<T,RackPinConstraintIeJe>) c->pitchRadius=0.8;
+            if constexpr (std::is_same_v<T,ScrewConstraintIeJe>) c->pitch=0.6;
+            double orbitIJ=std::numeric_limits<double>::quiet_NaN(),orbitJI=orbitIJ;
+            const auto reference=[&]() {
+                if constexpr (std::is_same_v<T,DistanceConstraintIeJe>) return b->rOeO->minusFullColumn(i->rOeO)->length()-c->aConstant;
+                if constexpr (std::is_same_v<T,DistancexyConstraintIeJe>) {
+                    const auto r=independentIe(i,b); return r->at(0)*r->at(0)+r->at(1)*r->at(1)-c->aConstant*c->aConstant;
+                }
+                if constexpr (std::is_same_v<T,GearConstraintIeJe>) return independentOrbit(b,i,orbitJI)+(2.0/3)*independentOrbit(i,b,orbitIJ)-c->aConstant;
+                if constexpr (std::is_same_v<T,RackPinConstraintIeJe>) return independentIe(i,b)->at(0)+0.8*independentRelativeAngle(i,b)-c->aConstant;
+                if constexpr (std::is_same_v<T,ScrewConstraintIeJe>) return 2*std::numbers::pi*independentIe(i,b)->at(2)-0.6*independentRelativeAngle(i,b)-c->aConstant;
+            };
+            checkConsolidatedConstraint(f,c,reference);
+        }
+    }
+}
+
+TEST(ConsolidatedConstraints, DistanceAssemblyAccelerationAndReactions) { checkConsolidatedFamily<DistanceConstraintIeJe>(); }
+TEST(ConsolidatedConstraints, DistancexyAssemblyAccelerationAndReactions) { checkConsolidatedFamily<DistancexyConstraintIeJe>(); }
+TEST(ConsolidatedConstraints, GearAssemblyAccelerationAndReactions) { checkConsolidatedFamily<GearConstraintIeJe>(); }
+TEST(ConsolidatedConstraints, RackPinAssemblyAccelerationAndReactions) { checkConsolidatedFamily<RackPinConstraintIeJe>(); }
+TEST(ConsolidatedConstraints, ScrewAssemblyAccelerationAndReactions) { checkConsolidatedFamily<ScrewConstraintIeJe>(); }
+
+TEST(ConsolidatedConstraints, FactoriesAndDirectInitializationRejectUnsupportedEndpoints) {
+    DisplacementFixture f;
+    auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto fixed=marker(f.system->asmFrame,"consolidatedFactoryFixed")->endFrames->at(0);
+    auto qt=EndFrameqt::With("consolidatedQT"); qt->setMarkerFrame(i->getMarkerFrame());
+    auto t=EndFramet::With("consolidatedT"); t->setMarkerFrame(fixed->getMarkerFrame());
+    const std::vector<EndFrmsptr> frames={nullptr,i,j,fixed,qt,t,f.frames[0]};
+    const auto check=[&]<class T>() {
+        for (auto a : frames) for (auto b : frames) {
+            bool supported=(a==i || a==j) && (b==i || b==j);
+            if constexpr (std::is_same_v<T,DistanceConstraintIeJe>)
+                supported=supported || ((a==i || a==j) && b==fixed) || (a==qt && (b==i || b==j));
+            if (supported) {
+                auto c=T::With(a,b); EXPECT_EQ(typeid(*c),typeid(T));
+                T direct(a,b); EXPECT_NO_THROW(direct.initialize());
+            } else {
+                EXPECT_THROW(T::With(a,b),SimulationStoppingError);
+                T direct(a,b); EXPECT_THROW(direct.initialize(),SimulationStoppingError);
+            }
+        }
+    };
+    check.template operator()<DistanceConstraintIeJe>();
+    check.template operator()<DistancexyConstraintIeJe>();
+    check.template operator()<GearConstraintIeJe>();
+    check.template operator()<RackPinConstraintIeJe>();
+    check.template operator()<ScrewConstraintIeJe>();
+    EXPECT_THROW(RackPinConstraintIeJe::With(),SimulationStoppingError);
+}
+
+TEST(PrescribedDistanceConstraint, IndependentTimeAndMixedDerivativesAndAcceleration) {
+    for (bool sameBody : {false,true}) {
+        DisplacementFixture f;
+        auto i=prescribedTranslationFrame(f,true);
+        auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        if (sameBody) {
+            auto support=marker(f.parts[0]->partFrame,"prescribedDistanceShared");
+            support->rpmp=col({1.3,0.5,-0.4});
+            support->initializeLocally(); support->initializeGlobally();
+            j=support->endFrames->at(0);
+        }
+        auto c=DistanceConstraintIeJe::With(i,j);
+        c->initializeLocally(); systemLifecycle(c,&Item::initializeGlobally);
+        systemLifecycle(c,&Item::postInput); c->iG=24; c->useEquationNumbers(); c->setConstant(0.17);
+        auto essentialGroup=std::make_shared<std::vector<std::shared_ptr<Constraint>>>();
+        c->fillEssenConstraints(essentialGroup); ASSERT_EQ(essentialGroup->size(),1u);
+        EXPECT_EQ(essentialGroup->front(),c);
+        const auto state=f.state();
+        const auto reference=[&](double time,FColDsptr q) {
+            f.system->mbdTimeValue(time); f.apply(q); systemLifecycle(c,&Item::postPosICIteration);
+            return j->rOeO->minusFullColumn(i->rOeO)->length()-0.17;
+        };
+        for (double time : {0.0,0.4,0.9}) {
+            SCOPED_TRACE(::testing::Message()<<sameBody<<":"<<time);
+            const double center=reference(time,state);
+            EXPECT_NEAR(c->aG,center,1e-12); EXPECT_EQ(c->type(),essential);
+            auto jacobian=std::make_shared<SparseMatrix<double>>(25,25); c->fillPosKineJacob(jacobian);
+            const double hq=1e-6;
+            for (size_t a=0;a<f.stateSize;++a) {
+                auto plus=state->copy(),minus=state->copy(); plus->at(a)+=hq; minus->at(a)-=hq;
+                EXPECT_NEAR(entry(jacobian,24,a),(reference(time,plus)-reference(time,minus))/(2*hq),5e-8);
+            }
+            reference(time,state); systemLifecycle(c,&Item::preVelIC);
+            auto velocity=FullColumn<double>::With(25,0.61); c->fillVelICError(velocity);
+            const double ht=1e-5,gt=c->pGpt;
+            EXPECT_NEAR(gt,(reference(time+ht,state)-reference(time-ht,state))/(2*ht),4e-8);
+            EXPECT_NEAR(velocity->at(24),0.61-gt,1e-12);
+            for (size_t a=0;a<24;++a) EXPECT_DOUBLE_EQ(velocity->at(a),0.61);
+            reference(time,state); systemLifecycle(c,&Item::preAccIC);
+            const std::array<FRowDsptr,4> mixed={c->ppGpXIpt,c->ppGpEIpt,c->ppGpXJpt,c->ppGpEJpt};
+            const std::array<size_t,4> offsets={i->iqX(),i->iqE(),j->iqX(),j->iqE()};
+            const std::array<size_t,4> widths={3,4,3,4};
+            auto combined=FullColumn<double>::With(f.stateSize,0);
+            for (size_t block=0;block<4;++block) {
+                ASSERT_TRUE(mixed[block]);
+                combined->atiplusFullVectortimes(offsets[block],mixed[block],1.0);
+            }
+            const double hmix=1e-4,htt=2e-4;
+            EXPECT_NEAR(c->ppGptpt,(reference(time+htt,state)-2*center+reference(time-htt,state))/(htt*htt),3e-6);
+            for (size_t a=0;a<f.stateSize;++a) {
+                auto plus=state->copy(),minus=state->copy(); plus->at(a)+=hmix; minus->at(a)-=hmix;
+                const double numerical=(reference(time+hmix,plus)-reference(time-hmix,plus)
+                    -reference(time+hmix,minus)+reference(time-hmix,minus))/(4*hmix*hmix);
+                EXPECT_NEAR(combined->at(a),numerical,3e-6) << "coordinate " << a;
+            }
+            // All rates together, then each coordinate role separately. The
+            // latter cases expose a missing XI/EI/XJ/EJ mixed-time contribution.
+            for (size_t mode=0;mode<5;++mode) {
+                SCOPED_TRACE(mode);
+                auto rates=FullColumn<double>::With(f.stateSize,0),accelerations=FullColumn<double>::With(f.stateSize,0);
+                for (size_t a=0;a<21;++a) {
+                    accelerations->at(a)=-0.08+0.009*a;
+                    if (mode==0) rates->at(a)=0.07+0.013*a;
+                }
+                if (mode>0) for (size_t a=0;a<widths[mode-1];++a)
+                    rates->at(offsets[mode-1]+a)=0.1+0.07*a;
+                reference(time,state); systemLifecycle(c,&Item::preAccIC);
+                // System preparation resets accelerations; assign them afterwards.
+                for (const auto& part : f.parts) {
+                    part->setqsudot(rates); auto pf=part->partFrame;
+                    for (size_t a=0;a<3;++a) pf->qXddotState->at(a)=accelerations->at(pf->iqX()+a);
+                    for (size_t a=0;a<4;++a) pf->qEddotState->at(a)=accelerations->at(pf->iqE()+a);
+                }
+                reference(time,state); c->lam=2.3;
+                auto error=FullColumn<double>::With(25,0.41); c->fillAccICIterError(error);
+                auto forward=state->copy(),backward=state->copy(); const double dt=2e-4;
+                for (size_t a=0;a<f.stateSize;++a) {
+                    forward->at(a)+=dt*rates->at(a)+0.5*dt*dt*accelerations->at(a);
+                    backward->at(a)+=-dt*rates->at(a)+0.5*dt*dt*accelerations->at(a);
+                    EXPECT_NEAR(error->at(a),0.41+2.3*entry(jacobian,24,a),1e-12);
+                }
+                EXPECT_NEAR(error->at(24),0.41+
+                    (reference(time+dt,forward)-2*center+reference(time-dt,backward))/(dt*dt),5e-6);
+            }
+            reference(time,state);
+        }
+    }
+}
+
+TEST(PrescribedDistanceConstraint, AnalyticForcingAtZeroRateAndOrdinaryControl) {
+    DisplacementFixture f;
+    for (size_t n=0;n<3;++n) {
+        f.parts[n]->setqX(col({0,0,0})); f.parts[n]->setqE(col({0,0,0,1}));
+        f.frames[n]->getMarkerFrame()->rpmp=col({0,0,0});
+        f.frames[n]->getMarkerFrame()->initializeLocally();
+    }
+    f.parts[1]->setqX(col({3,4,0}));
+    auto i=prescribedTranslationFrame(f,true,false);
+    auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+    auto c=DistanceConstraintIeJe::With(i,j);
+    c->initializeLocally(); systemLifecycle(c,&Item::initializeGlobally); systemLifecycle(c,&Item::postInput);
+    c->iG=24; c->useEquationNumbers();
+    auto rates=FullColumn<double>::With(f.stateSize,0);
+    for (double time : {0.0,0.2,0.7,-0.3}) {
+        SCOPED_TRACE(time); f.system->mbdTimeValue(time); systemLifecycle(c,&Item::preVelIC);
+        const double x=3-time*time,distance=std::hypot(x,4);
+        const double gt=-2*time*x/distance;
+        const double gtt=(4*time*time-2*x)/distance-4*time*time*x*x/(distance*distance*distance);
+        EXPECT_NEAR(c->pGpt,gt,1e-12); EXPECT_EQ(c->type(),essential);
+        auto velocity=FullColumn<double>::With(25,0.61); c->fillVelICError(velocity);
+        EXPECT_NEAR(velocity->at(24),0.61-gt,1e-12);
+        systemLifecycle(c,&Item::preAccIC);
+        for (const auto& part : f.parts) part->setqsudot(rates);
+        c->lam=0; auto error=FullColumn<double>::With(25,0); c->fillAccICIterError(error);
+        EXPECT_NEAR(c->ppGptpt,gtt,1e-12); EXPECT_NEAR(error->at(24),gtt,1e-12);
+        if (time==0) { EXPECT_DOUBLE_EQ(c->pGpt,0); EXPECT_NEAR(error->at(24),-1.2,1e-12); }
+    }
+    auto ordinary=DistanceConstraintIeJe::With(f.frames[0]->getMarkerFrame()->endFrames->at(0),j);
+    ordinary->initializeLocally(); systemLifecycle(ordinary,&Item::initializeGlobally); systemLifecycle(ordinary,&Item::postInput);
+    ordinary->iG=24; ordinary->useEquationNumbers(); systemLifecycle(ordinary,&Item::preVelIC);
+    EXPECT_EQ(ordinary->type(),displacement); EXPECT_DOUBLE_EQ(ordinary->pGpt,0);
+    auto velocity=FullColumn<double>::With(25,0.61); ordinary->fillVelICError(velocity);
+    EXPECT_DOUBLE_EQ(velocity->at(24),0.61);
+    systemLifecycle(ordinary,&Item::preAccIC); ordinary->lam=0;
+    EXPECT_DOUBLE_EQ(ordinary->ppGptpt,0); EXPECT_FALSE(ordinary->ppGpXIpt); EXPECT_FALSE(ordinary->ppGpEIpt);
+    EXPECT_FALSE(ordinary->ppGpXJpt); EXPECT_FALSE(ordinary->ppGpEJpt);
+    for (const auto& part : f.parts) part->setqsudot(rates);
+    auto error=FullColumn<double>::With(25,0); ordinary->fillAccICIterError(error);
+    EXPECT_DOUBLE_EQ(error->maxMagnitude(),0);
+}
+
+TEST(PrescribedDistanceConstraint, BothTraversalsConsumeScheduledDerivativesExactlyOnce) {
+    class CountedDistance : public DistIeJe {
+    public:
+        CountedDistance(EndFrmsptr i,EndFrmsptr j) : DistIeJe(i,j) {}
+        void initializeGlobally() override { ++initializations; DistIeJe::initializeGlobally(); }
+        void simUpdateAll() override { ++updates; DistIeJe::simUpdateAll(); }
+        size_t initializations=0,updates=0;
+    };
+    for (bool withForces : {false,true}) {
+        DisplacementFixture f; auto i=prescribedTranslationFrame(f,true);
+        auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        auto world=std::make_shared<CountedWorldDisplacement<DispIeqtJeqO>>(i,j);
+        world->initialize(); world->owner=f.system.get(); f.system->dispIeJeOs->push_back(world);
+        auto c=DistanceConstraintIeJe::With(i,j);
+        auto distance=std::make_shared<CountedDistance>(i,j); distance->initialize(); distance->owner=c.get(); c->distIeJe=distance;
+        auto joint=JointIJ::With(); f.system->addJoint(joint); joint->addConstraint(c);
+        c->initializeLocally(); f.system->initializeGlobally();
+        EXPECT_EQ(c->dispIeJeO,world); EXPECT_EQ(distance->dispIeJeO,world);
+        EXPECT_EQ(world->owner,f.system.get()); EXPECT_EQ(distance->owner,c.get());
+        EXPECT_EQ(world->initializations,1u); EXPECT_EQ(distance->initializations,1u);
+        const std::array<void(Item::*)(),9> phases={&Item::postInput,&Item::postPosICIteration,
+            &Item::preVelIC,&Item::preAccIC,&Item::preStatic,&Item::postStaticIteration,
+            &Item::postDynPredictor,&Item::postDynCorrectorIteration,&Item::preDynOutput};
+        for (size_t n=0;n<phases.size();++n) {
+            SCOPED_TRACE(::testing::Message()<<withForces<<":"<<n);
+            f.system->mbdTimeValue(0.1+0.07*n); f.parts[1]->setqX(col({2+0.1*n,1,3}));
+            world->updates=world->calculations=distance->updates=0; bool reached=false;
+            const auto visit=[&](auto item) {
+                (item.get()->*phases[n])();
+                if (item==joint) {
+                    reached=true;
+                    EXPECT_NEAR(c->aG,j->rOeO->minusFullColumn(i->rOeO)->length(),1e-12);
+                    EXPECT_EQ(world->updates,1u); EXPECT_EQ(world->calculations,1u); EXPECT_EQ(distance->updates,1u);
+                    if (phases[n]==&Item::preVelIC) EXPECT_NEAR(c->pGpt,distance->pvaluept(),1e-12);
+                    if (phases[n]==&Item::preAccIC) {
+                        EXPECT_NEAR(c->ppGptpt,distance->ppvalueptpt(),1e-12);
+                        ASSERT_TRUE(c->ppGpXIpt); ASSERT_TRUE(c->ppGpEIpt); ASSERT_TRUE(c->ppGpXJpt); ASSERT_TRUE(c->ppGpEJpt);
+                    }
+                }
+            };
+            if (withForces) f.system->partsJointsMotionsLimitsForcesTorquesDo(visit);
+            else f.system->partsJointsMotionsLimitsDo(visit);
+            EXPECT_TRUE(reached);
+        }
+    }
+}
+
+TEST(ConsolidatedConstraints, ActualJointsConsumeScheduledCachesInBothTraversals) {
+    const auto check=[&]<class Joint,class ConstraintClass>(bool withForces) {
+        DisplacementFixture f;
+        auto i=f.frames[0]->getMarkerFrame()->endFrames->at(0);
+        auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
+        auto joint=Joint::With(); f.system->addJoint(joint); joint->connectsItoJ(i,j);
+        i=joint->eFrmI; j=joint->eFrmJ;
+        if constexpr (std::is_same_v<Joint,GearJoint>) { joint->radiusI=2; joint->radiusJ=3; }
+        if constexpr (std::is_same_v<Joint,RackPinJoint>) joint->pitchRadius=0.8;
+        if constexpr (std::is_same_v<Joint,ScrewJoint>) joint->pitch=0.6;
+        auto world=std::make_shared<CountedWorldDisplacement<DispIeqJeqO>>(i,j);
+        world->initialize(); world->owner=f.system.get(); f.system->dispIeJeOs->push_back(world);
+        std::shared_ptr<CountedWorldDisplacement<DispIeqJeqO>> reverseWorld;
+        std::shared_ptr<CountedWorldDisplacement<DispIeqJeqIeq>> local,reverseLocal;
+        if constexpr (!std::is_same_v<ConstraintClass,DistanceConstraintIeJe>) {
+            local=std::make_shared<CountedWorldDisplacement<DispIeqJeqIeq>>(i,j);
+            local->initialize(); f.system->useUniqueDispIeJeIe(local);
+        }
+        if constexpr (std::is_same_v<ConstraintClass,GearConstraintIeJe>) {
+            reverseWorld=std::make_shared<CountedWorldDisplacement<DispIeqJeqO>>(j,i);
+            reverseWorld->initialize(); reverseWorld->owner=f.system.get(); f.system->dispIeJeOs->push_back(reverseWorld);
+            reverseLocal=std::make_shared<CountedWorldDisplacement<DispIeqJeqIeq>>(j,i);
+            reverseLocal->initialize(); f.system->useUniqueDispIeJeIe(reverseLocal);
+        }
+        joint->initializeGlobally();
+        std::shared_ptr<ConstraintClass> c;
+        for (const auto& candidate : *joint->constraints)
+            if (auto found=std::dynamic_pointer_cast<ConstraintClass>(candidate)) c=found;
+        ASSERT_TRUE(c); EXPECT_EQ(typeid(*c),typeid(ConstraintClass));
+        c->initializeLocally(); f.system->initializeGlobally();
+        EXPECT_EQ(c->dispIeJeO,world); EXPECT_EQ(world->initializations,1u); EXPECT_EQ(world->owner,f.system.get());
+        if (local) { EXPECT_EQ(local->initializations,1u); EXPECT_EQ(local->owner,f.system.get()); }
+        if (reverseWorld) EXPECT_EQ(reverseWorld->initializations,1u);
+        if (reverseLocal) EXPECT_EQ(reverseLocal->initializations,1u);
+        if constexpr (std::is_same_v<ConstraintClass,DistanceConstraintIeJe>) {
+            EXPECT_EQ(c->distIeJe->owner,c.get()); EXPECT_EQ(c->distIeJe->dispIeJeO,world);
+        }
+        if constexpr (std::is_same_v<ConstraintClass,DistancexyConstraintIeJe>) {
+            EXPECT_EQ(c->xIeJeIe->owner,c.get()); EXPECT_EQ(c->yIeJeIe->owner,c.get());
+            EXPECT_EQ(c->xIeJeIe->dispIeJeIe,local); EXPECT_EQ(c->yIeJeIe->dispIeJeIe,local);
+        }
+        if constexpr (std::is_same_v<ConstraintClass,GearConstraintIeJe>) {
+            EXPECT_EQ(c->orbitIeJe->owner,c.get()); EXPECT_EQ(c->orbitJeIe->owner,c.get());
+            EXPECT_EQ(c->orbitIeJe->xIeJeIe->dispIeJeIe,local);
+            EXPECT_EQ(c->orbitJeIe->xIeJeIe->dispIeJeIe,reverseLocal);
+        }
+        if constexpr (std::is_same_v<ConstraintClass,RackPinConstraintIeJe>) {
+            EXPECT_EQ(c->xIeJeIe->owner,c.get()); EXPECT_EQ(c->thezIeJe->owner,c.get()); EXPECT_EQ(c->xIeJeIe->dispIeJeIe,local);
+        }
+        if constexpr (std::is_same_v<ConstraintClass,ScrewConstraintIeJe>) {
+            EXPECT_EQ(c->zIeJeIe->owner,c.get()); EXPECT_EQ(c->thezIeJe->owner,c.get()); EXPECT_EQ(c->zIeJeIe->dispIeJeIe,local);
+        }
+        double orbitIJ=std::numeric_limits<double>::quiet_NaN(),orbitJI=orbitIJ;
+        const auto reference=[&]() {
+            if constexpr (std::is_same_v<ConstraintClass,DistanceConstraintIeJe>) return j->rOeO->minusFullColumn(i->rOeO)->length()-c->aConstant;
+            if constexpr (std::is_same_v<ConstraintClass,DistancexyConstraintIeJe>) {
+                const auto r=independentIe(i,j); return r->at(0)*r->at(0)+r->at(1)*r->at(1)-c->aConstant*c->aConstant;
+            }
+            if constexpr (std::is_same_v<ConstraintClass,GearConstraintIeJe>) return independentOrbit(j,i,orbitJI)+(2.0/3)*independentOrbit(i,j,orbitIJ)-c->aConstant;
+            if constexpr (std::is_same_v<ConstraintClass,RackPinConstraintIeJe>) return independentIe(i,j)->at(0)+0.8*independentRelativeAngle(i,j)-c->aConstant;
+            if constexpr (std::is_same_v<ConstraintClass,ScrewConstraintIeJe>) return 2*std::numbers::pi*independentIe(i,j)->at(2)-0.6*independentRelativeAngle(i,j)-c->aConstant;
+        };
+        const std::array<void(Item::*)(),9> phases={&Item::postInput,&Item::postPosICIteration,
+            &Item::preVelIC,&Item::preAccIC,&Item::preStatic,&Item::postStaticIteration,
+            &Item::postDynPredictor,&Item::postDynCorrectorIteration,&Item::preDynOutput};
+        for (size_t n=0;n<phases.size();++n) {
+            SCOPED_TRACE(::testing::Message()<<typeid(ConstraintClass).name()<<":"<<withForces<<":"<<n);
+            auto q=col({0.11+0.01*n,-0.07,0.19-0.005*n,0.97}); q->normalizeSelf(); f.parts[0]->setqE(q);
+            f.parts[1]->setqX(col({1.6+0.07*n,0.8,-0.4}));
+            world->updates=world->calculations=0;
+            if (local) local->updates=local->calculations=0;
+            if (reverseWorld) reverseWorld->updates=reverseWorld->calculations=0;
+            if (reverseLocal) reverseLocal->updates=reverseLocal->calculations=0;
+            bool reached=false;
+            const auto visit=[&](auto item) {
+                (item.get()->*phases[n])();
+                if (item==joint) {
+                    reached=true; EXPECT_NEAR(c->aG,reference(),1e-12);
+                    EXPECT_EQ(world->updates,1u); EXPECT_EQ(world->calculations,1u);
+                    if (local) { EXPECT_EQ(local->updates,1u); EXPECT_EQ(local->calculations,1u); }
+                    if (reverseWorld) { EXPECT_EQ(reverseWorld->updates,1u); EXPECT_EQ(reverseWorld->calculations,1u); }
+                    if (reverseLocal) { EXPECT_EQ(reverseLocal->updates,1u); EXPECT_EQ(reverseLocal->calculations,1u); }
+                }
+            };
+            if (withForces) f.system->partsJointsMotionsLimitsForcesTorquesDo(visit);
+            else f.system->partsJointsMotionsLimitsDo(visit);
+            EXPECT_TRUE(reached);
+        }
+    };
+    for (bool withForces : {false,true}) {
+        check.template operator()<SphSphJoint,DistanceConstraintIeJe>(withForces);
+        check.template operator()<RevRevJoint,DistancexyConstraintIeJe>(withForces);
+        check.template operator()<GearJoint,GearConstraintIeJe>(withForces);
+        check.template operator()<RackPinJoint,RackPinConstraintIeJe>(withForces);
+        check.template operator()<ScrewJoint,ScrewConstraintIeJe>(withForces);
+    }
 }

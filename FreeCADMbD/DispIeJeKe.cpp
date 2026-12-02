@@ -120,12 +120,11 @@ void DispIeJeKe::initialize()
 
 void DispIeJeKe::initializeGlobally()
 {
-    dispIeJeO->initializeGlobally();
+    // System initializes the registered world displacement in the preceding phase.
 }
 
 void DispIeJeKe::simUpdateAll()
 {
-    dispIeJeO->simUpdateAll();
     calcVector();
 }
 
@@ -206,7 +205,8 @@ bool DispIeJeKe::hasSameEndFrms(const std::shared_ptr<KinematicVectorIeJe> other
 
 void DispIeJeKe::useUniqueDispIeJeO()
 {
-    auto dispIeJeOs = root()->dispIeJeOs;
+    auto system = root();
+    auto dispIeJeOs = system->dispIeJeOs;
     auto it = std::find_if(dispIeJeOs->begin(), dispIeJeOs->end(), [&](auto disp) {return disp->hasSameEndFrms(dispIeJeO); });
     if (it == dispIeJeOs->end()) {
         dispIeJeOs->push_back(dispIeJeO);
@@ -214,6 +214,8 @@ void DispIeJeKe::useUniqueDispIeJeO()
     else {
         dispIeJeO = *it;
     }
+    // Registered displacements outlive the client that first created them.
+    dispIeJeO->owner = system;
 }
 
 FMatFColDsptr DispIeJeKe::getppVectorpXIpXI()

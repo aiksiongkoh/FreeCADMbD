@@ -13,6 +13,7 @@
 namespace MbD {
     class SymTime;
     class Symbolic;
+    template <typename T> class EulerAngles;
 
     class EndFrameqt : public EndFrameq
     {
@@ -81,6 +82,9 @@ namespace MbD {
         FMatDsptr pAmept, ppAmeptpt, pAOept, ppAOeptpt;
         FMatDsptr pprOeOpEpt;
         FColFMatDsptr ppAOepEpt;
+
+    private:
+        std::shared_ptr<EulerAngles<Symsptr>> rotationAngles();
     };
 }
 

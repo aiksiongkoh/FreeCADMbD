@@ -45,6 +45,10 @@ endif(WIN32)
 
 # Add test executables here
 add_executable(test_run)
+if(MSVC)
+    # The numerical regression translation unit exceeds the ordinary COFF section limit.
+    target_compile_options(test_run PRIVATE /bigobj)
+endif()
 target_include_directories(
 	test_run PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -54,6 +58,7 @@ target_sources(test_run
 	PRIVATE
 		${CMAKE_CURRENT_SOURCE_DIR}/test.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/contact_test.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/asmt_marker_test.cpp
 )
 target_link_libraries(test_run
     gtest_main

@@ -10,7 +10,7 @@
 #include <algorithm>
 #include <sstream>
 #include "ASMTPart.h"
-#include "ASMTMarkerTemp.h"
+#include "ASMTPrincipalMassMarker.h"
 #include "Part.h"
 #include "Units.h"
 #include "System.h"
@@ -96,7 +96,7 @@ void ASMTPart::readFeatureOrder(std::vector<std::string> &lines)
 void ASMTPart::readPrincipalMassMarker(std::vector<std::string> &lines)
 {
     readStringNoSpacesOffTopEqualOrThrow(lines, "PrincipalMassMarker");
-    principalMassMarker = ASMTMarkerTemp::With();
+    principalMassMarker = ASMTPrincipalMassMarker::With();
     principalMassMarker->owner = this;
     principalMassMarker->parseASMT(lines);
 }
@@ -171,7 +171,7 @@ void ASMTPart::readPartSeries(std::vector<std::string> &lines)
     // readAlphaZs(lines);
 }
 
-void ASMTPart::setPrincipalMassMarker(std::shared_ptr<ASMTMarkerTemp> aJ)
+void ASMTPart::setPrincipalMassMarker(std::shared_ptr<ASMTPrincipalMassMarker> aJ)
 {
     principalMassMarker = aJ;
     aJ->owner = this;
@@ -211,7 +211,7 @@ FColDsptr ASMTPart::omeOpO()
 void ASMTPart::initialize()
 {
     ASMTSpatialContainer::initialize();
-    setPrincipalMassMarker(ASMTMarkerTemp::With());
+    setPrincipalMassMarker(ASMTPrincipalMassMarker::With());
 }
 
 ASMTPart *ASMTPart::part()
@@ -324,7 +324,7 @@ std::shared_ptr<StateData> ASMTPart::dataFromMbD()
     return data;
 }
 
-void ASMTSpatialContainer::updateMbDFromPosition3D(FColDsptr vec)
+void ASMTPart::updateMbDFromPosition3D(FColDsptr vec)
 {
     position3D = vec;
     auto mbdPart = std::static_pointer_cast<Part>(mbdObject);

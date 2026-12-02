@@ -11,7 +11,7 @@
 #include <stdexcept>
 
 namespace MbD {
-    class SyntaxError : virtual public std::runtime_error
+    class SyntaxError : public std::runtime_error
     {
 
     public:

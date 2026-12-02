@@ -52,6 +52,7 @@ void System::initialize()
     createAssemblyFrame();
     parts = std::make_shared<std::vector<std::shared_ptr<Part>>>();
     dispIeJeOs = std::make_shared<std::vector<std::shared_ptr<DispIeJeO>>>();
+    dispIeJeIes = std::make_shared<std::vector<std::shared_ptr<DispIeJeIe>>>();
     dispIeJeKes = std::make_shared<std::vector<std::shared_ptr<DispIeJeKe>>>();
     joints = std::make_shared<std::vector<std::shared_ptr<JointIJ>>>();
     contacts = std::make_shared<std::vector<std::shared_ptr<ContactIJ>>>();
@@ -302,6 +303,7 @@ void System::clear()
     createAssemblyFrame();
     parts->clear();
     dispIeJeOs->clear();
+    dispIeJeIes->clear();
     dispIeJeKes->clear();
     joints->clear();
     contacts->clear();
@@ -363,6 +365,7 @@ void System::partsJointsMotionsLimitsDo(const std::function<void(std::shared_ptr
     f(asmFrame);
     for (const auto part : *parts) f(part);
     for (const auto dispIeJeO : *dispIeJeOs) f(dispIeJeO);
+    for (const auto dispIeJeIe : *dispIeJeIes) f(dispIeJeIe);
     for (const auto dispIeJeKe : *dispIeJeKes) f(dispIeJeKe);
     for (const auto joint : *joints) f(joint);
     for (const auto contact : *contacts) f(contact);
@@ -375,6 +378,7 @@ void System::partsJointsMotionsLimitsForcesTorquesDo(const std::function<void(st
     f(asmFrame);
     for (const auto part : *parts) f(part);
     for (const auto dispIeJeO : *dispIeJeOs) f(dispIeJeO);
+    for (const auto dispIeJeIe : *dispIeJeIes) f(dispIeJeIe);
     for (const auto dispIeJeKe : *dispIeJeKes) f(dispIeJeKe);
     for (const auto joint : *joints) f(joint);
     for (const auto contact : *contacts) f(contact);
@@ -510,4 +514,16 @@ void System::useKineTrialStepStats(std::shared_ptr<SolverStatistics> stats) cons
 void System::useDynTrialStepStats(std::shared_ptr<SolverStatistics> stats) const
 {
     externalSystem->useDynTrialStepStats(stats);
+}
+
+std::shared_ptr<DispIeJeIe> System::useUniqueDispIeJeIe(std::shared_ptr<DispIeJeIe> displacement)
+{
+    displacement->owner = this;
+    displacement->useUniqueDispIeJeO();
+    auto& locals = *dispIeJeIes;
+    auto it = std::find_if(locals.begin(), locals.end(), [&](auto local) { return local->hasSameEndFrms(displacement); });
+    if (it == locals.end()) locals.push_back(displacement);
+    else displacement = *it;
+    displacement->owner = this;
+    return displacement;
 }

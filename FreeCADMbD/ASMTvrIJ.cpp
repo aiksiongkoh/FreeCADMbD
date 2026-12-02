@@ -1,6 +1,6 @@
 #include "ASMTvrIJ.h"
 #include "Units.h"
-#include "VelRadIeqJeq.h"
+#include "VelRadIeJe.h"
 
 using namespace MbD;
 
@@ -11,9 +11,9 @@ std::shared_ptr<ASMTvrIJ> ASMTvrIJ::With()
     return inst;
 }
 
-std::shared_ptr<KinematicIeJe> ASMTvrIJ::mbdClassNew()
+std::shared_ptr<KinematicScalarIeJe> ASMTvrIJ::mbdClassNew()
 {
-    return VelRadIeqJeq::With();
+    return VelRadIeJe::With();
 }
 
 double ASMTvrIJ::asmtUnit()
@@ -21,7 +21,7 @@ double ASMTvrIJ::asmtUnit()
     return asmtUnits()->velocity;
 }
 
-std::shared_ptr<KinematicIeJe> MbD::ASMTvrIJ::mbdKineIeJeWith(EndFrmsptr frmi, EndFrmsptr frmj)
+std::shared_ptr<KinematicScalarIeJe> MbD::ASMTvrIJ::mbdKineIeJeWith(EndFrmsptr frmi, EndFrmsptr frmj)
 {
     return VelRadIeJe::With(frmi, frmj);
 }

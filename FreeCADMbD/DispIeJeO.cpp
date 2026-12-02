@@ -190,6 +190,41 @@ FMatFColDsptr DispIeJeO::getppVectorpEJpEJ()
     return nullptr;
 }
 
+FMatDsptr DispIeJeO::getpVectorpEK()
+{
+    return nullptr;
+}
+
+FMatFColDsptr DispIeJeO::getppVectorpXIpEK()
+{
+    return nullptr;
+}
+
+FMatFColDsptr DispIeJeO::getppVectorpEIpEK()
+{
+    return nullptr;
+}
+
+FMatFColDsptr DispIeJeO::getppVectorpXJpEK()
+{
+    return nullptr;
+}
+
+FMatFColDsptr DispIeJeO::getppVectorpEJpEK()
+{
+    return nullptr;
+}
+
+FMatFColDsptr DispIeJeO::getppVectorpEKpEK()
+{
+    return nullptr;
+}
+
+FMatDsptr DispIeJeO::getppVectorpEKpt()
+{
+    return nullptr;
+}
+
 FMatDsptr DispIeJeO::getppCompipEIpEI(size_t axis)
 {
     return FMatDsptr();

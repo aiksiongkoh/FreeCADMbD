@@ -14,6 +14,7 @@
 #include "PrescribedMotion.h"
 #include "EndFramet.h"
 #include "EndFrameqt.h"
+#include "EulerAngles.h"
 #include "Constant.h"
 
 using namespace MbD;
@@ -28,28 +29,21 @@ std::shared_ptr<PrescribedMotion> PrescribedMotion::With(const std::string& str)
 void PrescribedMotion::initialize()
 {
     ConstraintSet::initialize();
-    xBlk = std::make_shared<Constant>(0.0);
-    yBlk = std::make_shared<Constant>(0.0);
-    zBlk = std::make_shared<Constant>(0.0);
-    the1xBlk = std::make_shared<Constant>(0.0);
-    the2yBlk = std::make_shared<Constant>(0.0);
-    the3zBlk = std::make_shared<Constant>(0.0);
+    dispIJIBlks = FullColumn<Symsptr>::With(3, Constant::With(0.0));
+    eulerAngleIJJBlks = EulerAngles<Symsptr>::With(3, Constant::With(0.0));
 }
 
 void PrescribedMotion::initMotions()
 {
-    auto xyzBlkList = std::initializer_list<Symsptr>{ xBlk, yBlk, zBlk };
-    auto xyzRotBlkList = std::initializer_list<Symsptr>{ the1xBlk, the2yBlk, the3zBlk };
-
     auto eFrmIet = std::dynamic_pointer_cast<EndFramet>(eFrmI);
     auto eFrmIeqt = std::dynamic_pointer_cast<EndFrameqt>(eFrmI);
     if (eFrmIet && !eFrmIeqt) {
-        eFrmIet->rmemBlks = (std::make_shared<FullColumn<Symsptr>>(xyzBlkList));
-        eFrmIet->the1x2y3zBlks = (std::make_shared<FullColumn<Symsptr>>(xyzRotBlkList));
+        eFrmIet->rmemBlks = dispIJIBlks;
+        eFrmIet->the1x2y3zBlks = eulerAngleIJJBlks;
     }
     else if (!eFrmIet && eFrmIeqt) {
-        eFrmIeqt->rmemBlks = (std::make_shared<FullColumn<Symsptr>>(xyzBlkList));
-        eFrmIeqt->the1x2y3zBlks = (std::make_shared<FullColumn<Symsptr>>(xyzRotBlkList));
+        eFrmIeqt->rmemBlks = dispIJIBlks;
+        eFrmIeqt->the1x2y3zBlks = eulerAngleIJJBlks;
     }
 }
 

@@ -11,7 +11,7 @@
 #include <stdexcept>
 
 namespace MbD {
-    class NewtonRaphsonError : virtual public std::runtime_error
+    class NewtonRaphsonError : public std::runtime_error
     {
 
     public:

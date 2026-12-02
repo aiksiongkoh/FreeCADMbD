@@ -1,7 +1,6 @@
 #include "ASMTOmegaIJKi.h"
 #include "Units.h"
-#include "OmeCompIeqJeqKeq.h"
-#include "OmeCompIeJeKe.h"
+#include "OmeCompiIeJeKe.h"
 
 using namespace MbD;
 
@@ -12,14 +11,14 @@ std::shared_ptr<ASMTOmegaIJKi> ASMTOmegaIJKi::With()
     return inst;
 }
 
-std::shared_ptr<KinematicIeJe> ASMTOmegaIJKi::mbdClassNew()
+std::shared_ptr<KinematicScalarIeJe> ASMTOmegaIJKi::mbdClassNew()
 {
-    return OmeCompIeqJeqKeq::With();
+    return OmeCompiIeJeKe::With();
 }
 
-std::shared_ptr<KinematicIeJe> ASMTOmegaIJKi::kinematicWith(EndFrmsptr frmi, EndFrmsptr frmj, EndFrmsptr frmk, size_t axisk)
+std::shared_ptr<KinematicScalarIeJe> ASMTOmegaIJKi::kinematicWith(EndFrmsptr frmi, EndFrmsptr frmj, EndFrmsptr frmk, size_t axisk)
 {
-    return OmeCompIeJeKe::With(frmi, frmj, frmk, axisk);
+    return OmeCompiIeJeKe::With(frmi, frmj, frmk, axisk);
 }
 
 double ASMTOmegaIJKi::asmtUnit()

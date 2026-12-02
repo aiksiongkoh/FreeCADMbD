@@ -8,10 +8,14 @@
 
 #pragma once
 
-#include "ASMTSpatialItem.h"
+#include "ASMTMarker.h"
+#include "ASMTPart.h"
+#include "FullColumn.h"
+#include "FullMatrix.h"
+#include "DiagonalMatrix.h"
 
 namespace MbD {
-    class ASMTPrincipalMassMarker : public ASMTSpatialItem
+    class ASMTPrincipalMassMarker : public ASMTMarker
     {
         //
     public:
@@ -24,11 +28,14 @@ namespace MbD {
         void setMass(double mass);
         void setDensity(double density);
         void setMomentOfInertias(DiagMatDsptr momentOfInertias);
+        FColDsptr rpmp() override;
+        FMatDsptr aApm() override;
 
         // Overloads to simplify syntax.
         void setMomentOfInertias(double a, double b, double c);
         void storeOnLevel(std::ofstream& os, size_t level) override;
         void zeroMass();
+        std::string reportComparisonWith(std::shared_ptr<ASMTItem> other) override;
 
         double mass = 1.0;
         double density = 10.0;

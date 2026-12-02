@@ -13,7 +13,7 @@
 #include "FullColumn.h"
 
 namespace MbD {
-    class SingularMatrixError : virtual public std::runtime_error
+    class SingularMatrixError : public std::runtime_error
     {
     protected:
         std::shared_ptr<std::vector<size_t>> redundantEqnNos;

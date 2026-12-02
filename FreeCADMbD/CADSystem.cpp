@@ -180,8 +180,8 @@ void CADSystem::runSinglePendulum()
     auto rotMotion1 = ZRotation::With("/Assembly1/Motion1");
     rotMotion1->connectsItoJ(assemblyFrame->endFrame("/Assembly1/Marker2"), pendulum->partFrame->endFrame("/Assembly1/Part1/Marker1"));
     std::cout << "rotMotion1->name " << rotMotion1->name << std::endl;
-    rotMotion1->the3zBlk = std::make_shared<Constant>(1.0);
-    std::cout << "rotMotion1->the3zBlk " << *(rotMotion1->the3zBlk) << std::endl;
+    rotMotion1->eulerAngleIJJBlks->at(2) = std::make_shared<Constant>(1.0);
+    std::cout << "rotMotion1->eulerAngleIJJBlks->at(2) " << *(rotMotion1->eulerAngleIJJBlks->at(2)) << std::endl;
     TheSystemOrAssembly->addMotion(rotMotion1);
     //
     TheSystemOrAssembly->runKINEMATIC(TheSystemOrAssembly);
@@ -559,8 +559,8 @@ void CADSystem::runOndselPiston()
     auto omega = std::make_shared<Constant>(6.2831853071796);
     auto timeScale = std::make_shared<Constant>(1.0);
     auto time = std::make_shared<Product>(timeScale, TheSystemOrAssembly->time);
-    rotMotion1->the3zBlk = std::make_shared<Product>(omega, time);
-    std::cout << "rotMotion1->the3zBlk " << *(rotMotion1->the3zBlk) << std::endl;
+    rotMotion1->eulerAngleIJJBlks->at(2) = std::make_shared<Product>(omega, time);
+    std::cout << "rotMotion1->eulerAngleIJJBlks->at(2) " << *(rotMotion1->eulerAngleIJJBlks->at(2)) << std::endl;
     TheSystemOrAssembly->addMotion(rotMotion1);
     //
     TheSystemOrAssembly->runKINEMATIC(TheSystemOrAssembly);
@@ -789,8 +789,8 @@ void CADSystem::runPiston()
     auto omega = std::make_shared<Constant>(6.2831853071796);
     auto timeScale = std::make_shared<Constant>(0.04);
     auto time = std::make_shared<Product>(timeScale, TheSystemOrAssembly->time);
-    rotMotion1->the3zBlk = std::make_shared<Product>(omega, time);
-    std::cout << "rotMotion1->the3zBlk " << *(rotMotion1->the3zBlk) << std::endl;
+    rotMotion1->eulerAngleIJJBlks->at(2) = std::make_shared<Product>(omega, time);
+    std::cout << "rotMotion1->eulerAngleIJJBlks->at(2) " << *(rotMotion1->eulerAngleIJJBlks->at(2)) << std::endl;
     TheSystemOrAssembly->addMotion(rotMotion1);
     //
     TheSystemOrAssembly->runKINEMATIC(TheSystemOrAssembly);

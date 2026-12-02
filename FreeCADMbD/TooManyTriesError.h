@@ -11,7 +11,7 @@
 #include <stdexcept>
 
 namespace MbD {
-    class TooManyTriesError : virtual public std::runtime_error
+    class TooManyTriesError : public std::runtime_error
     {
 
     public:

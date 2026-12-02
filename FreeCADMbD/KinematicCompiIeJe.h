@@ -8,19 +8,21 @@
 
 #pragma once
 
-#include "KinematicIeJe.h"
+#include "KinematicScalarIeJe.h"
 
 namespace MbD {
     class KinematicVectorIeJe;
 
-    class KinematicCompiIeJe : public KinematicIeJe
+    class KinematicCompiIeJe : public KinematicScalarIeJe
     {
     public:
         KinematicCompiIeJe() {}
-        KinematicCompiIeJe(EndFrmsptr frmi, EndFrmsptr frmj, size_t axis) : KinematicIeJe(frmi, frmj), axis(axis) {}
+        KinematicCompiIeJe(EndFrmsptr frmi, EndFrmsptr frmj, size_t axis) : KinematicScalarIeJe(frmi, frmj), axis(axis) {}
 
         void useUniqueDispIeJeO() override;
         void simUpdateAll() override;
+        FRowDsptr pvaluepX(SpatialContainerFrame* partFrame) override;
+        FRowDsptr pvaluepE(SpatialContainerFrame* partFrame) override;
         FRowDsptr pvaluepXI() override;
         FRowDsptr pvaluepEI() override;
         FMatDsptr ppvaluepXIpXI() override;

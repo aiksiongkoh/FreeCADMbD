@@ -14,7 +14,7 @@
 #include "enum.h"
 
 namespace MbD {
-    class DiscontinuityError : virtual public std::runtime_error
+    class DiscontinuityError : public std::runtime_error
     {
     protected:
         std::shared_ptr<std::vector<DiscontinuityType>> discontinuityTypes;

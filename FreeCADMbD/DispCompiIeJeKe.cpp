@@ -35,7 +35,8 @@ void DispCompiIeJeKe::useUniqueDispIeJeO()
 void DispCompiIeJeKe::useUniqueDispIeJeKe()
 {
     if (!dispIeJeKe) return;
-    auto dispIeJeKes = root()->dispIeJeKes;
+    auto system = root();
+    auto dispIeJeKes = system->dispIeJeKes;
     auto it = std::find_if(dispIeJeKes->begin(), dispIeJeKes->end(), [&](auto disp) { return disp->hasSameEndFrms(dispIeJeKe); });
     if (it == dispIeJeKes->end()) {
         dispIeJeKes->push_back(dispIeJeKe);
@@ -43,6 +44,24 @@ void DispCompiIeJeKe::useUniqueDispIeJeKe()
     else {
         dispIeJeKe = *it;
     }
+    // The system retains shared displacements independently of their clients.
+    dispIeJeKe->owner = system;
+}
+
+FRowDsptr DispCompiIeJeKe::pvaluepE(SpatialContainerFrame* partFrame)
+{
+    FRowDsptr answer;
+    const auto add = [&](EndFrmsptr frame, auto getter) {
+        if (!frame->has_qX() || frame->getPartFrame() != partFrame) return;
+        // Parameterized blocks already contain every role on this body.
+        if (answer && dispIeJeKe->usesPhysicalCoordinates()) return;
+        auto row = (this->*getter)();
+        if (row) answer = answer ? answer->plusFullRow(row) : row;
+    };
+    add(eFrmI, &DispCompiIeJeKe::pvaluepEI);
+    add(eFrmJ, &DispCompiIeJeKe::pvaluepEJ);
+    add(eFrmK, &DispCompiIeJeKe::pvaluepEK);
+    return answer;
 }
 
 FRowDsptr DispCompiIeJeKe::pvaluepXI()

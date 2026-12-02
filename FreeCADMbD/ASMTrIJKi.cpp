@@ -10,9 +10,9 @@ std::shared_ptr<ASMTrIJKi> ASMTrIJKi::With()
     return inst;
 }
 
-std::shared_ptr<KinematicIeJe> ASMTrIJKi::mbdClassNew()
+std::shared_ptr<KinematicScalarIeJe> ASMTrIJKi::mbdClassNew()
 {
-    return std::shared_ptr<KinematicIeJe>();
+    return std::shared_ptr<KinematicScalarIeJe>();
 }
 
 double ASMTrIJKi::asmtUnit()

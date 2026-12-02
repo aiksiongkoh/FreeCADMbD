@@ -11,7 +11,7 @@
 #include <stdexcept>
 
 namespace MbD {
-    class TooSmallStepSizeError : virtual public std::runtime_error
+    class TooSmallStepSizeError : public std::runtime_error
     {
 
     public:

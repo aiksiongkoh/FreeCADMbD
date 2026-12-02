@@ -10,8 +10,6 @@
 #include "System.h"
 #include "TranslationConstraintIeJe.h"
 #include "DirectionCosineConstraintIeJe.h"
-#include "EndFramet.h"
-#include "EndFrameqt.h"
 #include "SimulationStoppingError.h"
 
 using namespace MbD;
@@ -35,12 +33,6 @@ std::shared_ptr<FullMotion> FullMotion::With(const std::string& str)
     return inst;
 }
 
-void FullMotion::connectsItoJ(EndFrmsptr frmi, EndFrmsptr frmj)
-{
-    ConstraintSet::connectsItoJ(frmi, frmj);
-    std::static_pointer_cast<EndFrameq>(eFrmI)->initEndFrameqt2();
-}
-
 void FullMotion::initializeGlobally()
 {
     if (constraints->empty()) {
@@ -55,19 +47,5 @@ void FullMotion::initializeGlobally()
     }
     else {
         PrescribedMotion::initializeGlobally();
-    }
-}
-
-void FullMotion::initMotions()
-{
-    auto eFrmIet = std::dynamic_pointer_cast<EndFramet>(eFrmI);
-    auto eFrmIeqt = std::dynamic_pointer_cast<EndFrameqt>(eFrmI);
-    if (eFrmIet && !eFrmIeqt) {
-        eFrmIet->rmemBlks = frIJI;
-        eFrmIet->the1x2y3zBlks = fangIJJ;
-    }
-    else if (!eFrmIet && eFrmIeqt) {
-        eFrmIeqt->rmemBlks = frIJI;
-        eFrmIeqt->the1x2y3zBlks = fangIJJ;
     }
 }

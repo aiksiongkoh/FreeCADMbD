@@ -125,7 +125,7 @@ Symsptr Product::simplifyUntil(Symsptr, std::shared_ptr<std::unordered_set<Symsp
     for (const auto term : *terms) {
         auto newTerm = term->simplifyUntil(term, set);
         if (newTerm->isConstant()) {
-            factor *= term->getValue();
+            factor *= newTerm->getValue();
         }
         else {
             newTerms->push_back(newTerm);

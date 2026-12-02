@@ -3,7 +3,7 @@
 #include "MBDynStructural.h"
 #include "ASMTPart.h"
 #include "ASMTAssembly.h"
-#include "ASMTMarkerTemp.h"
+#include "ASMTPrincipalMassMarker.h"
 #include "SymbolicParser.h"
 #include "BasicUserFunction.h"
 #include "MomentOfInertiaSolver.h"
@@ -105,7 +105,7 @@ void MBDynBody::readMassProps(std::vector<std::string>& args)
 
 void MBDynBody::createASMT()
 {
-    auto asmtMassMarker = ASMTMarkerTemp::With();
+    auto asmtMassMarker = ASMTPrincipalMassMarker::With();
     asmtItem = asmtMassMarker;
     asmtMassMarker->setMass(mass);
     if (aJmat->isDiagonalToWithin(1.0e-6)) {

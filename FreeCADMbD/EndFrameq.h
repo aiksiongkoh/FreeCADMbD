@@ -30,7 +30,6 @@ namespace MbD {
 
         void initializeGlobally() override;
         void initEndFrameqt() override;
-        void initEndFrameqt2() override;
         FMatFColDsptr ppAjOepEpE(size_t j) const;
         void simUpdateAll() override;
         FMatDsptr pAjOepE(size_t j) const override;

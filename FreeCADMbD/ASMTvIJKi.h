@@ -16,7 +16,8 @@ namespace MbD {
         //
     public:
         static std::shared_ptr<ASMTvIJKi> With();
-        std::shared_ptr<KinematicIeJe> mbdClassNew() override;
+        std::shared_ptr<KinematicScalarIeJe> mbdClassNew() override;
+        std::shared_ptr<KinematicScalarIeJe> kinematicWith(EndFrmsptr frmi, EndFrmsptr frmj, EndFrmsptr frmk, size_t axisk) override;
         double asmtUnit() override;
 
     };

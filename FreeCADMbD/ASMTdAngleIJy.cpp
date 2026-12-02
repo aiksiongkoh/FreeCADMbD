@@ -7,7 +7,7 @@
  ***************************************************************************/
 
 #include "ASMTdAngleIJy.h"
-#include "DAngleYIeqJeq.h"
+#include "DAngleYIeJe.h"
 
 using namespace MbD;
 
@@ -18,7 +18,12 @@ std::shared_ptr<ASMTdAngleIJy> ASMTdAngleIJy::With()
     return inst;
 }
 
-std::shared_ptr<KinematicIeJe> ASMTdAngleIJy::mbdClassNew()
+std::shared_ptr<KinematicScalarIeJe> ASMTdAngleIJy::mbdClassNew()
 {
-    return DAngleYIeqJeq::With();
+    return DAngleYIeJe::With();
+}
+
+std::shared_ptr<KinematicScalarIeJe> ASMTdAngleIJy::mbdKineIeJeWith(EndFrmsptr frmi, EndFrmsptr frmj)
+{
+    return DAngleYIeJe::With(frmi, frmj);
 }

@@ -106,7 +106,7 @@ Symsptr Sum::simplifyUntil(Symsptr, std::shared_ptr<std::unordered_set<Symsptr>>
     for (const auto term : *terms) {
         auto newTerm = term->simplifyUntil(term, set);
         if (newTerm->isConstant()) {
-            constant += term->getValue();
+            constant += newTerm->getValue();
         }
         else {
             newTerms->push_back(newTerm);

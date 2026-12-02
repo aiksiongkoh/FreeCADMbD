@@ -29,7 +29,7 @@ void ASMTSymbolicFunctionIJKi::createMbD()
     xx = distIeJe;
 }
 
-std::shared_ptr<KinematicIeJe> ASMTSymbolicFunctionIJKi::kinematicWith(EndFrmsptr frmi, EndFrmsptr frmj, EndFrmsptr frmk, size_t axisk)
+std::shared_ptr<KinematicScalarIeJe> ASMTSymbolicFunctionIJKi::kinematicWith(EndFrmsptr frmi, EndFrmsptr frmj, EndFrmsptr frmk, size_t axisk)
 {
     throw SimulationStoppingError("To be implemented.");
 }

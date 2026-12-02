@@ -12,6 +12,10 @@
 #include "DispIeJeO.h"
 
 namespace MbD {
+    // System schedules this object after its registered world displacement and
+    // all endpoint frames, before joints/contacts/forces consume its results.
+    // calcVector() projects the current world cache; it is not an independent
+    // update entry point. Getters read the last scheduled result.
     class DispIeJeKe : public KinematicVectorIeJe
     {
     public:

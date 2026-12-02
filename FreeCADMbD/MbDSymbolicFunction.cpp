@@ -2,13 +2,13 @@
 
 #include "MbDSymbolicFunction.h"
 #include "Constant.h"
-#include "KinematicDotIeJe.h"
-#include "KinematicIeJe.h"
+#include "KinematicScalarRateIeJe.h"
+#include "KinematicScalarIeJe.h"
 #include "SimulationStoppingError.h"
 
 using namespace MbD;
 
-std::shared_ptr<MbDSymbolicFunction> MbDSymbolicFunction::With(std::shared_ptr<KinematicIeJe> kineIJ)
+std::shared_ptr<MbDSymbolicFunction> MbDSymbolicFunction::With(std::shared_ptr<KinematicScalarIeJe> kineIJ)
 {
     auto inst = std::make_shared<MbDSymbolicFunction>(kineIJ);
     inst->initialize();
@@ -135,72 +135,72 @@ void MbDSymbolicFunction::useEquationNumbers()
 
 FRowDsptr MbDSymbolicFunction::pvaluepE(SpatialContainerFrame* partFrame)
 {
-    return std::dynamic_pointer_cast<KinematicIeJe>(mbdObject)->pvaluepE(partFrame);
+    return std::dynamic_pointer_cast<KinematicScalarIeJe>(mbdObject)->pvaluepE(partFrame);
 }
 
 FRowDsptr MbDSymbolicFunction::pvaluepX(SpatialContainerFrame* partFrame)
 {
-    return std::dynamic_pointer_cast<KinematicIeJe>(mbdObject)->pvaluepX(partFrame);
+    return std::dynamic_pointer_cast<KinematicScalarIeJe>(mbdObject)->pvaluepX(partFrame);
 }
 
 FRowDsptr MbDSymbolicFunction::pvaluepXdot(SpatialContainerFrame* partFrame)
 {
-    return std::dynamic_pointer_cast<KinematicDotIeJe>(mbdObject)->pvaluepXdot(partFrame);
+    return std::dynamic_pointer_cast<KinematicScalarRateIeJe>(mbdObject)->pvaluepXdot(partFrame);
 }
 
 FRowDsptr MbDSymbolicFunction::pvaluepEdot(SpatialContainerFrame* partFrame)
 {
-    return std::dynamic_pointer_cast<KinematicDotIeJe>(mbdObject)->pvaluepEdot(partFrame);
+    return std::dynamic_pointer_cast<KinematicScalarRateIeJe>(mbdObject)->pvaluepEdot(partFrame);
 }
 
 FRowDsptr MbDSymbolicFunction::pvaluepEI()
 {
-    return std::dynamic_pointer_cast<KinematicIeJe>(mbdObject)->pvaluepEI();
+    return std::dynamic_pointer_cast<KinematicScalarIeJe>(mbdObject)->pvaluepEI();
 }
 
 FRowDsptr MbDSymbolicFunction::pvaluepXI()
 {
-    return std::dynamic_pointer_cast<KinematicIeJe>(mbdObject)->pvaluepXI();
+    return std::dynamic_pointer_cast<KinematicScalarIeJe>(mbdObject)->pvaluepXI();
 }
 
 FRowDsptr MbDSymbolicFunction::pvaluepEJ()
 {
-    return std::dynamic_pointer_cast<KinematicIeJe>(mbdObject)->pvaluepEJ();
+    return std::dynamic_pointer_cast<KinematicScalarIeJe>(mbdObject)->pvaluepEJ();
 }
 
 FRowDsptr MbDSymbolicFunction::pvaluepXJ()
 {
-    return std::dynamic_pointer_cast<KinematicIeJe>(mbdObject)->pvaluepXJ();
+    return std::dynamic_pointer_cast<KinematicScalarIeJe>(mbdObject)->pvaluepXJ();
 }
 
 FRowDsptr MbDSymbolicFunction::pvaluepEK()
 {
-    return std::dynamic_pointer_cast<KinematicIeJe>(mbdObject)->pvaluepEK();
+    return std::dynamic_pointer_cast<KinematicScalarIeJe>(mbdObject)->pvaluepEK();
 }
 
 FRowDsptr MbDSymbolicFunction::pvaluepEdotI()
 {
-    return std::dynamic_pointer_cast<KinematicDotIeJe>(mbdObject)->pvaluepEdotI();
+    return std::dynamic_pointer_cast<KinematicScalarRateIeJe>(mbdObject)->pvaluepEdotI();
 }
 
 FRowDsptr MbDSymbolicFunction::pvaluepXdotI()
 {
-    return std::dynamic_pointer_cast<KinematicDotIeJe>(mbdObject)->pvaluepXdotI();
+    return std::dynamic_pointer_cast<KinematicScalarRateIeJe>(mbdObject)->pvaluepXdotI();
 }
 
 FRowDsptr MbDSymbolicFunction::pvaluepEdotJ()
 {
-    return std::dynamic_pointer_cast<KinematicDotIeJe>(mbdObject)->pvaluepEdotJ();
+    return std::dynamic_pointer_cast<KinematicScalarRateIeJe>(mbdObject)->pvaluepEdotJ();
 }
 
 FRowDsptr MbDSymbolicFunction::pvaluepXdotJ()
 {
-    return std::dynamic_pointer_cast<KinematicDotIeJe>(mbdObject)->pvaluepXdotJ();
+    return std::dynamic_pointer_cast<KinematicScalarRateIeJe>(mbdObject)->pvaluepXdotJ();
 }
 
 FRowDsptr MbDSymbolicFunction::pvaluepEdotK()
 {
-    return std::dynamic_pointer_cast<KinematicDotIeJe>(mbdObject)->pvaluepEdotK();
+    return std::dynamic_pointer_cast<KinematicScalarRateIeJe>(mbdObject)->pvaluepEdotK();
 }
 
 SpRowDsptr MbDSymbolicFunction::pvalueplam()
@@ -210,12 +210,12 @@ SpRowDsptr MbDSymbolicFunction::pvalueplam()
 
 SpatialContainerFrame* MbDSymbolicFunction::partFrameI()
 {
-    return std::dynamic_pointer_cast<KinematicIeJe>(mbdObject)->partFrameI();
+    return std::dynamic_pointer_cast<KinematicScalarIeJe>(mbdObject)->partFrameI();
 }
 
 SpatialContainerFrame* MbDSymbolicFunction::partFrameJ()
 {
-    return std::dynamic_pointer_cast<KinematicIeJe>(mbdObject)->partFrameJ();
+    return std::dynamic_pointer_cast<KinematicScalarIeJe>(mbdObject)->partFrameJ();
 }
 
 SpatialContainerFrame* MbDSymbolicFunction::partFrameK()

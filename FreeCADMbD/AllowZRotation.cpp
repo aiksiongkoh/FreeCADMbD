@@ -9,11 +9,7 @@
 #include "System.h"
 #include "AllowZRotation.h"
 #include "FullColumn.h"
-#include "AllowZRotationConstraintIeqtJeq.h"
-#include "AllowZRotationConstraintIetJeq.h"
-#include "EndFramet.h"
-#include "EndFrameq.h"
-#include "EndFrameqt.h"
+#include "AllowZRotationConstraintIeJe.h"
 #include "RedundantConstraint.h"
 
 using namespace MbD;
@@ -41,19 +37,7 @@ void AllowZRotation::initializeGlobally()
 {
     if (constraints->empty()) {
         initMotions();
-        std::shared_ptr<Constraint> dirCosCon;
-        auto eFrmIet = std::dynamic_pointer_cast<EndFramet>(eFrmI);
-        auto eFrmIeqt = std::dynamic_pointer_cast<EndFrameqt>(eFrmI);
-        if (eFrmIet && !eFrmIeqt) {
-            dirCosCon = AllowZRotationConstraintIetJeq::With(eFrmI, eFrmJ, 1, 0);
-        }
-        else if (!eFrmIet && eFrmIeqt) {
-            dirCosCon = AllowZRotationConstraintIeqtJeq::With(eFrmI, eFrmJ, 1, 0);
-        }
-        else {
-            throw SimulationStoppingError("Check this.");
-        }
-        addConstraint(dirCosCon);
+        addConstraint(AllowZRotationConstraintIeJe::With(eFrmI, eFrmJ, 1, 0));
         this->root()->hasChanged = true;
     }
     else {
@@ -63,6 +47,8 @@ void AllowZRotation::initializeGlobally()
 
 void AllowZRotation::postPosIC()
 {
+    // The owner releases the temporary angular constraint after position
+    // initialization so subsequent solves allow rotation about Z.
     for (size_t i = 0; i < constraints->size(); i++)
     {
         auto constraint = constraints->at(i);

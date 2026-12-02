@@ -14,7 +14,6 @@
 #include "EndFrameqt.h"
 #include "Variable.h"
 #include "MarkerFrameq.h"
-#include "EndFrameqt2.h"
 #include "EndFrameqccq.h"
 #include "EndFrameccq.h"
 #include "SpatialContainerFrame.h"
@@ -64,17 +63,6 @@ void EndFrameq::initEndFrameqt()
 {
     if (has_s()) throw SimulationStoppingError("Prescribed time motion of a contact frame is not supported.");
     endFrameqt = EndFrameqt::With(name.data());
-    endFrameqt->prOeOpE = prOeOpE;
-    endFrameqt->pprOeOpEpE = pprOeOpEpE;
-    endFrameqt->pAOepE = pAOepE;
-    endFrameqt->ppAOepEpE = ppAOepEpE;
-    endFrameqt->setMarkerFrame(markerFrame);
-}
-
-void EndFrameq::initEndFrameqt2()
-{
-    if (has_s()) throw SimulationStoppingError("Prescribed time motion of a contact frame is not supported.");
-    endFrameqt = EndFrameqt2::With(name.data());
     endFrameqt->prOeOpE = prOeOpE;
     endFrameqt->pprOeOpEpE = pprOeOpEpE;
     endFrameqt->pAOepE = pAOepE;

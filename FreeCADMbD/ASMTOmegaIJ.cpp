@@ -11,9 +11,9 @@ std::shared_ptr<ASMTOmegaIJ> ASMTOmegaIJ::With()
     return inst;
 }
 
-std::shared_ptr<KinematicIeJe> ASMTOmegaIJ::mbdClassNew()
+std::shared_ptr<KinematicScalarIeJe> ASMTOmegaIJ::mbdClassNew()
 {
-    return std::shared_ptr<KinematicIeJe>();
+    return std::shared_ptr<KinematicScalarIeJe>();
 }
 
 void ASMTOmegaIJ::createMbD()

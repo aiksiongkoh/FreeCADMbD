@@ -22,13 +22,13 @@ ASMTSymbolicFunctionIJ::ASMTSymbolicFunctionIJ(std::shared_ptr<ASMTItemIJ> itemI
     throw SimulationStoppingError("To be implemented.");
 }
 
-std::shared_ptr<KinematicIeJe> ASMTSymbolicFunctionIJ::mbdClassNew()
+std::shared_ptr<KinematicScalarIeJe> ASMTSymbolicFunctionIJ::mbdClassNew()
 {
     //Should not create abstract class.
     throw SimulationStoppingError("To be implemented.");
 }
 
-std::shared_ptr<KinematicIeJe> MbD::ASMTSymbolicFunctionIJ::mbdKineIeJeWith(EndFrmsptr frmi, EndFrmsptr frmj)
+std::shared_ptr<KinematicScalarIeJe> MbD::ASMTSymbolicFunctionIJ::mbdKineIeJeWith(EndFrmsptr frmi, EndFrmsptr frmj)
 {
     throw SimulationStoppingError("To be implemented.");
 }

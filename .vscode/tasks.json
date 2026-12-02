@@ -2,6 +2,17 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "watch-class-hierarchies",
+      "type": "process",
+      "command": "cmd.exe",
+      "args": ["/d", "/c", "${workspaceFolder}/tools/Watch-ClassHierarchies.cmd"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "isBackground": true,
+      "runOptions": { "runOn": "folderOpen", "instanceLimit": 1 },
+      "presentation": { "reveal": "silent", "panel": "dedicated", "showReuseMessage": false },
+      "problemMatcher": []
+    },
+    {
       "label": "cmake-configure-vs2026-x64",
       "type": "shell",
       "command": "cmake",

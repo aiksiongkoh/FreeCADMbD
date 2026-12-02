@@ -23,10 +23,11 @@ namespace MbD {
         void readFeatureOrder(std::vector<std::string>& lines);
         void readPrincipalMassMarker(std::vector<std::string>& lines);
         void readPartSeries(std::vector<std::string>& lines);
-        void setPrincipalMassMarker(std::shared_ptr<ASMTMarkerTemp> aJ);
+        void setPrincipalMassMarker(std::shared_ptr<ASMTPrincipalMassMarker> aJ);
         ASMTPart* part() override;
         void createMbD() override;
         void updateFromMbD() override;
+        void updateMbDFromPosition3D(FColDsptr position3D);
         std::shared_ptr<StateData> dataFromMbD() override;
         std::string reportComparisonWith(std::shared_ptr<ASMTItem> other) override;
         std::shared_ptr<EulerParameters<double>> qEp();
@@ -41,7 +42,7 @@ namespace MbD {
 
         //std::shared_ptr<std::vector<std::shared_ptr<ASMTFeature>>> featureOrder;
         std::shared_ptr<std::vector<std::shared_ptr<PosVelAccData>>> partSeries;
-        std::shared_ptr<ASMTMarkerTemp> principalMassMarker = nullptr;
+        std::shared_ptr<ASMTPrincipalMassMarker> principalMassMarker = nullptr;
 
     };
 }

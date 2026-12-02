@@ -12,7 +12,7 @@
 #include <ASMTAssembly.h>
 #include <ASMTPart.h>
 #include <ASMTMarker.h>
-#include <ASMTMarkerTemp.h>
+#include <ASMTPrincipalMassMarker.h>
 #include <ASMTConstantGravity.h>
 #include <ASMTTime.h>
 #include <ASMTRefPoint.h>
@@ -41,6 +41,10 @@
 #include <ForceTorqueIJ.h>
 #include <JointIJ.h>
 #include <ASMTRefItem.h>
+#include <CADSymbolicFunction.h>
+#include <Product.h>
+#include <Sum.h>
+#include <stdexcept>
 
 using namespace MbD;
 
@@ -239,6 +243,53 @@ TEST(FreeCADMbD, symbolicStr)
 {
     auto constant = Constant::With(3.25);
     EXPECT_EQ("3.25", constant->str());
+}
+
+namespace {
+    class GuardedSymbolicVariable : public CADSymbolicFunction {
+    public:
+        double getValue() override {
+            ++evaluations;
+            if (!ready) throw std::logic_error("Variable evaluated before initialization");
+            return 5.0;
+        }
+        bool ready = false;
+        size_t evaluations = 0;
+    };
+}
+
+TEST(SymbolicSimplification, FoldedConstantsDoNotEvaluateDiscardedVariables)
+{
+    auto variable = std::make_shared<GuardedSymbolicVariable>();
+    const auto zeroProduct = [&]() {
+        return Symbolic::times(Constant::With(0), variable);
+    };
+    const auto sum = Symbolic::sum(Constant::With(1), zeroProduct());
+    auto result = sum->simplified();
+    ASSERT_TRUE(result->isConstant());
+    EXPECT_DOUBLE_EQ(result->getValue(), 1);
+
+    // Keep the nested product to exercise Product's recursive folding directly.
+    auto product = std::make_shared<Product>();
+    product->terms->push_back(Constant::With(2));
+    product->terms->push_back(zeroProduct());
+    result = product->simplifyUntil(product, std::make_shared<std::unordered_set<Symsptr>>());
+    ASSERT_TRUE(result->isConstant());
+    EXPECT_DOUBLE_EQ(result->getValue(), 0);
+    EXPECT_EQ(variable->evaluations, 0);
+}
+
+TEST(SymbolicSimplification, RetainedVariablesAreEvaluatedOnlyWhenRequested)
+{
+    auto variable = std::make_shared<GuardedSymbolicVariable>();
+    auto sum = Symbolic::sum(Constant::With(3), variable)->simplified();
+    auto product = Symbolic::times(Constant::With(3), variable)->simplified();
+    EXPECT_FALSE(sum->isConstant());
+    EXPECT_FALSE(product->isConstant());
+    EXPECT_EQ(variable->evaluations, 0);
+    variable->ready = true;
+    EXPECT_DOUBLE_EQ(sum->getValue(), 8);
+    EXPECT_DOUBLE_EQ(product->getValue(), 15);
 }
 
 TEST(FreeCADMbD, simplePendulumXY)

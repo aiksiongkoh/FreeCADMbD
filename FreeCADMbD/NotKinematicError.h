@@ -11,7 +11,7 @@
 #include <stdexcept>
 
 namespace MbD {
-    class NotKinematicError : virtual public std::runtime_error
+    class NotKinematicError : public std::runtime_error
     {
 
     public:

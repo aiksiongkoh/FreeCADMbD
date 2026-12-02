@@ -25,13 +25,12 @@ std::shared_ptr<DispIeJeO> DispIeqsJeqsKeqs::worldDisplacement() const
 {
     return dispIeJeO;
 }
-void DispIeqsJeqsKeqs::initializeGlobally() { calcVector(); }
+void DispIeqsJeqsKeqs::initializeGlobally() { simUpdateAll(); }
 void DispIeqsJeqsKeqs::useEquationNumbers() { simUpdateAll(); }
 void DispIeqsJeqsKeqs::calcVector()
 {
     // Contact orientation uses unit axes, including off the Euler normalization
     // manifold during Newton iteration, consistently with EndFrames::differential.
-    dispIeJeO->calcVector();
     rIeJeO = dispIeJeO->getVector();
     aAOKe = FullMatrix<double>::With(3,3);
     for (size_t axis = 0; axis < 3; ++axis) {
@@ -49,7 +48,6 @@ FColDsptr DispIeqsJeqsKeqs::referenceAxis(size_t axis) const
 }
 void DispIeqsJeqsKeqs::simUpdateAll()
 {
-    dispIeJeO->simUpdateAll();
     calcVector();
     derivatives_.useEquationNumbers();
     if (derivatives_.numbered()) derivatives_.update(differential(coordinateIndices()));

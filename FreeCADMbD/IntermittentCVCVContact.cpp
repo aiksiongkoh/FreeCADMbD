@@ -206,7 +206,9 @@ void IntermittentCVCVContact::reactivateContact() {
     if (constraints->empty()) {
         CVCVContact::initializeGlobally();
         CVCVContact::initializeLocally();
-        CVCVContact::initializeGlobally();
+        // Creating the constraints registered new world/local displacements.
+        // System must initialize those dependencies before the new consumers.
+        root()->initializeGlobally();
     }
     for (auto constraint : *constraints) {
         constraint->lam = constraint->mu = 0;

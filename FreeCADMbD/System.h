@@ -26,6 +26,7 @@
 #include "Units.h"
 #include "DispIeJeO.h"
 #include "DispIeJeKe.h"
+#include "DispIeJeIe.h"
 
 namespace MbD {
     class Part;
@@ -59,6 +60,7 @@ namespace MbD {
         void initializeLocally() override;
         void initializeGlobally() override;
         void clear();
+        std::shared_ptr<DispIeJeIe> useUniqueDispIeJeIe(std::shared_ptr<DispIeJeIe> displacement);
         void runPreDrag(std::shared_ptr<System> self);
         void runDragStep(std::shared_ptr<std::vector<std::shared_ptr<Part>>> dragParts) const;
         void runKINEMATIC(std::shared_ptr<System> self);
@@ -66,6 +68,8 @@ namespace MbD {
         void runQUASISTATIC(std::shared_ptr<System> self);
         std::shared_ptr<std::vector<std::string>> discontinuitiesAtIC();
         void jointsMotionsLimitsDo(const std::function <void(std::shared_ptr<ConstraintSet>)>& f) const;
+        // Lifecycle dependency order: assembly/parts -> world displacements ->
+        // local displacements -> consumers. Preserve this order in both traversals.
         void partsJointsMotionsLimitsDo(const std::function <void(std::shared_ptr<Item>)>& f) const;
         void partsJointsMotionsLimitsForcesTorquesDo(const std::function <void(std::shared_ptr<Item>)>& f) const;
         void logString(const std::string& str) override;
@@ -104,6 +108,7 @@ namespace MbD {
         std::shared_ptr<AssemblyFrame> asmFrame;
         std::shared_ptr<std::vector<std::shared_ptr<Part>>> parts;
         std::shared_ptr<std::vector<std::shared_ptr<DispIeJeO>>> dispIeJeOs;  //Avoid duplication when used a lot.
+        std::shared_ptr<std::vector<std::shared_ptr<DispIeJeIe>>> dispIeJeIes;
         std::shared_ptr<std::vector<std::shared_ptr<DispIeJeKe>>> dispIeJeKes;  //Avoid duplication when used a lot.
         std::shared_ptr<std::vector<std::shared_ptr<JointIJ>>> joints;
         std::shared_ptr<std::vector<std::shared_ptr<ContactIJ>>> contacts;

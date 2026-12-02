@@ -9,7 +9,7 @@
 #pragma once
 
 #include "KinematicCompiIeJe.h"
-#include "DispIeJeKe.h"
+#include "DispIeJeIe.h"
 
 namespace MbD {
     class DispCompiIeJeIe : public KinematicCompiIeJe
@@ -17,22 +17,10 @@ namespace MbD {
     public:
         DispCompiIeJeIe() {}
         DispCompiIeJeIe(EndFrmsptr frmi, EndFrmsptr frmj, size_t axis) : KinematicCompiIeJe(frmi, frmj, axis) {}
-
         static std::shared_ptr<DispCompiIeJeIe> With(EndFrmsptr frmi, EndFrmsptr frmj, size_t axis);
-
         void initialize() override;
-        void simUpdateAll() override;
         void useUniqueDispIeJeKe() override;
-        double value() override;
-        FRowDsptr pvaluepEI() override;
-        FMatDsptr ppvaluepXIpEI() override;
-        FMatDsptr ppvaluepEIpEI() override;
-        FMatDsptr ppvaluepEIpXJ() override;
-        FMatDsptr ppvaluepEIpEJ() override;
-        FRowDsptr ppvaluepXIpt() override;
-        FRowDsptr ppvaluepEIpt() override;
-
-        std::shared_ptr<DispIeJeKe> dispIeJeIe;
+        std::shared_ptr<DispIeJeIe> dispIeJeIe;
 
     protected:
         std::shared_ptr<KinematicVectorIeJe> kineVector() const override;

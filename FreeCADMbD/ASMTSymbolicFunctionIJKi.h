@@ -17,7 +17,7 @@ namespace MbD {
     public:
         static std::shared_ptr<ASMTSymbolicFunctionIJKi> With();
         void createMbD() override;
-        virtual std::shared_ptr<KinematicIeJe> kinematicWith(EndFrmsptr frmi, EndFrmsptr frmj, EndFrmsptr frmk, size_t axisk);
+        virtual std::shared_ptr<KinematicScalarIeJe> kinematicWith(EndFrmsptr frmi, EndFrmsptr frmj, EndFrmsptr frmk, size_t axisk);
 
         std::string markerKSign;
         std::shared_ptr<ASMTMarker> markerK;

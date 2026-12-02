@@ -25,6 +25,7 @@ namespace MbD {
         void useUniqueDispIeJeKe() override;
         EndFrmsptr geteFrmK() override { return eFrmK; }
 
+        FRowDsptr pvaluepE(SpatialContainerFrame* partFrame) override;
         FRowDsptr pvaluepXI() override;
         FRowDsptr pvaluepEI() override;
         FRowDsptr pvaluepXJ() override;

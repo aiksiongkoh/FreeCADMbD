@@ -11,7 +11,7 @@
 #include "NewtonRaphsonError.h"
 
 namespace MbD {
-    class MaximumIterationError : virtual public std::runtime_error
+    class MaximumIterationError : public std::runtime_error
     {
 
     public:

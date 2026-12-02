@@ -5,7 +5,7 @@
 #include "MBDynStructuralStatic.h"
 #include "ASMTPart.h"
 #include "ASMTAssembly.h"
-#include "ASMTMarkerTemp.h"
+#include "ASMTPrincipalMassMarker.h"
 #include "SymbolicParser.h"
 #include "BasicUserFunction.h"
 #include "EulerAngles.h"

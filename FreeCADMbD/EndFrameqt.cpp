@@ -12,7 +12,6 @@
 #include "EndFrameqt.h"
 #include "Variable.h"
 #include "MarkerFrameq.h"
-#include "EndFrameqt2.h"
 #include "EndFrameqccq.h"
 #include "EndFrameqt.h"
 #include "MarkerFrameq.h"
@@ -126,33 +125,15 @@ void EndFrameqt::initpprmemptptBlks()
 void EndFrameqt::initpthe1x2y3zptBlks()
 {
     auto mbdTime = root()->time;
-    pthe1x2y3zptBlks = std::make_shared<FullColumn<Symsptr>>(3);
-    for (size_t i = 0; i < 3; i++)
-    {
-        auto angle = the1x2y3zBlks->at(i);
-        auto var = angle->differentiateWRT(mbdTime);
-        // std::cout << "var " << *var << std::endl;
-        auto vel = var->simplified(var);
-        // std::cout << "vel " << *vel << std::endl;
-        pthe1x2y3zptBlks->at(i) = vel;
-        // std::cout << *angle << std::endl;
-        // std::cout << *vel << std::endl;
-    }
+    auto eulerAngles = rotationAngles();
+    pthe1x2y3zptBlks = eulerAngles->differentiateWRT(mbdTime);
 }
 
 void EndFrameqt::initppthe1x2y3zptptBlks()
 {
     auto mbdTime = root()->time;
-    ppthe1x2y3zptptBlks = std::make_shared<FullColumn<Symsptr>>(3);
-    for (size_t i = 0; i < 3; i++)
-    {
-        auto angleVel = pthe1x2y3zptBlks->at(i);
-        auto var = angleVel->differentiateWRT(mbdTime);
-        auto angleAcc = var->simplified(var);
-        ppthe1x2y3zptptBlks->at(i) = angleAcc;
-        // std::cout << *angleVel << std::endl;
-        // std::cout << *angleAcc << std::endl;
-    }
+    auto eulerAnglesDot = std::static_pointer_cast<EulerAnglesDot<Symsptr>>(pthe1x2y3zptBlks);
+    ppthe1x2y3zptptBlks = eulerAnglesDot->differentiateWRT(mbdTime);
 }
 
 void EndFrameqt::postInput()
@@ -233,18 +214,10 @@ void EndFrameqt::evalrmem() const
 
 void EndFrameqt::evalAme()
 {
-    if (the1x2y3zBlks)
-    {
-        auto the1x2y3z = EulerAngles<double>::With();
-        for (size_t i = 0; i < 3; i++)
-        {
-            auto expression = the1x2y3zBlks->at(i);
-            auto value = expression->getValue();
-            the1x2y3z->at(i) = value;
-        }
-        the1x2y3z->calc();
-        aAme = the1x2y3z->aA;
-    }
+    if (!the1x2y3zBlks) return;
+    auto eulerAngles = rotationAngles();
+    eulerAngles->calc();
+    aAme = eulerAngles->aA;
 }
 
 void EndFrameqt::preVelIC()
@@ -314,24 +287,11 @@ void EndFrameqt::evalprmempt() const
 
 void EndFrameqt::evalpAmept()
 {
-    if (the1x2y3zBlks)
-    {
-        auto the1x2y3z = EulerAngles<double>::With();
-        auto the1x2y3zDot = EulerAnglesDot<double>::With();
-        the1x2y3zDot->aEulerAngles = the1x2y3z.get();
-        for (size_t i = 0; i < 3; i++)
-        {
-            auto expression = the1x2y3zBlks->at(i);
-            auto derivative = pthe1x2y3zptBlks->at(i);
-            auto value = expression->getValue();
-            auto valueDot = derivative->getValue();
-            the1x2y3z->at(i) = value;
-            the1x2y3zDot->at(i) = valueDot;
-        }
-        the1x2y3z->calc();
-        the1x2y3zDot->calc();
-        pAmept = the1x2y3zDot->aAdot;
-    }
+    if (!pthe1x2y3zptBlks) return;
+    auto eulerAnglesDot = std::static_pointer_cast<EulerAnglesDot<Symsptr>>(pthe1x2y3zptBlks);
+    eulerAnglesDot->calc();
+    pAmept = eulerAnglesDot->aAdot;
+
 }
 
 void EndFrameqt::evalpprmemptpt() const
@@ -349,30 +309,10 @@ void EndFrameqt::evalpprmemptpt() const
 
 void EndFrameqt::evalppAmeptpt()
 {
-    if (the1x2y3zBlks)
-    {
-        auto the1x2y3z = EulerAngles<double>::With();
-        auto the1x2y3zDot = EulerAnglesDot<double>::With();
-        the1x2y3zDot->aEulerAngles = the1x2y3z.get();
-        auto the1x2y3zDDot = EulerAnglesDDot<double>::With();
-        the1x2y3zDDot->aEulerAnglesDot = the1x2y3zDot.get();
-        for (size_t i = 0; i < 3; i++)
-        {
-            auto expression = the1x2y3zBlks->at(i);
-            auto derivative = pthe1x2y3zptBlks->at(i);
-            auto secondDerivative = ppthe1x2y3zptptBlks->at(i);
-            auto value = expression->getValue();
-            auto valueDot = derivative->getValue();
-            auto valueDDot = secondDerivative->getValue();
-            the1x2y3z->atiput(i, value);
-            the1x2y3zDot->atiput(i, valueDot);
-            the1x2y3zDDot->atiput(i, valueDDot);
-        }
-        the1x2y3z->calc();
-        the1x2y3zDot->calc();
-        the1x2y3zDDot->calc();
-        ppAmeptpt = the1x2y3zDDot->aAddot;
-    }
+    if (!ppthe1x2y3zptptBlks) return;
+    auto eulerAnglesDDot = std::static_pointer_cast<EulerAnglesDDot<Symsptr>>(ppthe1x2y3zptptBlks);
+    eulerAnglesDDot->calc();
+    ppAmeptpt = eulerAnglesDDot->aAddot;
 }
 
 FColDsptr EndFrameqt::rmeO()
@@ -474,4 +414,15 @@ FColDsptr EndFrameqt::aOeO() const
     auto result = EndFrameq::aOeO()->plusFullColumn(markerFrame->aAOm->timesFullColumn(pprmemptpt));
     if (has_qX()) result->equalSelfPlus(getPartFrame()->aAdotOp()->timesFullColumn(markerFrame->aApm->timesFullColumn(prmempt))->times(2));
     return result;
+}
+
+std::shared_ptr<EulerAngles<Symsptr>> EndFrameqt::rotationAngles()
+{
+    // Legacy columns mean X-Y-Z; a supplied EulerAngles retains its axis order.
+    auto angles = std::dynamic_pointer_cast<EulerAngles<Symsptr>>(the1x2y3zBlks);
+    if (!angles) {
+        angles = EulerAngles<Symsptr>::With(the1x2y3zBlks);
+        the1x2y3zBlks = angles;
+    }
+    return angles;
 }

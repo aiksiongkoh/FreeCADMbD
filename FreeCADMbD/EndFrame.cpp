@@ -65,11 +65,6 @@ void EndFrame::initEndFrameqt()
     endFramet->setMarkerFrame(markerFrame);
 }
 
-void EndFrame::initEndFrameqt2()
-{
-    initEndFrameqt();
-}
-
 void EndFrame::simUpdateAll()
 {
     if (contactState_) contactState_->updateLocalFrame();

@@ -48,7 +48,7 @@ void ASMTTranslationalMotion::createMbD()
     auto zIJ = parser->stack->top();
     zIJ = Symbolic::times(zIJ, sptrConstant(asmtUnits()->length));
     zIJ->createMbD();
-    std::static_pointer_cast<ZTranslation>(mbdObject)->zBlk = zIJ->simplified(zIJ);
+    std::static_pointer_cast<ZTranslation>(mbdObject)->dispIJIBlks->at(2) = zIJ->simplified(zIJ);
 }
 
 std::shared_ptr<ConstraintSet> ASMTTranslationalMotion::mbdClassNew()

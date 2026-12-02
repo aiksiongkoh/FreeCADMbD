@@ -1172,7 +1172,8 @@ void ForceTorqueIJ::calcpQEJpEdotJ()
 
 void ForceTorqueIJ::useUniqueDispIeJeO()
 {
-    auto dispIeJeOs = root()->dispIeJeOs;
+    auto system = root();
+    auto dispIeJeOs = system->dispIeJeOs;
     auto it = std::find_if(dispIeJeOs->begin(), dispIeJeOs->end(), [&](auto disp) {return disp->hasSameEndFrms(dispIeJeO); });
     if (it == dispIeJeOs->end()) {
         dispIeJeOs->push_back(dispIeJeO);
@@ -1180,6 +1181,8 @@ void ForceTorqueIJ::useUniqueDispIeJeO()
     else {
         dispIeJeO = *it;
     }
+    // Registered displacements outlive the client that first created them.
+    dispIeJeO->owner = system;
     for (const auto func : *forceFunctions) func->useUniqueDispIeJeO();
     for (const auto func : *torqueFunctions) func->useUniqueDispIeJeO();
 }

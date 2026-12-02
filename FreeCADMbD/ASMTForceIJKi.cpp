@@ -18,9 +18,9 @@ std::shared_ptr<ASMTForceIJKi> ASMTForceIJKi::With()
     return inst;
 }
 
-std::shared_ptr<KinematicIeJe> ASMTForceIJKi::mbdClassNew()
+std::shared_ptr<KinematicScalarIeJe> ASMTForceIJKi::mbdClassNew()
 {
-    return std::shared_ptr<KinematicIeJe>();
+    return std::shared_ptr<KinematicScalarIeJe>();
 }
 
 double ASMTForceIJKi::asmtUnit()

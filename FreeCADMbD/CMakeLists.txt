@@ -12,16 +12,7 @@ set(FREECADMBD_SRC
 		IntermittentCVCVContact.cpp
 		CurveCurveSeparation.cpp
 		CVCVContact.cpp
-		TranslationConstraintIesJeqs.cpp
-		TranslationConstraintIeqsJes.cpp
-		TranslationConstraintIeqsJeqs.cpp
-		AtPointConstraintIesJeqs.cpp
-		AtPointConstraintIeqsJes.cpp
-		AtPointConstraintIeqsJeqs.cpp
 		ContactParameterConstraint.cpp
-		DirectionCosineConstraintIesJeqs.cpp
-		DirectionCosineConstraintIeqsJes.cpp
-		DirectionCosineConstraintIeqsJeqs.cpp
 		DirectionCosineDifferential.cpp
 		DirectionCosineIesJeqs.cpp
 		DirectionCosineIeqsJes.cpp
@@ -42,17 +33,10 @@ set(FREECADMBD_SRC
 		AccKineNewtonRaphson.cpp
 		AccNewtonRaphson.cpp
 		AllowZRotation.cpp
-		AllowZRotationConstraintIetJeq.cpp
-		AllowZRotationConstraintIeqtJeq.cpp
+		AllowZRotationConstraintIeJe.cpp
 		AngleJoint.cpp
 		AngleZConstraintIeJe.cpp
-		AngleZConstraintIeJeq.cpp
-		AngleZConstraintIeqJe.cpp
-		AngleZConstraintIeqJeq.cpp
 		AngleZIeJe.cpp
-		AngleZIeJeq.cpp
-		AngleZIeqJe.cpp
-		AngleZIeqJeq.cpp
 		AnyGeneralSpline.cpp
 		AnyPosICNewtonRaphson.cpp
 		ArcSine.cpp
@@ -98,7 +82,6 @@ set(FREECADMBD_SRC
 		ASMTLimit.cpp
 		ASMTLineInPlaneJoint.cpp
 		ASMTMarker.cpp
-		ASMTMarkerTemp.cpp
 		ASMTMotion.cpp
 		ASMTNoRotationJoint.cpp
 		ASMTOmegaIJ.cpp
@@ -143,11 +126,6 @@ set(FREECADMBD_SRC
 		ASMTvrIJ.cpp
 		AssemblyFrame.cpp
 		AtPointConstraintIeJe.cpp
-		AtPointConstraintIeJeq.cpp
-		AtPointConstraintIetJeq.cpp
-		AtPointConstraintIeqJe.cpp
-		AtPointConstraintIeqJeq.cpp
-		AtPointConstraintIeqtJeq.cpp
 		AtPointJoint.cpp
 		BackwardDifference.cpp
 		BasicDAEIntegrator.cpp
@@ -165,29 +143,18 @@ set(FREECADMBD_SRC
 		ConstraintIeJe.cpp
 		ConstraintSet.cpp
 		ConstVelConstraintIeJe.cpp
-		ConstVelConstraintIeqJe.cpp
-		ConstVelConstraintIeqJeq.cpp
 		Cosine.cpp
 		CylindricalJoint.cpp
 		CylSphJoint.cpp
 		DAECorrector.cpp
 		DAEIntegrator.cpp
 		DAngleXIeJe.cpp
-		DAngleXIeqJe.cpp
-		DAngleXIeqJeq.cpp
 		DAngleYIeJe.cpp
-		DAngleYIeqJe.cpp
-		DAngleYIeqJeq.cpp
 		DiagonalMatrix.cpp
 		DifferenceOperator.cpp
 		DifferentialAlgebraicEquationSolver.cpp
 		DifferentiatedGeneralSpline.cpp
 		DirectionCosineConstraintIeJe.cpp
-		DirectionCosineConstraintIeJeq.cpp
-		DirectionCosineConstraintIetJeq.cpp
-		DirectionCosineConstraintIeqJe.cpp
-		DirectionCosineConstraintIeqJeq.cpp
-		DirectionCosineConstraintIeqtJeq.cpp
 		DirectionCosineIeJe.cpp
 		DirectionCosineIeJeq.cpp
 		DirectionCosineIetJeq.cpp
@@ -205,6 +172,15 @@ set(FREECADMBD_SRC
 		DispIeqJeqO.cpp
 		DispIeqtJeqO.cpp
 		DispIeJeKe.cpp
+		DispIeJeIe.cpp
+		DispIeqsJeqsIeqs.cpp
+		DispIeqsJesIeqs.cpp
+		DispIesJeqsIes.cpp
+		DispIeqJeIeq.cpp
+		DispIeqJeqIeq.cpp
+		DispIeqtJeqIeqt.cpp
+		DispIeJeqIe.cpp
+		DispIetJeqIet.cpp
 		DispIeqJeKe.cpp
 		DispIeqJeqKe.cpp
 		DispIeqJeKeq.cpp
@@ -213,21 +189,9 @@ set(FREECADMBD_SRC
 		DispIetJeqKet.cpp
 		DispIeqtJeqKeqt.cpp
 		DistanceConstraintIeJe.cpp
-		DistanceConstraintIeqJe.cpp
-		DistanceConstraintIeqJeq.cpp
-		DistanceConstraintIeqtJeq.cpp
 		DistancexyConstraintIeJe.cpp
-		DistancexyConstraintIeqJe.cpp
-		DistancexyConstraintIeqJeq.cpp
 		DistIeJe.cpp
-		DistIeJeq.cpp
-		DistIeqJe.cpp
-		DistIeqJeq.cpp
-		DistIeqtJeq.cpp
 		DistxyIeJe.cpp
-		DistxyIeqJe.cpp
-		DistxyIeqJeq.cpp
-		DistxyIeqtJeq.cpp
 		DynIntegrator.cpp
 		EigenDecomposition.cpp
 		EndFrame.cpp
@@ -236,7 +200,6 @@ set(FREECADMBD_SRC
 		EndFrameq.cpp
 		EndFrameqccq.cpp
 		EndFrameqt.cpp
-		EndFrameqt2.cpp
 		EulerAngles.cpp
 		EulerAnglesDDot.cpp
 		EulerAnglesDot.cpp
@@ -274,8 +237,6 @@ set(FREECADMBD_SRC
 		FunctionXcParameter.cpp
 		FunctionXY.cpp
 		GearConstraintIeJe.cpp
-		GearConstraintIeqJe.cpp
-		GearConstraintIeqJeq.cpp
 		GearJoint.cpp
 		GEFullMat.cpp
 		GEFullMatFullPv.cpp
@@ -302,9 +263,25 @@ set(FREECADMBD_SRC
 		KineIntegrator.cpp
 		Kinematic.cpp
 		KinematicCompiIeJe.cpp
-		KinematicDotIeJe.cpp
-		KinematicIeJe.cpp
+		KinematicScalarRateIeJe.cpp
+		KinematicScalarIeJe.cpp
 		KinematicVectorIeJe.cpp
+		KinematicVectorRateIeJe.cpp
+		TotalVectorRateDifferential.cpp
+		VelTotalIeJeO.cpp
+		VelTotalIeJeKe.cpp
+		OmeTotalIeJeO.cpp
+		OmeTotalIeJeKe.cpp
+		VelIeJeO.cpp
+		VelIeJeqO.cpp
+		VelIeqJeO.cpp
+		VelIeqJeqO.cpp
+		OmeIeJeO.cpp
+		OmeIeJeqO.cpp
+		OmeIeqJeO.cpp
+		OmeIeqJeqO.cpp
+		OmeIeJeKe.cpp
+		VelIeJeKe.cpp
 		LDUFullMat.cpp
 		LDUFullMatParPv.cpp
 		LDUFullMatParPvRobust.cpp
@@ -379,16 +356,11 @@ set(FREECADMBD_SRC
 		NoRotationJoint.cpp
 		NotKinematicError.cpp
 		Numeric.cpp
-		OmeCompIeJeKe.cpp
-		OmeCompIeJeO.cpp
-		OmeCompIeJeqKe.cpp
-		OmeCompIeqJeKeq.cpp
-		OmeCompIeqJeO.cpp
-		OmeCompIeqJeqKeq.cpp
-		OmeCompIeqJeqO.cpp
+		OmeCompiIeJeKe.cpp
+		VelCompiIeJeKe.cpp
+		OmeCompiIeJeO.cpp
+		VelCompiIeJeO.cpp
 		OrbitAnglezIeJe.cpp
-		OrbitAnglezIeqJe.cpp
-		OrbitAnglezIeqJeq.cpp
 		Orientation.cpp
 		ParallelAxesJoint.cpp
 		Part.cpp
@@ -412,8 +384,6 @@ set(FREECADMBD_SRC
 		QuasiIntegrator.cpp
 		QuasiStaticIntegrator.cpp
 		RackPinConstraintIeJe.cpp
-		RackPinConstraintIeqJe.cpp
-		RackPinConstraintIeqJeq.cpp
 		RackPinJoint.cpp
 		RampStepFunction.cpp
 		Reciprocal.cpp
@@ -425,8 +395,6 @@ set(FREECADMBD_SRC
 		RowTypeMatrix.cpp
 		ScalarNewtonRaphson.cpp
 		ScrewConstraintIeJe.cpp
-		ScrewConstraintIeqJe.cpp
-		ScrewConstraintIeqJeq.cpp
 		ScrewJoint.cpp
 		SimulationStoppingError.cpp
 		Sine.cpp
@@ -462,11 +430,6 @@ set(FREECADMBD_SRC
 		TranslationalJoint.cpp
 		TranslationLimitIJ.cpp
 		TranslationConstraintIeJe.cpp
-		TranslationConstraintIeJeq.cpp
-		TranslationConstraintIetJeq.cpp
-		TranslationConstraintIeqJe.cpp
-		TranslationConstraintIeqJeq.cpp
-		TranslationConstraintIeqtJeq.cpp
 		Units.cpp
 		UniversalJoint.cpp
 		UserFunction.cpp
@@ -476,11 +439,6 @@ set(FREECADMBD_SRC
 		VelICSolver.cpp
 		VelKineSolver.cpp
 		VelRadIeJe.cpp
-		VelRadIeJeq.cpp
-		VelRadIetJeq.cpp
-		VelRadIeqJe.cpp
-		VelRadIeqJeq.cpp
-		VelRadIeqtJeq.cpp
 		VelSolver.cpp
 		ZRotation.cpp
 		ZTranslation.cpp
@@ -494,16 +452,7 @@ set(FREECADMBD_HEADERS
 		IntermittentCVCVContact.h
 		CurveCurveSeparation.h
 		CVCVContact.h
-		TranslationConstraintIesJeqs.h
-		TranslationConstraintIeqsJes.h
-		TranslationConstraintIeqsJeqs.h
-		AtPointConstraintIesJeqs.h
-		AtPointConstraintIeqsJes.h
-		AtPointConstraintIeqsJeqs.h
 		ContactParameterConstraint.h
-		DirectionCosineConstraintIesJeqs.h
-		DirectionCosineConstraintIeqsJes.h
-		DirectionCosineConstraintIeqsJeqs.h
 		DirectionCosineDifferential.h
 		DirectionCosineIesJeqs.h
 		DirectionCosineIeqsJes.h
@@ -526,17 +475,10 @@ set(FREECADMBD_HEADERS
 		AccKineNewtonRaphson.h
 		AccNewtonRaphson.h
 		AllowZRotation.h
-		AllowZRotationConstraintIetJeq.h
-		AllowZRotationConstraintIeqtJeq.h
+		AllowZRotationConstraintIeJe.h
 		AngleJoint.h
 		AngleZConstraintIeJe.h
-		AngleZConstraintIeJeq.h
-		AngleZConstraintIeqJe.h
-		AngleZConstraintIeqJeq.h
 		AngleZIeJe.h
-		AngleZIeJeq.h
-		AngleZIeqJe.h
-		AngleZIeqJeq.h
 		AnyGeneralSpline.h
 		AnyPosICNewtonRaphson.h
 		ArcSine.h
@@ -582,7 +524,6 @@ set(FREECADMBD_HEADERS
 		ASMTLimit.h
 		ASMTLineInPlaneJoint.h
 		ASMTMarker.h
-		ASMTMarkerTemp.h
 		ASMTMotion.h
 		ASMTNoRotationJoint.h
 		ASMTOmegaIJ.h
@@ -627,11 +568,6 @@ set(FREECADMBD_HEADERS
 		ASMTvrIJ.h
 		AssemblyFrame.h
 		AtPointConstraintIeJe.h
-		AtPointConstraintIeJeq.h
-		AtPointConstraintIetJeq.h
-		AtPointConstraintIeqJe.h
-		AtPointConstraintIeqJeq.h
-		AtPointConstraintIeqtJeq.h
 		AtPointJoint.h
 		BackwardDifference.h
 		BasicDAEIntegrator.h
@@ -649,29 +585,18 @@ set(FREECADMBD_HEADERS
 		ConstraintIeJe.h
 		ConstraintSet.h
 		ConstVelConstraintIeJe.h
-		ConstVelConstraintIeqJe.h
-		ConstVelConstraintIeqJeq.h
 		Cosine.h
 		CylindricalJoint.h
 		CylSphJoint.h
 		DAECorrector.h
 		DAEIntegrator.h
 		DAngleXIeJe.h
-		DAngleXIeqJe.h
-		DAngleXIeqJeq.h
 		DAngleYIeJe.h
-		DAngleYIeqJe.h
-		DAngleYIeqJeq.h
 		DiagonalMatrix.h
 		DifferenceOperator.h
 		DifferentialAlgebraicEquationSolver.h
 		DifferentiatedGeneralSpline.h
 		DirectionCosineConstraintIeJe.h
-		DirectionCosineConstraintIeJeq.h
-		DirectionCosineConstraintIetJeq.h
-		DirectionCosineConstraintIeqJe.h
-		DirectionCosineConstraintIeqJeq.h
-		DirectionCosineConstraintIeqtJeq.h
 		DirectionCosineIeJe.h
 		DirectionCosineIeJeq.h
 		DirectionCosineIetJeq.h
@@ -689,6 +614,15 @@ set(FREECADMBD_HEADERS
 		DispIeqJeqO.h
 		DispIeqtJeqO.h
 		DispIeJeKe.h
+		DispIeJeIe.h
+		DispIeqsJeqsIeqs.h
+		DispIeqsJesIeqs.h
+		DispIesJeqsIes.h
+		DispIeqJeIeq.h
+		DispIeqJeqIeq.h
+		DispIeqtJeqIeqt.h
+		DispIeJeqIe.h
+		DispIetJeqIet.h
 		DispIeqJeKe.h
 		DispIeqJeqKe.h
 		DispIeqJeKeq.h
@@ -697,22 +631,9 @@ set(FREECADMBD_HEADERS
 		DispIetJeqKet.h
 		DispIeqtJeqKeqt.h
 		DistanceConstraintIeJe.h
-		DistanceConstraintIeqJe.h
-		DistanceConstraintIeqJeq.h
-		DistanceConstraintIeqtJeq.h
 		DistancexyConstraintIeJe.h
-		DistancexyConstraintIeqJe.h
-		DistancexyConstraintIeqJeq.h
 		DistIeJe.h
-		DistIeqJe.h
-		DistIeqJeq.h
-		DistIeqtJeq.h
-		DistIeJeq.h
-		DistIetJeq.h
 		DistxyIeJe.h
-		DistxyIeqJe.h
-		DistxyIeqJeq.h
-		DistxyIeqtJeq.h
 		DynIntegrator.h
 		EigenDecomposition.h
 		EndFrame.h
@@ -721,7 +642,6 @@ set(FREECADMBD_HEADERS
 		EndFrameq.h
 		EndFrameqccq.h
 		EndFrameqt.h
-		EndFrameqt2.h
 		enum.h
 		ExactPendulum.h
 		EulerAngles.h
@@ -761,8 +681,6 @@ set(FREECADMBD_HEADERS
 		FunctionXcParameter.h
 		FunctionXY.h
 		GearConstraintIeJe.h
-		GearConstraintIeqJe.h
-		GearConstraintIeqJeq.h
 		GearJoint.h
 		GEFullMat.h
 		GEFullMatFullPv.h
@@ -789,9 +707,25 @@ set(FREECADMBD_HEADERS
 		KineIntegrator.h
 		Kinematic.h
 		KinematicCompiIeJe.h
-		KinematicDotIeJe.h
-		KinematicIeJe.h
+		KinematicScalarRateIeJe.h
+		KinematicScalarIeJe.h
 		KinematicVectorIeJe.h
+		KinematicVectorRateIeJe.h
+		TotalVectorRateDifferential.h
+		VelTotalIeJeO.h
+		VelTotalIeJeKe.h
+		OmeTotalIeJeO.h
+		OmeTotalIeJeKe.h
+		VelIeJeO.h
+		VelIeJeqO.h
+		VelIeqJeO.h
+		VelIeqJeqO.h
+		OmeIeJeO.h
+		OmeIeJeqO.h
+		OmeIeqJeO.h
+		OmeIeqJeqO.h
+		OmeIeJeKe.h
+		VelIeJeKe.h
 		LDUFullMat.h
 		LDUFullMatParPv.h
 		LDUFullMatParPvRobust.h
@@ -866,16 +800,11 @@ set(FREECADMBD_HEADERS
 		NoRotationJoint.h
 		NotKinematicError.h
 		Numeric.h
-		OmeCompIeJeKe.h
-		OmeCompIeJeO.h
-		OmeCompIeJeqKe.h
-		OmeCompIeqJeKeq.h
-		OmeCompIeqJeO.h
-		OmeCompIeqJeqKeq.h
-		OmeCompIeqJeqO.h
+		OmeCompiIeJeKe.h
+		VelCompiIeJeKe.h
+		OmeCompiIeJeO.h
+		VelCompiIeJeO.h
 		OrbitAnglezIeJe.h
-		OrbitAnglezIeqJe.h
-		OrbitAnglezIeqJeq.h
 		Orientation.h
 		ParallelAxesJoint.h
 		Part.h
@@ -899,8 +828,6 @@ set(FREECADMBD_HEADERS
 		QuasiIntegrator.h
 		QuasiStaticIntegrator.h
 		RackPinConstraintIeJe.h
-		RackPinConstraintIeqJe.h
-		RackPinConstraintIeqJeq.h
 		RackPinJoint.h
 		RampStepFunction.h
 		Reciprocal.h
@@ -913,8 +840,6 @@ set(FREECADMBD_HEADERS
 		RowTypeMatrix.h
 		ScalarNewtonRaphson.h
 		ScrewConstraintIeJe.h
-		ScrewConstraintIeqJe.h
-		ScrewConstraintIeqJeq.h
 		ScrewJoint.h
 		SimulationStoppingError.h
 		Sine.h
@@ -950,11 +875,6 @@ set(FREECADMBD_HEADERS
 		TranslationalJoint.h
 		TranslationLimitIJ.h
 		TranslationConstraintIeJe.h
-		TranslationConstraintIeJeq.h
-		TranslationConstraintIetJeq.h
-		TranslationConstraintIeqJe.h
-		TranslationConstraintIeqJeq.h
-		TranslationConstraintIeqtJeq.h
 		Units.h
 		UniversalJoint.h
 		UserFunction.h
@@ -964,11 +884,6 @@ set(FREECADMBD_HEADERS
 		VelICSolver.h
 		VelKineSolver.h
 		VelRadIeJe.h
-		VelRadIeJeq.h
-		VelRadIetJeq.h
-		VelRadIeqJe.h
-		VelRadIeqJeq.h
-		VelRadIeqtJeq.h
 		VelSolver.h
 		ZRotation.h
 		ZTranslation.h

@@ -10,9 +10,9 @@ std::shared_ptr<ASMTTorqueIJKi> ASMTTorqueIJKi::With()
     return inst;
 }
 
-std::shared_ptr<KinematicIeJe> ASMTTorqueIJKi::mbdClassNew()
+std::shared_ptr<KinematicScalarIeJe> ASMTTorqueIJKi::mbdClassNew()
 {
-    return std::shared_ptr<KinematicIeJe>();
+    return std::shared_ptr<KinematicScalarIeJe>();
 }
 
 double ASMTTorqueIJKi::asmtUnit()

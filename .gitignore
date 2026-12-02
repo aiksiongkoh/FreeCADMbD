@@ -51,6 +51,7 @@ temp/
 /testapp/runPreDragBackhoe.asmt
 
 # Local editor/cache/build artifacts
+/debug.log
 .cache/
 build-ninja/
 build-vs/

@@ -9,7 +9,7 @@
 #pragma once
 
 #include "ASMTSymbolicFunction.h"
-#include "KinematicIeJe.h"
+#include "KinematicScalarIeJe.h"
 
 namespace MbD {
     class ASMTSymbolicFunctionIJ : public ASMTSymbolicFunction
@@ -20,8 +20,8 @@ namespace MbD {
         ASMTSymbolicFunctionIJ(std::shared_ptr<ASMTItemIJ> itemIJ);
         static std::shared_ptr<ASMTSymbolicFunctionIJ> With();
 
-        virtual std::shared_ptr<KinematicIeJe> mbdClassNew();
-        virtual std::shared_ptr<KinematicIeJe> mbdKineIeJeWith(EndFrmsptr frmi, EndFrmsptr frmj);
+        virtual std::shared_ptr<KinematicScalarIeJe> mbdClassNew();
+        virtual std::shared_ptr<KinematicScalarIeJe> mbdKineIeJeWith(EndFrmsptr frmi, EndFrmsptr frmj);
         void createMbD() override;
         virtual double asmtUnit();
         void useUniqueDispIeJeO() override;

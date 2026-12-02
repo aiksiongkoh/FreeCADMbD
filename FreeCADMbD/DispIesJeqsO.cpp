@@ -21,7 +21,7 @@ void DispIesJeqsO::initialize()
         throw SimulationStoppingError("DispIesJeqsO requires stationary I and moving J.");
     derivatives_.frames(frameI_,frameJ_);
 }
-void DispIesJeqsO::initializeGlobally() { calcVector(); }
+void DispIesJeqsO::initializeGlobally() { simUpdateAll(); }
 void DispIesJeqsO::useEquationNumbers() { simUpdateAll(); }
 void DispIesJeqsO::calcVector() { DispIeJeO::calcVector(); }
 void DispIesJeqsO::simUpdateAll()

@@ -10,7 +10,7 @@
 #include "ASMTPart.h"
 #include "ASMTAssembly.h"
 #include "ASMTRefItem.h"
-#include "ASMTMarkerTemp.h"
+#include "ASMTPrincipalMassMarker.h"
 #include "FullMatrix.h"
 #include "Part.h"
 #include "PartFrame.h"

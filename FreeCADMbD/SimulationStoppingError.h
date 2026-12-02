@@ -12,7 +12,7 @@
 #include <string>
 
 namespace MbD {
-    class SimulationStoppingError : virtual public std::runtime_error
+    class SimulationStoppingError : public std::runtime_error
     {
 
     public:

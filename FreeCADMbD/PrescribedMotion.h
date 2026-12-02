@@ -10,6 +10,7 @@
 #include <memory>
 
 #include "ConstraintSet.h"
+#include "EulerAngles.h"
 
 namespace MbD {
     class Symbolic;
@@ -27,12 +28,8 @@ namespace MbD {
         void connectsItoJ(EndFrmsptr frmi, EndFrmsptr frmj) override;
         virtual void initMotions();
 
-        Symsptr xBlk;
-        Symsptr yBlk;
-        Symsptr zBlk;
-        Symsptr the1xBlk;
-        Symsptr the2yBlk;
-        Symsptr the3zBlk;
+        std::shared_ptr<FullColumn<Symsptr>> dispIJIBlks;
+        std::shared_ptr<EulerAngles<Symsptr>> eulerAngleIJJBlks;
     };
 }
 

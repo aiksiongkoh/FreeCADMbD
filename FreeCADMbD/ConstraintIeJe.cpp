@@ -41,7 +41,8 @@ void ConstraintIeJe::initializeGlobally()
 
 void ConstraintIeJe::useUniqueDispIeJeO()
 {
-    auto dispIeJeOs = root()->dispIeJeOs;
+    auto system = root();
+    auto dispIeJeOs = system->dispIeJeOs;
     auto it = std::find_if(dispIeJeOs->begin(), dispIeJeOs->end(), [&](auto disp)
                            { return disp->hasSameEndFrms(dispIeJeO); });
     if (it == dispIeJeOs->end())
@@ -52,6 +53,8 @@ void ConstraintIeJe::useUniqueDispIeJeO()
     {
         dispIeJeO = *it;
     }
+    // Registered displacements outlive the client that first created them.
+    dispIeJeO->owner = system;
 }
 
 void ConstraintIeJe::useUniqueDispIeJeKe()

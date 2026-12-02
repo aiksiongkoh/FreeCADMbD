@@ -45,7 +45,6 @@ namespace MbD {
         virtual FColDsptr ieO() const;
         void initialize() override;
         virtual void initEndFrameqt();
-        virtual void initEndFrameqt2();
         virtual bool isEndFrameq();
         virtual FColDsptr jeO() const;
         virtual FColDsptr keO() const;

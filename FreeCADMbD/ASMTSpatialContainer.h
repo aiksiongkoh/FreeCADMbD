@@ -20,7 +20,7 @@ namespace MbD
     class ASMTJoint;
     class ASMTMotion;
     class ASMTMarker;
-    class ASMTMarkerTemp;
+    class ASMTPrincipalMassMarker;
 
     class ASMTSpatialContainer : public ASMTSpatialItem
     {
@@ -54,7 +54,6 @@ namespace MbD
         void readAlphaYs(std::vector<std::string> &lines);
         void readAlphaZs(std::vector<std::string> &lines);
         void createMbD() override;
-        void updateMbDFromPosition3D(FColDsptr position3D);
         ASMTSpatialContainer *partOrAssembly() override;
         std::string reportComparisonWith(std::shared_ptr<ASMTItem> other) override;
         void compareResults2(AnalysisType type) override;

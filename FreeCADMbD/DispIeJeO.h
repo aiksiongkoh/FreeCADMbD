@@ -11,6 +11,10 @@
 #include "KinematicVectorIeJe.h"
 
 namespace MbD {
+    // System schedules registered displacements after assembly/part frames and
+    // before local displacements and their consumers. Calculation messages
+    // require current endpoint caches; getters read the last scheduled result.
+    // Consumers register/share this object and read it within that lifecycle.
     class DispIeJeO : public KinematicVectorIeJe
     {
         //rIeJeO = rOJeO - rOIeO
@@ -39,6 +43,14 @@ namespace MbD {
         FMatFColDsptr getppVectorpXJpXJ() override;
         FMatFColDsptr getppVectorpXJpEJ() override;
         FMatFColDsptr getppVectorpEJpEJ() override;
+        // A world displacement has no K coordinate block.
+        FMatDsptr getpVectorpEK() override;
+        FMatFColDsptr getppVectorpXIpEK() override;
+        FMatFColDsptr getppVectorpEIpEK() override;
+        FMatFColDsptr getppVectorpXJpEK() override;
+        FMatFColDsptr getppVectorpEJpEK() override;
+        FMatFColDsptr getppVectorpEKpEK() override;
+        FMatDsptr getppVectorpEKpt() override;
         FMatDsptr getppCompipEIpEI(size_t axis) override;
         FMatDsptr getppCompipEJpEJ(size_t axis) override;
         FColDsptr getpVectorpt() override;

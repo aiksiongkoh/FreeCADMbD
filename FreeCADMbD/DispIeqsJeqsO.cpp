@@ -19,7 +19,7 @@ void DispIeqsJeqsO::initialize()
     if (frameI_->root() != frameJ_->root()) throw SimulationStoppingError("Displacement frames must belong to the same system.");
     derivatives_.frames(frameI_,frameJ_);
 }
-void DispIeqsJeqsO::initializeGlobally() { calcVector(); }
+void DispIeqsJeqsO::initializeGlobally() { simUpdateAll(); }
 void DispIeqsJeqsO::useEquationNumbers() { simUpdateAll(); }
 void DispIeqsJeqsO::calcVector() { DispIeJeO::calcVector(); }
 void DispIeqsJeqsO::simUpdateAll()

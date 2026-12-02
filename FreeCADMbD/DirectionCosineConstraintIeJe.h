@@ -10,6 +10,7 @@
 
 #include "ConstraintIeJe.h"
 #include "DirectionCosineIeJe.h"
+#include "ContactParameterConstraint.h"
 
 namespace MbD {
     class DirectionCosineConstraintIeJe : public ConstraintIeJe
@@ -31,6 +32,7 @@ namespace MbD {
         void postPosICIteration() override;
 
         void preVelIC() override;
+        void fillVelICError(FColDsptr col) override;
         void fillVelICJacob(SpMatDsptr mat) override;
 
         void preAccIC() override;
@@ -41,7 +43,7 @@ namespace MbD {
         void preDynOutput() override;
         void postDynOutput() override;
         void postDynPredictor() override;
-        void postDynCorrectorIteration();
+        void postDynCorrectorIteration() override;
         void postStaticIteration() override;
         void fillpFpy(SpMatDsptr mat) override;
         void fillpFpydot(SpMatDsptr mat) override;
@@ -50,15 +52,33 @@ namespace MbD {
         void addToJointTorqueI(FColDsptr col) override;
         void addToJointTorqueJ(FColDsptr col) override;
         void calcG() override;
+        void calcpGpEI() override;
+        void calcpGpEJ() override;
+        void calcppGpEIpEI() override;
+        void calcppGpEIpEJ() override;
+        void calcppGpEJpEJ() override;
         ConstraintType type() override;
         std::string constraintSpec() override;
-        virtual void initaAijIeJe() = 0;
+        virtual void initaAijIeJe();
+        void useEquationNumbers() override;
+        void fillPosICError(FColDsptr col) override;
+        void fillPosKineJacob(SpMatDsptr mat) override;
 
 
 
         size_t axisI = SIZE_MAX, axisJ = SIZE_MAX;
         std::shared_ptr<DirectionCosineIeJe> aAijIeJe;
-
+    private:
+        bool hasContactParameters() const;
+        bool hasPrescribedTime() const;
+        void addBodyResidual(FColDsptr col);
+        void assembleJacobian(SpMatDsptr mat, bool row, bool transpose, bool hessian);
+        ContactParameterConstraint parameters_;
+        size_t iqEI = SIZE_MAX, iqEJ = SIZE_MAX;
+        FRowDsptr pGpEI, pGpEJ;
+        FMatDsptr ppGpEIpEI, ppGpEIpEJ, ppGpEJpEJ;
+        double pGpt = 0.0, ppGptpt = 0.0;
+        FRowDsptr ppGpEIpt, ppGpEJpt;
     };
 }
 

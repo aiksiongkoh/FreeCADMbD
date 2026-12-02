@@ -172,8 +172,9 @@ void ASMTSpatialItem::storeOnLevelRotationMatrix(std::ofstream& os, size_t level
 
 FColDsptr ASMTSpatialItem::getPosition3D(size_t i)
 {
+    // Fixed frames retain their local pose while their owner supplies history.
+    if (xs == nullptr || xs->empty()) return position3D->copy();
     auto vec3 = std::make_shared<FullColumn<double>>(3);
-    if (xs == nullptr || xs->empty()) return vec3;
     vec3->atiput(0, xs->at(i));
     vec3->atiput(1, ys->at(i));
     vec3->atiput(2, zs->at(i));
@@ -182,15 +183,11 @@ FColDsptr ASMTSpatialItem::getPosition3D(size_t i)
 
 FMatDsptr ASMTSpatialItem::getRotationMatrix(size_t i)
 {
+    if (bryxs == nullptr || bryxs->empty()) return rotationMatrix->copy();
     auto bryantAngles = EulerAngles<double>::With();
-    if (bryxs == nullptr || bryxs->empty()) {
-        //Do nothing.
-    }
-    else {
-        bryantAngles->at(0) = bryxs->at(i);
-        bryantAngles->at(1) = bryys->at(i);
-        bryantAngles->at(2) = bryzs->at(i);
-    }
+    bryantAngles->at(0) = bryxs->at(i);
+    bryantAngles->at(1) = bryys->at(i);
+    bryantAngles->at(2) = bryzs->at(i);
     bryantAngles->calc();
     return bryantAngles->aA;
 }

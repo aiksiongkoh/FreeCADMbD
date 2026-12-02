@@ -10,24 +10,11 @@
 
 #include "ConstraintIeJe.h"
 #include "DispCompiIeJeIe.h"
+#include "ContactParameterConstraint.h"
 
 namespace MbD {
     class TranslationConstraintIeJe : public ConstraintIeJe
     {
-    //eFrmI = eFrmK
-    //rIeJeO = rOJeO - rOIeO
-    //rIeJeKe = aAKeO * rIeJeO
-    //prIeJeKepXI = aAOKeT * prIeJeOpXI
-    //prIeJeKepEI = aAOKeT * prIeJeOpEI
-    //prIeJeKepXJ = aAOKeT * prIeJeOpXJ
-    //prIeJeKepEJ = aAOKeT * prIeJeOpEJ
-    //prIeJeKepEK = pAOKeTpEK * rIeJeO
-    //pprIeJeKepXIpEK = pAOKeTpEK * prIeJeOpXI
-    //pprIeJeKepEIpEI = aAOKeT * pprIeJeOpEIpEI
-    //pprIeJeKepEIpEK = pAOKeTpEK * prIeJeOpEI
-    //pprIeJeKepXJpEK = pAOKeTpEK * prIeJeOpXJ
-    //pprIeJeKepEJpEK = pAOKeTpEK * prIeJeOpEJ
-    //pprIeJeKepEKpEK = ppAOKeTpEKpEK * rIeJeO
     public:
         TranslationConstraintIeJe(EndFrmsptr frmi, EndFrmsptr frmj, size_t axisi) : ConstraintIeJe(frmi, frmj), axisI(axisi) {}
         static std::shared_ptr<TranslationConstraintIeJe> With(EndFrmsptr frmi, EndFrmsptr frmj, size_t axisi);
@@ -45,6 +32,7 @@ namespace MbD {
         void postPosICIteration() override;
 
         void preVelIC() override;
+        void fillVelICError(FColDsptr col) override;
         void fillVelICJacob(SpMatDsptr mat) override;
 
         void preAccIC() override;
@@ -69,8 +57,39 @@ namespace MbD {
         void postStaticIteration() override;
         std::string constraintSpec() override;
 
+        void useEquationNumbers() override;
+        void fillPosICError(FColDsptr col) override;
+        void fillPosKineJacob(SpMatDsptr mat) override;
+        void calcpGpXI() override;
+        void calcpGpEI() override;
+        void calcpGpXJ() override;
+        void calcpGpEJ() override;
+        void calcppGpXIpEI() override;
+        void calcppGpEIpEI() override;
+        void calcppGpEIpXJ() override;
+        void calcppGpEIpEJ() override;
+        void calcppGpEJpEJ() override;
+
+        // Physical body-coordinate caches, shared by ordinary and specialized consumers.
+        size_t iqXI = SIZE_MAX, iqEI = SIZE_MAX;
+        size_t iqXJ = SIZE_MAX, iqEJ = SIZE_MAX;
+        FRowDsptr pGpXI, pGpEI, pGpXJ, pGpEJ;
+        FMatDsptr ppGpXIpEI, ppGpEIpEI;
+        FMatDsptr ppGpEIpXJ, ppGpEIpEJ, ppGpEJpEJ;
+
+        // Explicit-time partials, captured in the velocity/acceleration preparation phases.
+        double pGpt = 0.0, ppGptpt = 0.0;
+        FRowDsptr ppGpXIpt, ppGpEIpt, ppGpXJpt, ppGpEJpt;
+
         size_t axisI = SIZE_MAX;
         std::shared_ptr<DispCompiIeJeIe> riIeJeIe;
+    private:
+        bool hasContactParameters() const;
+        bool updateContactParameters();
+        bool hasPrescribedTime() const;
+        ContactParameterConstraint parameters_;
+        void addBodyResidual(FColDsptr col);
+        void assembleJacobian(SpMatDsptr mat, bool row, bool transpose, bool hessian);
     };
 }
 

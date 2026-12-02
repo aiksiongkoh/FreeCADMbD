@@ -23,6 +23,27 @@ void KinematicCompiIeJe::simUpdateAll()
     // dispIeJeO, dispIeJeKe are already updated by Assembly.
 }
 
+FRowDsptr KinematicCompiIeJe::pvaluepX(SpatialContainerFrame* partFrame)
+{
+    auto answer = KinematicScalarIeJe::pvaluepX(partFrame);
+    if (partFrame == prtFrmI && partFrame == prtFrmJ) {
+        // Ordinary I/J roles may refer to the same physical body.
+        auto termJ = pvaluepXJ();
+        if (termJ) answer = answer ? answer->plusFullRow(termJ) : termJ;
+    }
+    return answer;
+}
+
+FRowDsptr KinematicCompiIeJe::pvaluepE(SpatialContainerFrame* partFrame)
+{
+    auto answer = KinematicScalarIeJe::pvaluepE(partFrame);
+    if (partFrame == prtFrmI && partFrame == prtFrmJ) {
+        auto termJ = pvaluepEJ();
+        if (termJ) answer = answer ? answer->plusFullRow(termJ) : termJ;
+    }
+    return answer;
+}
+
 FRowDsptr KinematicCompiIeJe::pvaluepXI()
 {
     return componentRowFrom(kineVector()->getpVectorpXI());

@@ -5,10 +5,17 @@
  *                                                                         *
  *   See LICENSE file for details about copyright.                         *
  ***************************************************************************/
- 
+
 #include "ASMTPrincipalMassMarker.h"
 #include <cassert>
 #include "FullMatrix.h"
+#include "ASMTAssembly.h"
+#include "Numeric.h"
+#include "Part.h"
+#include "PartFrame.h"
+#include "MarkerFrameq.h"
+
+#include <sstream>
 
 using namespace MbD;
 
@@ -63,10 +70,6 @@ void ASMTPrincipalMassMarker::parseASMT(std::vector<std::string>& lines)
     lines.erase(lines.begin());
 }
 
-void ASMTPrincipalMassMarker::createMbD()
-{
-}
-
 void ASMTPrincipalMassMarker::setMass(double m)
 {
     mass = m;
@@ -80,6 +83,38 @@ void ASMTPrincipalMassMarker::setDensity(double rho)
 void ASMTPrincipalMassMarker::setMomentOfInertias(DiagMatDsptr mat)
 {
     momentOfInertias = mat;
+}
+
+void ASMTPrincipalMassMarker::createMbD()
+{
+    // ASMTPart directly owns its principal mass marker.
+    //PartFrame contains MarkerFrame contains EndFrame
+    auto asmtPrt = dynamic_cast<ASMTPart*>(partOrAssembly());
+    auto prt = std::static_pointer_cast<Part>(asmtPrt->mbdObject);
+    auto prtfrm = prt->partFrame;
+    auto mkr = MarkerFrameq::With(name.c_str());
+    auto efrm = EndFrameq::With();
+    prtfrm->addMarkerFrame(mkr);
+    mkr->rpmp = rpmp()->times(asmtUnits()->length);
+    mkr->aApm = aApm();
+    mkr->addEndFrame(efrm);
+    mbdObject = efrm;
+}
+
+FColDsptr ASMTPrincipalMassMarker::rpmp()
+{
+    auto asmtPrt = static_cast<ASMTPart*>(owner);
+    auto massMarker = asmtPrt->principalMassMarker;
+    auto rPpP = massMarker->position3D;
+    auto aAPp = massMarker->rotationMatrix;
+    return aAPp->transposeTimesFullColumn(position3D->minusFullColumn(rPpP));
+}
+
+FMatDsptr ASMTPrincipalMassMarker::aApm()
+{
+    auto asmtPrt = static_cast<ASMTPart*>(owner);
+    auto aAPp = asmtPrt->principalMassMarker->rotationMatrix;
+    return aAPp->transposeTimesFullMatrix(rotationMatrix);
 }
 
 // Overloads to simplify syntax.
@@ -107,4 +142,38 @@ void ASMTPrincipalMassMarker::zeroMass()
     mass = 0.0;
     density = 0.0;
     momentOfInertias = DiagonalMatrix<double>::With(ListD{ 0.0, 0.0, 0.0 });
+}
+
+std::string ASMTPrincipalMassMarker::reportComparisonWith(std::shared_ptr<ASMTItem> otherItem)
+{
+    auto report = ASMTSpatialItem::reportComparisonWith(otherItem);
+    if (!report.empty()) {
+        return report;
+    }
+    auto other = std::dynamic_pointer_cast<ASMTPrincipalMassMarker>(otherItem);
+    if (!other) {
+        return fullName("") + " comparison item is not an ASMTPrincipalMassMarker.\n";
+    }
+    if (!Numeric::equaltol(mass, other->mass, 1.0e-9)) {
+        std::ostringstream stream;
+        stream << fullName("") << " mass " << mass << " != " << other->mass << "\n";
+        return stream.str();
+    }
+    if (!Numeric::equaltol(density, other->density, 1.0e-9)) {
+        std::ostringstream stream;
+        stream << fullName("") << " density " << density << " != " << other->density << "\n";
+        return stream.str();
+    }
+    if (!momentOfInertias && other->momentOfInertias) {
+        return fullName("") + " missing momentOfInertias.\n";
+    }
+    if (momentOfInertias && !other->momentOfInertias) {
+        return fullName("") + " missing comparison momentOfInertias.\n";
+    }
+    if (momentOfInertias && other->momentOfInertias && !momentOfInertias->equaltol(other->momentOfInertias, 1.0e-9)) {
+        std::ostringstream stream;
+        stream << fullName("") << " momentOfInertias " << *momentOfInertias << " != " << *other->momentOfInertias << "\n";
+        return stream.str();
+    }
+    return std::string{};
 }

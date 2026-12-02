@@ -36,7 +36,7 @@
 #include "ASMTAllowRotation.h"
 #include "ASMTUniversalJoint.h"
 #include "ASMTPointInPlaneJoint.h"
-#include "ASMTMarkerTemp.h"
+#include "ASMTPrincipalMassMarker.h"
 #include "ASMTForceTorque.h"
 #include "ASMTConstantGravity.h"
 #include "ASMTSimulationParameters.h"
@@ -407,7 +407,7 @@ namespace
         part1->setOmega3D(0, 0, 0);
         assembly->addPart(part1);
 
-        auto massMarker = ASMTMarkerTemp::With();
+        auto massMarker = ASMTPrincipalMassMarker::With();
         massMarker->setMass(0.2);
         massMarker->setDensity(1000.0);
         massMarker->setMomentOfInertias(0, 0, 0);
@@ -618,7 +618,7 @@ void ASMTAssembly::runSinglePendulumSimplified()
     part1->setOmega3D(0, 0, 0);
     assembly->addPart(part1);
 
-    auto massMarker = ASMTMarkerTemp::With();
+    auto massMarker = ASMTPrincipalMassMarker::With();
     massMarker->setMass(0.2);
     massMarker->setDensity(10.0);
     massMarker->setMomentOfInertias(8.3333333333333e-4, 0.016833333333333, 0.017333333333333);
@@ -713,7 +713,7 @@ void ASMTAssembly::runSinglePendulum()
     part1->setOmega3D(ome3D);
     assembly->addPart(part1);
     //
-    auto massMarker = ASMTMarkerTemp::With();
+    auto massMarker = ASMTPrincipalMassMarker::With();
     massMarker->setMass(0.2);
     massMarker->setDensity(10.0);
     auto aJ = DiagonalMatrix<double>::With(ListD{8.3333333333333e-4, 0.016833333333333, 0.017333333333333});
@@ -2244,9 +2244,9 @@ void ASMTAssembly::storeOnLevelParts(std::ofstream &os, size_t level)
 void ASMTAssembly::storeOnLevelKinematicIJs(std::ofstream &os, size_t level)
 {
     storeOnLevelString(os, level, "KinematicIJs");
-    for (auto KinematicIeJe : itemsByName(*kinematicIJs))
+    for (auto KinematicScalarIeJe : itemsByName(*kinematicIJs))
     {
-        KinematicIeJe->storeOnLevel(os, level);
+        KinematicScalarIeJe->storeOnLevel(os, level);
     }
 }
 
