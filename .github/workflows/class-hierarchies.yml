@@ -10,7 +10,9 @@ permissions:
 
 jobs:
   check:
-    runs-on: windows-2025
+    # Keep the MSVC STL compatible with the pinned Clang 20 documentation parser.
+    # Newer Visual Studio headers on windows-2025 require Clang 22 or newer.
+    runs-on: windows-2022
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
