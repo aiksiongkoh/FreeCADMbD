@@ -9,11 +9,13 @@
 #pragma once
 
 #include "EndFrameq.h"
+#include "EulerAngles.h"
+#include "EulerAnglesDot.h"
+#include "EulerAnglesDDot.h"
 
 namespace MbD {
     class SymTime;
     class Symbolic;
-    template <typename T> class EulerAngles;
 
     class EndFrameqt : public EndFrameq
     {
@@ -77,14 +79,14 @@ namespace MbD {
 
         double time = 0.0;
         std::shared_ptr<FullColumn<Symsptr>> rmemBlks, prmemptBlks, pprmemptptBlks;
-        std::shared_ptr<FullColumn<Symsptr>> the1x2y3zBlks, pthe1x2y3zptBlks, ppthe1x2y3zptptBlks;
+        // The frame retains the chain; derivative objects observe their predecessor.
+        std::shared_ptr<EulerAngles<Symsptr>> the1x2y3zBlks;
+        std::shared_ptr<EulerAnglesDot<Symsptr>> pthe1x2y3zptBlks;
+        std::shared_ptr<EulerAnglesDDot<Symsptr>> ppthe1x2y3zptptBlks;
         FColDsptr prmempt, pprmemptpt, prOeOpt, pprOeOptpt;
         FMatDsptr pAmept, ppAmeptpt, pAOept, ppAOeptpt;
         FMatDsptr pprOeOpEpt;
         FColFMatDsptr ppAOepEpt;
-
-    private:
-        std::shared_ptr<EulerAngles<Symsptr>> rotationAngles();
     };
 }
 

@@ -433,13 +433,20 @@ order. `FullMotion` inherits this storage and frame assignment and creates the
 six constraints for a complete relative pose. The frame retains the supplied Euler
 object and owns its first and second symbolic derivative objects. Their backward
 links observe the preceding objects, whose lifetimes are retained by the frame.
-Legacy plain angle columns are converted to default-order Euler angles before
-rotation evaluation or derivative initialization. As before, replacing prescribed
+Callers explicitly convert legacy plain angle columns to default-order Euler
+angles before assigning them to either prescribed frame. Replacing prescribed
 expressions requires global initialization to rebuild their derivative caches.
 
 Endpoint geometry, body-coordinate derivatives, explicit-time derivatives and
 lifecycle scheduling remain responsibilities of the frame. Euler-angle objects
-calculate the relative rotation matrix and its time derivatives. Translation and
-the stationary `EndFramet` branch are unchanged. The obsolete `EndFrameqt2` class
-and `initEndFrameqt2()` construction messages are removed; moving-frame callers
+calculate the relative rotation matrix and its time derivatives. Both `EndFramet`
+and `EndFrameqt` retain rotation expressions as `EulerAngles<Symsptr>`, with typed
+`EulerAnglesDot` and `EulerAnglesDDot` derivatives. The frame retains the entire chain so the
+derivatives' observing backward links remain valid. It delegates rotation and
+time derivatives to those objects, preserving the supplied axis order. Callers
+with legacy plain columns explicitly use `EulerAngles<Symsptr>::With(column)`
+to supply default X-Y-Z order. Replacing the angle object requires global
+initialization before derivative evaluation. Translation is unchanged.
+The obsolete `EndFrameqt2` class and `initEndFrameqt2()` construction messages
+are removed; moving-frame callers
 use `EndFrameqt` and `initEndFrameqt()`.

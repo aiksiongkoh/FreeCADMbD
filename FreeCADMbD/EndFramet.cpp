@@ -106,28 +106,12 @@ void EndFramet::initpprmemptptBlks()
 
 void EndFramet::initpthe1x2y3zptBlks()
 {
-    auto mbdTime = root()->time;
-    pthe1x2y3zptBlks = std::make_shared<FullColumn<Symsptr>>(3);
-    for (size_t i = 0; i < 3; i++)
-    {
-        auto angle = the1x2y3zBlks->at(i);
-        auto var = angle->differentiateWRT(std::static_pointer_cast<Symbolic>(mbdTime));
-        auto vel = var->simplified(var);
-        pthe1x2y3zptBlks->at(i) = vel;
-    }
+    pthe1x2y3zptBlks = the1x2y3zBlks->differentiateWRT(root()->time);
 }
 
 void EndFramet::initppthe1x2y3zptptBlks()
 {
-    auto mbdTime = root()->time;
-    ppthe1x2y3zptptBlks = std::make_shared<FullColumn<Symsptr>>(3);
-    for (size_t i = 0; i < 3; i++)
-    {
-        auto angleVel = pthe1x2y3zptBlks->at(i);
-        auto var = angleVel->differentiateWRT(std::static_pointer_cast<Symbolic>(mbdTime));
-        auto angleAcc = var->simplified(var);
-        ppthe1x2y3zptptBlks->at(i) = angleAcc;
-    }
+    ppthe1x2y3zptptBlks = pthe1x2y3zptBlks->differentiateWRT(root()->time);
 }
 
 void EndFramet::postInput()
@@ -160,18 +144,9 @@ void EndFramet::evalrmem() const
 
 void EndFramet::evalAme()
 {
-    if (the1x2y3zBlks)
-    {
-        auto the1x2y3z = EulerAngles<double>::With();
-        for (size_t i = 0; i < 3; i++)
-        {
-            auto expression = the1x2y3zBlks->at(i);
-            auto value = expression->getValue();
-            the1x2y3z->at(i) = value;
-        }
-        the1x2y3z->calc();
-        aAme = the1x2y3z->aA;
-    }
+    if (!the1x2y3zBlks) return;
+    the1x2y3zBlks->calc();
+    aAme = the1x2y3zBlks->aA;
 }
 
 void EndFramet::preVelIC()
@@ -215,24 +190,9 @@ void EndFramet::evalprmempt() const
 
 void EndFramet::evalpAmept()
 {
-    if (the1x2y3zBlks)
-    {
-        auto the1x2y3z = EulerAngles<double>::With();
-        auto the1x2y3zDot = EulerAnglesDot<double>::With();
-        the1x2y3zDot->aEulerAngles = the1x2y3z.get();
-        for (size_t i = 0; i < 3; i++)
-        {
-            auto expression = the1x2y3zBlks->at(i);
-            auto derivative = pthe1x2y3zptBlks->at(i);
-            auto value = expression->getValue();
-            auto valueDot = derivative->getValue();
-            the1x2y3z->at(i) = value;
-            the1x2y3zDot->at(i) = valueDot;
-        }
-        the1x2y3z->calc();
-        the1x2y3zDot->calc();
-        pAmept = the1x2y3zDot->aAdot;
-    }
+    if (!pthe1x2y3zptBlks) return;
+    pthe1x2y3zptBlks->calc();
+    pAmept = pthe1x2y3zptBlks->aAdot;
 }
 
 void EndFramet::evalpprmemptpt() const
@@ -250,30 +210,9 @@ void EndFramet::evalpprmemptpt() const
 
 void EndFramet::evalppAmeptpt()
 {
-    if (the1x2y3zBlks)
-    {
-        auto the1x2y3z = EulerAngles<double>::With();
-        auto the1x2y3zDot = EulerAnglesDot<double>::With();
-        the1x2y3zDot->aEulerAngles = the1x2y3z.get();
-        auto the1x2y3zDDot = EulerAnglesDDot<double>::With();
-        the1x2y3zDDot->aEulerAnglesDot = the1x2y3zDot.get();
-        for (size_t i = 0; i < 3; i++)
-        {
-            auto expression = the1x2y3zBlks->at(i);
-            auto derivative = pthe1x2y3zptBlks->at(i);
-            auto secondDerivative = ppthe1x2y3zptptBlks->at(i);
-            auto value = expression->getValue();
-            auto valueDot = derivative->getValue();
-            auto valueDDot = secondDerivative->getValue();
-            the1x2y3z->atiput(i, value);
-            the1x2y3zDot->atiput(i, valueDot);
-            the1x2y3zDDot->atiput(i, valueDDot);
-        }
-        the1x2y3z->calc();
-        the1x2y3zDot->calc();
-        the1x2y3zDDot->calc();
-        ppAmeptpt = the1x2y3zDDot->aAddot;
-    }
+    if (!ppthe1x2y3zptptBlks) return;
+    ppthe1x2y3zptptBlks->calc();
+    ppAmeptpt = ppthe1x2y3zptptBlks->aAddot;
 }
 
 // FColDsptr EndFramet::rpep()

@@ -365,9 +365,9 @@ invalid axes and missing angle blocks. Retain the owner-release and piston check
 Check `EndFrameqt` rotation against independently ordered elementary rotation
 matrices for default X-Y-Z, other axis permutations and a repeated-axis order.
 Check its first and second explicit-time derivatives against central differences
-at zero and nonzero times, with nonlinear angle expressions. Legacy plain columns
-must retain default-order behavior and supplied Euler-angle objects must retain
-their order. Check translation-only operation and preserve the existing body
+at zero and nonzero times, with nonlinear angle expressions. Explicitly converted
+legacy plain columns must retain default-order behavior and supplied Euler-angle
+objects must retain their order. Check translation-only operation and preserve the existing body
 and mixed coordinate/time derivative regressions.
 
 Exercise both `PrescribedMotion` and `FullMotion` construction and frame replacement
@@ -378,3 +378,13 @@ both motion types. Check zero expression defaults, default X-Y-Z order, shared
 frame expression identity, and six constraints only for `FullMotion`.
 Retain prescribed displacement, constraint,
 angular-velocity and piston regressions after removing `EndFrameqt2`.
+
+Stationary `EndFramet` checks use the same independent ordered-rotation and
+central-time-difference references, including a rotated support and repeated-axis
+order. Verify the typed derivative chain and its rebuilt observing links after
+angle-object replacement and global initialization. Exercise stationary-support
+`PrescribedMotion` and `FullMotion` through both System traversals with analytical
+quadratic Z rotation and its time derivatives.
+
+Verify the same typed derivative links and their reconstruction for `EndFrameqt`,
+while retaining its body-coordinate and mixed coordinate/time derivative checks.
