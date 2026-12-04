@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { generate, parseObjects, synchronize } from './class-hierarchies.mjs';
+import { clangArguments, generate, parseObjects, synchronize } from './class-hierarchies.mjs';
 
 const clang = process.env.CLANGXX || 'clang++';
 
@@ -23,6 +23,12 @@ test('AST framing rejects truncated or non-JSON output', () => {
   assert.deepEqual(parseObjects('{"value":"brace } and \\\""}\n{}'), [{ value: 'brace } and "' }, {}]);
   assert.throws(() => parseObjects('{"value":'), /Truncated/);
   assert.throws(() => parseObjects('warning\n{}'), /Unexpected/);
+});
+
+test('MSVC profile permits the pinned Clang with newer standard-library headers', () => {
+  const args = clangArguments('headers.cpp');
+  assert.ok(args.includes('-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH'));
+  assert.equal(args.at(-1), 'headers.cpp');
 });
 
 test('Clang resolves aliases, namespaces, templates and multiple bases', () => {
