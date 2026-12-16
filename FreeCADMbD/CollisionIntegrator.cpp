@@ -59,8 +59,8 @@ void CollisionIntegrator::initializeGlobally() {
     hmin = 4*std::numeric_limits<double>::epsilon();
 }
 
-void CollisionIntegrator::fillY(FColDsptr col) { col->copyFrom(state_); }
-void CollisionIntegrator::fillYdot(FColDsptr col) { col->copyFrom(derivative_); }
+void CollisionIntegrator::fillY(FColDsptr col) { col->copyElementsFrom(state_); }
+void CollisionIntegrator::fillYdot(FColDsptr col) { col->copyElementsFrom(derivative_); }
 void CollisionIntegrator::ydot(FColDsptr col) { derivative_ = col->copy(); }
 
 void CollisionIntegrator::y(FColDsptr col) {

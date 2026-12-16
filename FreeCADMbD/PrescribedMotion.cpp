@@ -39,11 +39,11 @@ void PrescribedMotion::initMotions()
     auto eFrmIeqt = std::dynamic_pointer_cast<EndFrameqt>(eFrmI);
     if (eFrmIet && !eFrmIeqt) {
         eFrmIet->rmemBlks = dispIJIBlks;
-        eFrmIet->the1x2y3zBlks = eulerAngleIJJBlks;
+        eFrmIet->eulerAnglesBlks = eulerAngleIJJBlks;
     }
     else if (!eFrmIet && eFrmIeqt) {
         eFrmIeqt->rmemBlks = dispIJIBlks;
-        eFrmIeqt->the1x2y3zBlks = eulerAngleIJJBlks;
+        eFrmIeqt->eulerAnglesBlks = eulerAngleIJJBlks;
     }
 }
 

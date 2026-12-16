@@ -100,7 +100,7 @@ void PartFrame::initializeGlobally()
 
 void PartFrame::setqX(FColDsptr x) const
 {
-    qXState->copyFrom(x);
+    qXState->copyElementsFrom(x);
 }
 
 FColDsptr PartFrame::getqX() const
@@ -110,7 +110,7 @@ FColDsptr PartFrame::getqX() const
 
 void PartFrame::setqE(FColDsptr x) const
 {
-    qEState->copyFrom(x);
+    qEState->copyElementsFrom(x);
 }
 
 void PartFrame::setaAap(FMatDsptr mat)

@@ -86,7 +86,7 @@ FColDsptr StableStartingBDF::derivativepresentpastpresentDerivativepastDerivativ
     FColDsptr y, std::shared_ptr<std::vector<FColDsptr>> ypast,
     FColDsptr ydot, std::shared_ptr<std::vector<FColDsptr>> ydotpast)
 {
-    if (deriv == 0) return y->clonesptr();
+    if (deriv == 0) return y->copyComponents();
     auto series = std::make_shared<std::vector<FColDsptr>>(order);
     for (size_t j = 0; j < order - 1; j++)
     {

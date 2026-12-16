@@ -30,6 +30,16 @@ namespace MbD
         std::shared_ptr<EulerAnglesDDot<T>> differentiateWRT(T var);
         void calc() override;
 
+        std::shared_ptr<FullVector<T>> clonesptr() override {
+            this->template requireCloneType<EulerAnglesDot<T>>();
+            auto clone = std::make_shared<EulerAnglesDot<T>>(*this);
+            clone->omeF = this->copyValueCache(omeF);
+            clone->omef = this->copyValueCache(omef);
+            clone->aAdot = this->copyMatrixCache(aAdot);
+            clone->cAdot = this->copyMatrixColumnCache(cAdot);
+            return clone;
+        }
+
         EulerAngles<T> *aEulerAngles = nullptr; // Use raw pointer to point backwards
         FColFMatDsptr cAdot;
         FMatDsptr aAdot;
@@ -47,6 +57,7 @@ namespace MbD
     template <typename T>
     inline std::shared_ptr<EulerAnglesDDot<T>> EulerAnglesDot<T>::differentiateWRT(T var)
     {
+        this->requireComponents(3);
         auto derivatives = std::make_shared<EulerAnglesDDot<T>>();
         std::transform(this->begin(), this->end(), derivatives->begin(),
                        [var](T term)
@@ -58,24 +69,20 @@ namespace MbD
     template <typename T>
     inline void EulerAnglesDot<T>::calc()
     {
+        this->requireComponents(3);
+        if (!aEulerAngles || aEulerAngles->size() != 3)
+            throw SimulationStoppingError("Euler angle rates require a three-component angle dependency.");
+        const auto rates = this->angleValues(*this);
         aEulerAngles->calc();
+        const auto angles = this->angleValues(*aEulerAngles);
         auto rotOrder = aEulerAngles->axisOrder;
         auto cA = aEulerAngles->cA;
         cAdot = std::make_shared<FullColumn<FMatDsptr>>(3);
-        double angle, angleDot;
         for (size_t i = 0; i < 3; i++)
         {
             auto axis = rotOrder->at(i);
-            if constexpr (std::is_same_v<T, double>)
-            {
-                angle = aEulerAngles->at(i);
-                angleDot = this->at(i);
-            }
-            else
-            {
-                angle = aEulerAngles->at(i)->getValue();
-                angleDot = this->at(i)->getValue();
-            }
+            const auto angle = angles[i];
+            const auto angleDot = rates[i];
             if (axis == 1)
             {
                 cAdot->atiput(i, FullMatrix<double>::rotatexrotDot(angle, angleDot));
@@ -90,22 +97,10 @@ namespace MbD
             }
             else
             {
-                throw std::runtime_error("Euler angle rotation order must be any permutation of 1,2,3 without consecutive repeats.");
+                throw SimulationStoppingError("Euler rotation axes must be 1, 2 or 3.");
             }
         }
-        double phidot, thedot, psidot;
-        if constexpr (std::is_same_v<T, double>)
-        {
-            phidot = this->at(0);
-            thedot = this->at(1);
-            psidot = this->at(2);
-        }
-        else
-        {
-            phidot = this->at(0)->getValue();
-            thedot = this->at(1)->getValue();
-            psidot = this->at(2)->getValue();
-        }
+        const auto [phidot, thedot, psidot] = rates;
         auto phiA = cA->at(0);
         auto theA = cA->at(1);
         auto psiA = cA->at(2);
@@ -116,7 +111,13 @@ namespace MbD
         aAdot = phiAdot->timesFullMatrix(theA->timesFullMatrix(psiA))
                     ->plusFullMatrix(phiA->timesFullMatrix(theAdot->timesFullMatrix(psiA)))
                     ->plusFullMatrix(phiA->timesFullMatrix(theA->timesFullMatrix(psiAdot)));
-        omeF = (phiA->column(0)->times(phidot)->plusFullColumn(phiA->timesFullMatrix(theA)->column(1)->times(thedot))->plusFullColumn(aEulerAngles->aA->column(2)->times(psidot)));
+        // Each elementary rotation leaves its own axis fixed. Its selected
+        // column in the cumulative rotation gives that axis expressed in F.
+        auto phiAxis = phiA->column(rotOrder->at(0) - 1);
+        auto theAxis = phiA->timesFullMatrix(theA)->column(rotOrder->at(1) - 1);
+        auto psiAxis = aEulerAngles->aA->column(rotOrder->at(2) - 1);
+        omeF = phiAxis->times(phidot)->plusFullColumn(theAxis->times(thedot))
+                                     ->plusFullColumn(psiAxis->times(psidot));
         omef = aEulerAngles->aA->transposeTimesFullColumn(omeF);
     }
 }

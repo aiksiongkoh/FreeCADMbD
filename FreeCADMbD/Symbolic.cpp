@@ -136,7 +136,11 @@ Symsptr Symbolic::simplified(Symsptr sptr)
 
 Symsptr Symbolic::expandUntil(std::shared_ptr<std::unordered_set<Symsptr>> set)
 {
-    return expandUntil(clonesptr(), set);
+    // Managed nodes retain identity, especially live variable/CAD leaves.
+    // Keep the existing clone-based path for stack-allocated value objects.
+    auto owner = weak_from_this().lock();
+    auto self = owner ? std::static_pointer_cast<Symbolic>(owner) : clonesptr();
+    return expandUntil(self, set);
 }
 
 Symsptr Symbolic::expandUntil(Symsptr sptr, std::shared_ptr<std::unordered_set<Symsptr>>)

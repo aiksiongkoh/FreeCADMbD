@@ -21,9 +21,9 @@ namespace MbD {
         //qE aAdot aBdot aCdot pAdotpE
     public:
         EulerParametersDot() : EulerArray<T>(4) {}
-        EulerParametersDot(size_t count) : EulerArray<T>(count) {}
-        EulerParametersDot(size_t count, const T& value) : EulerArray<T>(count, value) {}
-        EulerParametersDot(std::initializer_list<T> list) : EulerArray<T>{ list } {}
+        EulerParametersDot(size_t count) : EulerArray<T>(EulerArray<T>::checkedCount(count, 4)) {}
+        EulerParametersDot(size_t count, const T& value) : EulerArray<T>(EulerArray<T>::checkedCount(count, 4), value) {}
+        EulerParametersDot(std::initializer_list<T> list) : EulerArray<T>{ list } { this->checkedCount(list.size(), 4); }
         static std::shared_ptr<EulerParametersDot<T>> With(size_t count);
         void initialize() override;
         static std::shared_ptr<EulerParametersDot<T>> FromqEOpAndOmegaOpO(std::shared_ptr<EulerParameters<T>> qe, FColDsptr omeOpO);
@@ -39,6 +39,16 @@ namespace MbD {
         FMatDsptr aAdot, aBdot, aCdot;
         FColFMatDsptr pAdotpE;
         void calc() override;
+
+        std::shared_ptr<FullVector<T>> clonesptr() override {
+            this->template requireCloneType<EulerParametersDot<T>>();
+            auto clone = std::make_shared<EulerParametersDot<T>>(*this);
+            clone->aAdot = this->copyMatrixCache(aAdot);
+            clone->aBdot = this->copyMatrixCache(aBdot);
+            clone->aCdot = this->copyMatrixCache(aCdot);
+            clone->pAdotpE = this->copyMatrixColumnCache(pAdotpE);
+            return clone;
+        }
 
     };
 
@@ -66,6 +76,8 @@ namespace MbD {
     template<typename T>
     inline std::shared_ptr<EulerParametersDot<T>> EulerParametersDot<T>::FromqEOpAndOmegaOpO(std::shared_ptr<EulerParameters<T>> qEOp, FColDsptr omeOpO)
     {
+        if (!qEOp || !omeOpO || omeOpO->size() != 3)
+            throw SimulationStoppingError("Quaternion rate requires parameters and a three-component angular velocity.");
         auto answer = std::make_shared<EulerParametersDot<T>>();
         answer->initialize();    
         qEOp->calcABC();
@@ -79,7 +91,12 @@ namespace MbD {
     template<typename T>
     inline void EulerParametersDot<T>::calcAdotBdotCdot()
     {
-        //"aAdot, aBdot and aCdot are all calculated together and only here."
+        this->requireComponents(4);
+        if (!qE || qE->size() != 4)
+            throw SimulationStoppingError("Euler parameter rates require a four-component parameter dependency.");
+        this->requireCache(qE->aB, 4);
+        this->requireCache(aBdot, 4);
+        this->requireCache(aCdot, 4);
         auto aE0dot = this->at(0);
         auto aE1dot = this->at(1);
         auto aE2dot = this->at(2);
@@ -117,6 +134,8 @@ namespace MbD {
     template<typename T>
     inline void EulerParametersDot<T>::calcpAdotpE()
     {
+        this->requireComponents(4);
+        this->requireParameterPartials(pAdotpE);
         //"Mimic calcpApE"
         //"All aE's are actually aEdot's."
         double a2E0 = 2.0 * (this->at(0));
@@ -189,6 +208,10 @@ namespace MbD {
     template<typename T>
     inline FMatDsptr EulerParametersDot<T>::aB()
     {
+        this->requireComponents(4);
+        if (!qE || qE->size() != 4)
+            throw SimulationStoppingError("Euler parameter rates require a four-component parameter dependency.");
+        this->requireCache(qE->aB, 4);
         return qE->aB;
     }
 
@@ -207,16 +230,18 @@ namespace MbD {
     template<typename T>
     inline FColDsptr EulerParametersDot<T>::omeOpO()
     {
-        auto aaa = aB();
-        auto bbb = aaa->timesFullColumn(this);
-        auto ccc = bbb->times(2.0);
-        return ccc;
-        //return aB->timesFullColumn(this)->times(2.0);
+        return aB()->timesFullColumn(this)->times(2.0);
     }
 
     template<typename T>
     inline void EulerParametersDot<T>::calc()
     {
+        this->requireComponents(4);
+        if (!qE || qE->size() != 4)
+            throw SimulationStoppingError("Euler parameter rates require a four-component parameter dependency.");
+        this->requireParameterPartials(pAdotpE);
+        this->requireCache(aBdot, 4);
+        this->requireCache(aCdot, 4);
         qE->calc();
         calcAdotBdotCdot();
         calcpAdotpE();

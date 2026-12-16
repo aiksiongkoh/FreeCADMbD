@@ -639,7 +639,7 @@ TEST(LocalVelocityVector, PrescribedReferenceRotationAndEndpointMotionRefreshTog
     auto time=f.system->time; auto zero=Constant::With(0); auto square=Symbolic::times(time,time);
     i->rmemBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{square,zero,zero});
     j->rmemBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,square,zero});
-    k->the1x2y3zBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,time}));
+    k->eulerAnglesBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,time}));
     for(auto frame : {i,j,k}) { frame->initializeLocally(); frame->initializeGlobally(); }
     for(double t : {0.2,0.8}) { f.system->mbdTimeValue(t); checkVelocityVectorDerivatives(f,i,j,k); }
 }
@@ -754,8 +754,8 @@ TEST(AngularVelocityVector, PrescribedRotationContributesToValueAndJacobians) {
     auto i=EndFrameqt::With("angularQT_I"),j=EndFrameqt::With("angularQT_J");
     i->setMarkerFrame(f.frames[0]->getMarkerFrame()); j->setMarkerFrame(f.frames[1]->getMarkerFrame());
     auto time=f.system->time; auto zero=Constant::With(0); auto square=Symbolic::times(time,time);
-    i->the1x2y3zBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{time,square,zero}));
-    j->the1x2y3zBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,time,square}));
+    i->eulerAnglesBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{time,square,zero}));
+    j->eulerAnglesBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,time,square}));
     for(auto frame : {i,j}) { frame->initializeLocally(); frame->initializeGlobally(); }
     for(double t : {0.2,0.8}) {
         f.system->mbdTimeValue(t);
@@ -764,7 +764,7 @@ TEST(AngularVelocityVector, PrescribedRotationContributesToValueAndJacobians) {
     }
     auto support=marker(f.system->asmFrame,"prescribedAngularGround");
     auto stationary=EndFramet::With("angularT"); stationary->setMarkerFrame(support.get());
-    stationary->the1x2y3zBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,square}));
+    stationary->eulerAnglesBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,square}));
     stationary->initializeLocally(); stationary->initializeGlobally();
     f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally(); f.system->asmFrame->postPosICIteration();
     stationary->simUpdateAll();
@@ -883,9 +883,9 @@ TEST(LocalAngularVelocityVector, PrescribedReferenceRotationAndEndpointMotionRef
     auto i=EndFrameqt::With("localAngularVelocityQT_I"),j=EndFrameqt::With("localAngularVelocityQT_J"),k=EndFrameqt::With("localAngularVelocityQT_K");
     i->setMarkerFrame(f.frames[0]->getMarkerFrame()); j->setMarkerFrame(f.frames[1]->getMarkerFrame()); k->setMarkerFrame(f.frames[2]->getMarkerFrame());
     auto time=f.system->time; auto zero=Constant::With(0); auto square=Symbolic::times(time,time);
-    i->the1x2y3zBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{time,square,zero}));
-    j->the1x2y3zBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,time,square}));
-    k->the1x2y3zBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,time}));
+    i->eulerAnglesBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{time,square,zero}));
+    j->eulerAnglesBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,time,square}));
+    k->eulerAnglesBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,time}));
     for(auto frame : {i,j,k}) { frame->initializeLocally(); frame->initializeGlobally(); }
     for(double t : {0.2,0.8}) { f.system->mbdTimeValue(t); checkVelocityVectorDerivatives(f,i,j,k,OmeIeJeKe::With(i,j,k)); }
 }
@@ -1006,7 +1006,7 @@ TEST(AngularVelocityComponent, StationaryAndPrescribedEndpointsUseVectorFactory)
     auto prescribed=EndFramet::With("angularComponentPrescribed");
     prescribed->setMarkerFrame(fixed->getMarkerFrame());
     auto zero=Constant::With(0);
-    prescribed->the1x2y3zBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,f.system->time}));
+    prescribed->eulerAnglesBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,f.system->time}));
     prescribed->initializeLocally(); prescribed->initializeGlobally();
     auto c=OmeCompiIeJeKe::With(fixed,prescribed,fixed,2);
     for(double t : {0.2,0.8}) {
@@ -1239,7 +1239,7 @@ TEST(WorldAngularVelocityComponent, PrescribedRotationRefreshesWithoutBodyCoordi
     prescribed->setMarkerFrame(fixed->getMarkerFrame());
     auto zero=Constant::With(0);
     auto square=Symbolic::times(f.system->time,f.system->time);
-    prescribed->the1x2y3zBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,square}));
+    prescribed->eulerAnglesBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,square}));
     f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally();
     prescribed->initializeLocally(); prescribed->initializeGlobally();
     auto c=OmeCompiIeJeO::With(fixed,prescribed,2);
@@ -1570,9 +1570,9 @@ TEST(TotalRateVector, ValuesDifferentiateCompleteExpressionsIncludingPrescribedT
     auto time=f.system->time; auto zero=Constant::With(0); auto square=Symbolic::times(time,time);
     i->rmemBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{square,zero,time});
     j->rmemBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,square,zero});
-    i->the1x2y3zBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{time,square,zero}));
-    j->the1x2y3zBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,time,square}));
-    k->the1x2y3zBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{square,zero,time}));
+    i->eulerAnglesBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{time,square,zero}));
+    j->eulerAnglesBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,time,square}));
+    k->eulerAnglesBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{square,zero,time}));
     for(auto frame : {i,j,k}) { frame->initializeLocally(); frame->initializeGlobally(); }
     for(double t : {0.2,0.8}) {
         f.system->mbdTimeValue(t);
@@ -1590,8 +1590,8 @@ TEST(TotalRateVector, StationaryPrescribedFramesHaveTimeRatesWithoutBodyBlocks) 
     auto time=f.system->time; auto zero=Constant::With(0); auto square=Symbolic::times(time,time);
     i->rmemBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{square,zero,zero});
     j->rmemBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{Constant::With(1),zero,zero});
-    i->the1x2y3zBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{time,zero,zero}));
-    k->the1x2y3zBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,time}));
+    i->eulerAnglesBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{time,zero,zero}));
+    k->eulerAnglesBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,time}));
     f.system->asmFrame->initializeLocally(); f.system->asmFrame->initializeGlobally(); f.system->asmFrame->postPosICIteration();
     for(auto frame : {i,j,k}) { frame->initializeLocally(); frame->initializeGlobally(); }
     for(double t : {0.2,0.8}) {
@@ -1714,8 +1714,8 @@ TEST(AllowZRotation, OwnerReleasesBothFrameVariantsAfterPositionInitialization) 
     }
 }
 
-TEST(AllowZRotation, CapturesInitialAngleForBothFramesAndBothBranches) {
-    for (bool movingI : {false,true}) for (double middle : {0.4,2.1}) for (double z : {-0.7,0.7}) {
+TEST(AllowZRotation, CapturesCanonicalXYZInitialAngleForBothFrames) {
+    for (bool movingI : {false,true}) for (double middle : {0.0,0.4,2.1,-2.1}) for (double z : {-0.7,0.7}) {
         SCOPED_TRACE(::testing::Message()<<movingI<<":"<<middle<<":"<<z);
         DisplacementFixture f;
         auto support = movingI ? f.frames[0]->getMarkerFrame()
@@ -1726,10 +1726,10 @@ TEST(AllowZRotation, CapturesInitialAngleForBothFramesAndBothBranches) {
         support->addEndFrame(i);
         f.system->initializeLocally(); f.system->initializeGlobally(); f.apply(f.state());
         auto j = f.frames[1]->getMarkerFrame()->endFrames->at(0);
-        // Analytical ZXZ matrix exercises both branches of the existing
-        // FullMatrix::eulerAngles convention, without using it as the reference.
-        auto relative = FullMatrix<double>::rotatez(std::numbers::pi/2)->timesFullMatrix(
-            FullMatrix<double>::rotatex(middle)->timesFullMatrix(FullMatrix<double>::rotatez(z)));
+        // Independent XYZ input includes pure Z rotation and angles outside
+        // the canonical middle-angle range; do not use the converter as a reference.
+        auto relative = FullMatrix<double>::rotatex(middle == 0 ? 0 : 0.3)->timesFullMatrix(
+            FullMatrix<double>::rotatey(middle)->timesFullMatrix(FullMatrix<double>::rotatez(z)));
         auto worldJ = support->aAOm->timesFullMatrix(relative);
         f.parts[1]->setqE(worldJ->asEulerParameters());
         f.apply(f.state());
@@ -1744,9 +1744,10 @@ TEST(AllowZRotation, CapturesInitialAngleForBothFramesAndBothBranches) {
         ASSERT_TRUE(constraint);
         EXPECT_EQ(constraint->constraintSpec(),"AllowZRotationConstraintIJ");
         EXPECT_EQ(constraint->type(),essential);
-        auto angles = movingI ? std::static_pointer_cast<EndFrameqt>(i)->the1x2y3zBlks
-                              : std::static_pointer_cast<EndFramet>(i)->the1x2y3zBlks;
-        const double expectedZ = middle < std::numbers::pi/2 ? z : std::numbers::pi+z;
+        auto angles = movingI ? std::static_pointer_cast<EndFrameqt>(i)->eulerAnglesBlks
+                              : std::static_pointer_cast<EndFramet>(i)->eulerAnglesBlks;
+        const double expectedZ = std::abs(middle) < std::numbers::pi/2 ? z
+            : std::atan2(-std::sin(z),-std::cos(z));
         EXPECT_NEAR(angles->at(2)->getValue(),expectedZ,1e-12);
         EXPECT_DOUBLE_EQ(angles->at(0)->getValue(),0.12);
         EXPECT_DOUBLE_EQ(angles->at(1)->getValue(),-0.04);
@@ -3563,7 +3564,7 @@ TEST(FrameHierarchy, PartOrientationAndRatesRemainLinkedAcrossInitializationAndR
             minus->at(i)-=h*body->qEdotState->at(i);
         }
         auto ep=EulerParameters<double>::With(4),em=EulerParameters<double>::With(4);
-        ep->copyFrom(plus); em->copyFrom(minus); ep->calcABC(); em->calcABC();
+        ep->copyElementsFrom(plus); em->copyElementsFrom(minus); ep->calcABC(); em->calcABC();
         for(size_t i=0;i<3;++i) for(size_t j=0;j<3;++j)
             EXPECT_NEAR(body->aAdotOp()->at(i)->at(j),
                 (ep->aA->at(i)->at(j)-em->aA->at(i)->at(j))/(2*h),2e-9);
@@ -3603,11 +3604,11 @@ TEST(EndFrameContract, PrescribedAngularVelocityIncludesSupportAndTransformedRel
     rotation->at(0)=Constant::With(0); rotation->at(1)=Constant::With(0);
     rotation->at(2)=Symbolic::times(r.system->time,r.system->time);
     auto ground=EndFramet::With("rotatingGround");
-    ground->setMarkerFrame(groundSupport.get()); ground->the1x2y3zBlks=rotation;
+    ground->setMarkerFrame(groundSupport.get()); ground->eulerAnglesBlks=rotation;
     auto moving=EndFrameqt::With("rotatingBody");
     auto ordered=EndFrameqt::With("rotatingOrdered");
     for(auto frame : {moving,std::static_pointer_cast<EndFrameqt>(ordered)}) {
-        frame->setMarkerFrame(movingSupport.get()); frame->the1x2y3zBlks=rotation;
+        frame->setMarkerFrame(movingSupport.get()); frame->eulerAnglesBlks=rotation;
     }
     for(EndFrmsptr frame : {std::static_pointer_cast<EndFrame>(ground),
         std::static_pointer_cast<EndFrame>(moving),std::static_pointer_cast<EndFrame>(ordered)}) {
@@ -3646,6 +3647,131 @@ TEST(EndFrameContract, TranslationOnlyOrderedFrameSupportsNormalLifecycle) {
     }
 }
 
+TEST(EulerAnglesDotContract, AngularVelocityFollowsSelectedAxes) {
+    auto angles = EulerAngles<double>::With(3, 0.0);
+    auto rates = EulerAnglesDot<double>::With();
+    rates->aEulerAngles = angles.get();
+    angles->setRotOrder(3, 2, 1);
+    rates->at(0) = 1.0;
+    rates->calc();
+    for (size_t i = 0; i < 3; ++i) {
+        EXPECT_DOUBLE_EQ(rates->omeF->at(i), i == 2 ? 1.0 : 0.0);
+        EXPECT_DOUBLE_EQ(rates->omef->at(i), i == 2 ? 1.0 : 0.0);
+    }
+
+    const std::array<double, 3> initial{0.4, -0.7, 0.2};
+    rates->at(0) = 0.8;
+    rates->at(1) = -0.5;
+    rates->at(2) = 1.3;
+    const std::array<std::array<size_t, 3>, 3> orders{{{1,2,3}, {3,2,1}, {3,1,3}}};
+    for (const auto& order : orders) {
+        SCOPED_TRACE(::testing::Message() << order[0] << order[1] << order[2]);
+        angles->setRotOrder(order[0], order[1], order[2]);
+        auto rotation = [&](double t) {
+            for (size_t i = 0; i < 3; ++i) angles->at(i) = initial[i] + t * rates->at(i);
+            angles->calc();
+            return angles->aA;
+        };
+        const double h = 1e-5;
+        auto plus = rotation(h);
+        auto minus = rotation(-h);
+        auto center = rotation(0);
+        auto derivative = plus->minusFullMatrix(minus)->times(0.5 / h);
+        auto spinF = derivative->timesTransposeFullMatrix(center);
+        auto spinf = center->transposeTimesFullMatrix(derivative);
+        rates->calc();
+        for (size_t i = 0; i < 3; ++i) {
+            const size_t j = (i + 1) % 3, k = (i + 2) % 3;
+            EXPECT_NEAR(rates->omeF->at(i), (spinF->at(k)->at(j) - spinF->at(j)->at(k)) / 2, 5e-10);
+            EXPECT_NEAR(rates->omef->at(i), (spinf->at(k)->at(j) - spinf->at(j)->at(k)) / 2, 5e-10);
+        }
+    }
+}
+
+TEST(EndFrameContract, ClearingPrescribedRotationDiscardsDerivatives) {
+    Roller r; r.initialize();
+    auto fixed = marker(r.system->asmFrame, "fixedSupport");
+    fixed->initializeLocally(); fixed->initializeGlobally(); fixed->postInput();
+    auto angles = EulerAngles<Symsptr>::With(3, Constant::With(0));
+    angles->at(2) = r.system->time;
+    r.system->mbdTimeValue(0.4);
+    auto check = [&](auto frame, auto support, bool runLocalInitialization) {
+        SCOPED_TRACE(::testing::Message() << frame->name << ", local=" << runLocalInitialization);
+        frame->setMarkerFrame(support);
+        frame->eulerAnglesBlks = angles;
+        frame->initializeLocally();
+        frame->initializeGlobally();
+        frame->simUpdateAll();
+        ASSERT_GT(frame->getpAOept()->maxMagnitude(), 0.0);
+        ASSERT_GT(frame->getppAOeptpt()->maxMagnitude(), 0.0);
+
+        // Keep the old angles alive so an obsolete derivative is safe to detect.
+        frame->eulerAnglesBlks.reset();
+        if (runLocalInitialization) frame->initializeLocally();
+        frame->initializeGlobally();
+        frame->simUpdateAll();
+        EXPECT_FALSE(frame->eulerAnglesDotBlks);
+        EXPECT_FALSE(frame->eulerAnglesDDotBlks);
+        for (size_t i = 0; i < 3; ++i)
+            for (size_t j = 0; j < 3; ++j)
+                EXPECT_DOUBLE_EQ(frame->aAme->at(i)->at(j), i == j ? 1.0 : 0.0);
+        EXPECT_DOUBLE_EQ(frame->getpAOept()->maxMagnitude(), 0.0);
+        EXPECT_DOUBLE_EQ(frame->getppAOeptpt()->maxMagnitude(), 0.0);
+    };
+    for (bool runLocal : {true, false}) {
+        check(EndFramet::With("stationary"), fixed.get(), runLocal);
+        check(EndFrameqt::With("moving"), r.roller->getMarkerFrame(), runLocal);
+    }
+}
+
+TEST(EndFrameContract, ClearingPrescribedTranslationDiscardsDerivativesAndRecovers) {
+    Roller r; r.initialize();
+    auto fixed = marker(r.system->asmFrame, "translationResetSupport");
+    fixed->initializeLocally(); fixed->initializeGlobally(); fixed->postInput();
+    auto translation = FullColumn<Symsptr>::With(3,
+        Symbolic::times(r.system->time, r.system->time));
+    auto angles = EulerAngles<Symsptr>::With(3, Constant::With(0));
+    angles->at(2) = r.system->time;
+    r.system->mbdTimeValue(0.5);
+    auto check = [&](auto frame, auto support, bool runLocal) {
+        SCOPED_TRACE(::testing::Message() << frame->name << ", local=" << runLocal);
+        frame->setMarkerFrame(support);
+        frame->rmemBlks = translation;
+        frame->eulerAnglesBlks = angles;
+        frame->initializeLocally(); frame->initializeGlobally(); frame->simUpdateAll();
+        for (size_t i = 0; i < 3; ++i) {
+            EXPECT_DOUBLE_EQ(frame->rmem->at(i), 0.25);
+            EXPECT_DOUBLE_EQ(frame->prmempt->at(i), 1.0);
+            EXPECT_DOUBLE_EQ(frame->pprmemptpt->at(i), 2.0);
+        }
+        frame->rmemBlks.reset();
+        if (runLocal) frame->initializeLocally();
+        frame->initializeGlobally(); frame->simUpdateAll();
+        EXPECT_FALSE(frame->prmemptBlks);
+        EXPECT_FALSE(frame->pprmemptptBlks);
+        EXPECT_DOUBLE_EQ(frame->rmem->maxMagnitude(), 0.0);
+        EXPECT_DOUBLE_EQ(frame->getprOeOpt()->maxMagnitude(), 0.0);
+        EXPECT_DOUBLE_EQ(frame->getpprOeOptpt()->maxMagnitude(), 0.0);
+        for (size_t i = 0; i < 3; ++i)
+            EXPECT_DOUBLE_EQ(frame->rOeO->at(i), support->rOmO->at(i));
+        EXPECT_GT(frame->getpAOept()->maxMagnitude(), 0.0);
+        if constexpr (std::is_same_v<decltype(frame), std::shared_ptr<EndFrameqt>>)
+            EXPECT_DOUBLE_EQ(frame->getpprOeOpEpt()->maxMagnitude(), 0.0);
+
+        frame->rmemBlks = translation;
+        frame->initializeGlobally(); frame->simUpdateAll();
+        for (size_t i = 0; i < 3; ++i) {
+            EXPECT_DOUBLE_EQ(frame->rmem->at(i), 0.25);
+            EXPECT_DOUBLE_EQ(frame->prmempt->at(i), 1.0);
+            EXPECT_DOUBLE_EQ(frame->pprmemptpt->at(i), 2.0);
+        }
+    };
+    for (bool runLocal : {true, false}) {
+        check(EndFramet::With("stationary"), fixed.get(), runLocal);
+        check(EndFrameqt::With("moving"), r.roller->getMarkerFrame(), runLocal);
+    }
+}
+
 TEST(EndFrameContract, CombinedPrescribedRotationPreservesOrdersAndTimeDerivatives) {
     Roller r; r.initialize();
     const std::array<std::array<size_t,3>,4> orders{{{1,2,3},{3,2,1},{2,3,1},{3,1,3}}};
@@ -3660,12 +3786,12 @@ TEST(EndFrameContract, CombinedPrescribedRotationPreservesOrdersAndTimeDerivativ
         angles->setRotOrder(order[0],order[1],order[2]);
         auto frame=EndFrameqt::With("combinedRotation");
         frame->setMarkerFrame(r.roller->getMarkerFrame());
-        frame->the1x2y3zBlks=legacyColumn ? EulerAngles<Symsptr>::With(expressions) : angles;
+        frame->eulerAnglesBlks=legacyColumn ? EulerAngles<Symsptr>::With(expressions) : angles;
         frame->initializeLocally(); frame->initializeGlobally();
-        if(!legacyColumn) EXPECT_EQ(frame->the1x2y3zBlks,angles);
-        ASSERT_TRUE(frame->pthe1x2y3zptBlks); ASSERT_TRUE(frame->ppthe1x2y3zptptBlks);
-        EXPECT_EQ(frame->pthe1x2y3zptBlks->aEulerAngles,frame->the1x2y3zBlks.get());
-        EXPECT_EQ(frame->ppthe1x2y3zptptBlks->aEulerAnglesDot,frame->pthe1x2y3zptBlks.get());
+        if(!legacyColumn) EXPECT_EQ(frame->eulerAnglesBlks,angles);
+        ASSERT_TRUE(frame->eulerAnglesDotBlks); ASSERT_TRUE(frame->eulerAnglesDDotBlks);
+        EXPECT_EQ(frame->eulerAnglesDotBlks->aEulerAngles,frame->eulerAnglesBlks.get());
+        EXPECT_EQ(frame->eulerAnglesDDotBlks->aEulerAnglesDot,frame->eulerAnglesDotBlks.get());
         // Independently form the ordered elementary rotations, without EulerAngles.
         auto reference=[&](double t) {
             const std::array<double,3> values{t,t*t,-0.4*t};
@@ -3690,10 +3816,10 @@ TEST(EndFrameContract, CombinedPrescribedRotationPreservesOrdersAndTimeDerivativ
                     (plus->at(i)->at(j)-2*center->at(i)->at(j)+minus->at(i)->at(j))/(h*h),2e-7);
             }
         }
-        frame->the1x2y3zBlks=EulerAngles<Symsptr>::With(3,Constant::With(0));
+        frame->eulerAnglesBlks=EulerAngles<Symsptr>::With(3,Constant::With(0));
         frame->initializeGlobally(); frame->simUpdateAll();
-        EXPECT_EQ(frame->pthe1x2y3zptBlks->aEulerAngles,frame->the1x2y3zBlks.get());
-        EXPECT_EQ(frame->ppthe1x2y3zptptBlks->aEulerAnglesDot,frame->pthe1x2y3zptBlks.get());
+        EXPECT_EQ(frame->eulerAnglesDotBlks->aEulerAngles,frame->eulerAnglesBlks.get());
+        EXPECT_EQ(frame->eulerAnglesDDotBlks->aEulerAnglesDot,frame->eulerAnglesDotBlks.get());
         EXPECT_DOUBLE_EQ(frame->getpAOept()->maxMagnitude(),0);
         EXPECT_DOUBLE_EQ(frame->getppAOeptpt()->maxMagnitude(),0);
     }
@@ -3712,12 +3838,12 @@ TEST(EndFrameContract, StationaryPrescribedRotationPreservesOrderAndDerivativeCh
             Symbolic::times(Constant::With(-0.4),r.system->time)}));
         angles->setRotOrder(order[0],order[1],order[2]);
         auto frame=EndFramet::With("stationaryRotation");
-        frame->setMarkerFrame(support.get()); frame->the1x2y3zBlks=angles;
+        frame->setMarkerFrame(support.get()); frame->eulerAnglesBlks=angles;
         frame->initializeLocally(); frame->initializeGlobally();
-        EXPECT_EQ(frame->the1x2y3zBlks,angles);
-        ASSERT_TRUE(frame->pthe1x2y3zptBlks); ASSERT_TRUE(frame->ppthe1x2y3zptptBlks);
-        EXPECT_EQ(frame->pthe1x2y3zptBlks->aEulerAngles,angles.get());
-        EXPECT_EQ(frame->ppthe1x2y3zptptBlks->aEulerAnglesDot,frame->pthe1x2y3zptBlks.get());
+        EXPECT_EQ(frame->eulerAnglesBlks,angles);
+        ASSERT_TRUE(frame->eulerAnglesDotBlks); ASSERT_TRUE(frame->eulerAnglesDDotBlks);
+        EXPECT_EQ(frame->eulerAnglesDotBlks->aEulerAngles,angles.get());
+        EXPECT_EQ(frame->eulerAnglesDDotBlks->aEulerAnglesDot,frame->eulerAnglesDotBlks.get());
         auto reference=[&](double t) {
             const std::array<double,3> values{t,t*t,-0.4*t};
             auto result=support->aAOm;
@@ -3742,10 +3868,10 @@ TEST(EndFrameContract, StationaryPrescribedRotationPreservesOrderAndDerivativeCh
             }
         }
         // Replacing the expressions rebuilds both observing links at global initialization.
-        frame->the1x2y3zBlks=EulerAngles<Symsptr>::With(3,Constant::With(0));
+        frame->eulerAnglesBlks=EulerAngles<Symsptr>::With(3,Constant::With(0));
         frame->initializeGlobally(); frame->simUpdateAll();
-        EXPECT_EQ(frame->pthe1x2y3zptBlks->aEulerAngles,frame->the1x2y3zBlks.get());
-        EXPECT_EQ(frame->ppthe1x2y3zptptBlks->aEulerAnglesDot,frame->pthe1x2y3zptBlks.get());
+        EXPECT_EQ(frame->eulerAnglesDotBlks->aEulerAngles,frame->eulerAnglesBlks.get());
+        EXPECT_EQ(frame->eulerAnglesDDotBlks->aEulerAnglesDot,frame->eulerAnglesDotBlks.get());
         EXPECT_DOUBLE_EQ(frame->getpAOept()->maxMagnitude(),0);
         EXPECT_DOUBLE_EQ(frame->getppAOeptpt()->maxMagnitude(),0);
     }
@@ -3767,7 +3893,7 @@ TEST(EndFrameContract, StationaryOrderedMotionThroughBothSystemTraversals) {
         auto frame=std::dynamic_pointer_cast<EndFramet>(support->endFrames->at(0));
         ASSERT_TRUE(frame); EXPECT_EQ(frame,original->endFramet);
         EXPECT_EQ(motion->geteFrmI(),frame);
-        EXPECT_EQ(frame->the1x2y3zBlks,motion->eulerAngleIJJBlks);
+        EXPECT_EQ(frame->eulerAnglesBlks,motion->eulerAngleIJJBlks);
         EXPECT_EQ(motion->constraints->size(),full ? 6u : 0u);
         size_t phaseIndex=0;
         for(auto phase : {&Item::prePosIC,&Item::postPosICIteration,&Item::preVelIC,
@@ -3826,7 +3952,7 @@ TEST(EndFrameContract, CombinedFrameServesBothMotionCallersThroughSystemLifecycl
         ASSERT_TRUE(frame); EXPECT_EQ(frame,original->endFrameqt);
         EXPECT_EQ(motion->geteFrmI(),frame);
         EXPECT_EQ(frame->rmemBlks,motion->dispIJIBlks);
-        EXPECT_EQ(frame->the1x2y3zBlks,motion->eulerAngleIJJBlks);
+        EXPECT_EQ(frame->eulerAnglesBlks,motion->eulerAngleIJJBlks);
         EXPECT_EQ(motion->constraints->size(),full ? 6u : 0u);
         auto dispatch=[&](void(Item::*phase)()) {
             auto send=[&](auto item) { ((*item).*phase)(); };
@@ -3868,7 +3994,7 @@ TEST(EndFrameContract, AngularVelocityDerivativesIncludePrescribedRotation) {
     auto prescribed=EndFrameqt::With("angularQT");
     auto ordered=EndFrameqt::With("angularQT2");
     for(auto frame : {prescribed,std::static_pointer_cast<EndFrameqt>(ordered)}) {
-        frame->setMarkerFrame(support.get()); frame->the1x2y3zBlks=rotation;
+        frame->setMarkerFrame(support.get()); frame->eulerAnglesBlks=rotation;
         frame->initializeLocally(); frame->initializeGlobally();
     }
     const auto original=body->qEState->copy(),rates=body->qEdotState->copy();
@@ -3986,11 +4112,11 @@ TEST(FrameHierarchy, OutputRestorationRefreshesParentsBeforeAllEndpointSpecializ
     auto prescribed=EndFrameqt::With("restoredQT");
     auto ordered=EndFrameqt::With("restoredQT2");
     for(auto frame : {prescribed,std::static_pointer_cast<EndFrameqt>(ordered)}) {
-        frame->rmemBlks=translation; frame->the1x2y3zBlks=rotation;
+        frame->rmemBlks=translation; frame->eulerAnglesBlks=rotation;
         moving->addEndFrame(frame);
     }
     auto stationary=EndFramet::With("restoredT");
-    stationary->rmemBlks=translation; stationary->the1x2y3zBlks=rotation;
+    stationary->rmemBlks=translation; stationary->eulerAnglesBlks=rotation;
     ground->addEndFrame(stationary);
     const std::array<std::shared_ptr<SpatialContainerFrame>,2> supports{system->asmFrame,body};
     for(auto support : supports) {
@@ -4285,12 +4411,12 @@ TEST(EndFrameContract, PrescribedFramesRefreshAnalyticTimeDerivativesAtEveryUpda
     rotation->at(0)=zero; rotation->at(1)=zero; rotation->at(2)=squared;
     auto stationary=EndFramet::With("stationary");
     stationary->setMarkerFrame(r.track->getMarkerFrame());
-    stationary->rmemBlks=translation; stationary->the1x2y3zBlks=rotation;
+    stationary->rmemBlks=translation; stationary->eulerAnglesBlks=rotation;
     auto moving=EndFrameqt::With("moving");
     auto ordered=EndFrameqt::With("ordered");
     for(auto frame : {moving,std::static_pointer_cast<EndFrameqt>(ordered)}) {
         frame->setMarkerFrame(r.roller->getMarkerFrame());
-        frame->rmemBlks=translation; frame->the1x2y3zBlks=rotation;
+        frame->rmemBlks=translation; frame->eulerAnglesBlks=rotation;
     }
     for(EndFrmsptr frame : {std::static_pointer_cast<EndFrame>(stationary),
                            std::static_pointer_cast<EndFrame>(moving),std::static_pointer_cast<EndFrame>(ordered)}) {
@@ -4446,8 +4572,8 @@ TEST(LocalDisplacementContract, PrescribedTranslationAndRotationRefreshAtEveryUp
         auto translation=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{cube,zero,zero});
         auto angles=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,time});
         if(auto frame=std::dynamic_pointer_cast<EndFrameqt>(i)) {
-            frame->rmemBlks=translation; frame->the1x2y3zBlks=EulerAngles<Symsptr>::With(angles);
-        } else { fixed->rmemBlks=translation; fixed->the1x2y3zBlks=EulerAngles<Symsptr>::With(angles); }
+            frame->rmemBlks=translation; frame->eulerAnglesBlks=EulerAngles<Symsptr>::With(angles);
+        } else { fixed->rmemBlks=translation; fixed->eulerAnglesBlks=EulerAngles<Symsptr>::With(angles); }
         i->initializeLocally(); i->initializeGlobally();
         auto d=DispIeJeKe::With(i,j,i); systemLifecycle(d,&Item::initializeGlobally);
         for(double t : {0.25,0.7,1.1}) {
@@ -4835,7 +4961,7 @@ TEST(DisplacementContract, SystemLifecycleRefreshesPrescribedMotionBeforeConsume
         iMarker->endFrames->push_back(i); kMarker->endFrames->push_back(k);
         auto time=f.system->time; auto zero=Constant::With(0); auto square=Symbolic::times(time,time);
         i->rmemBlks=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{square,zero,zero});
-        k->the1x2y3zBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,time}));
+        k->eulerAnglesBlks=EulerAngles<Symsptr>::With(std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{zero,zero,time}));
         auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
         auto client=DispCompiIeJeKe::With(i,j,k,0); client->owner=f.system.get();
         client->useUniqueDispIeJeO(); client->useUniqueDispIeJeKe();
@@ -7119,8 +7245,8 @@ TEST(IeDisplacement, PrescribedTranslationRotationAndMixedPartials) {
         auto time=f.system->time;
         auto translation=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{Symbolic::times(time,time),zero,zero});
         auto angles=std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{time,zero,time});
-        if(moving) {auto p=std::dynamic_pointer_cast<EndFrameqt>(i); p->rmemBlks=translation; p->the1x2y3zBlks=EulerAngles<Symsptr>::With(angles);}
-        else {auto p=std::dynamic_pointer_cast<EndFramet>(i); p->rmemBlks=translation; p->the1x2y3zBlks=EulerAngles<Symsptr>::With(angles);}
+        if(moving) {auto p=std::dynamic_pointer_cast<EndFrameqt>(i); p->rmemBlks=translation; p->eulerAnglesBlks=EulerAngles<Symsptr>::With(angles);}
+        else {auto p=std::dynamic_pointer_cast<EndFramet>(i); p->rmemBlks=translation; p->eulerAnglesBlks=EulerAngles<Symsptr>::With(angles);}
         i->initializeLocally(); i->initializeGlobally();
         auto j=f.frames[1]->getMarkerFrame()->endFrames->at(0);
         const std::array<FMatDsptr(KinematicVectorIeJe::*)(),4> first={&KinematicVectorIeJe::getpVectorpXI,&KinematicVectorIeJe::getpVectorpEI,&KinematicVectorIeJe::getpVectorpXJ,&KinematicVectorIeJe::getpVectorpEJ};
@@ -7516,10 +7642,10 @@ namespace {
             std::initializer_list<Symsptr>{angle,zero,angle});
         if (moving) {
             auto frame = std::dynamic_pointer_cast<EndFrameqt>(i);
-            frame->rmemBlks = translation; frame->the1x2y3zBlks = EulerAngles<Symsptr>::With(angles);
+            frame->rmemBlks = translation; frame->eulerAnglesBlks = EulerAngles<Symsptr>::With(angles);
         } else {
             auto frame = std::dynamic_pointer_cast<EndFramet>(i);
-            frame->rmemBlks = translation; frame->the1x2y3zBlks = EulerAngles<Symsptr>::With(angles);
+            frame->rmemBlks = translation; frame->eulerAnglesBlks = EulerAngles<Symsptr>::With(angles);
         }
         i->initializeLocally(); i->initializeGlobally();
         i->getMarkerFrame()->addEndFrame(i);
@@ -7618,8 +7744,8 @@ TEST(DirectionCosineConstraintContract, EssentialAtZeroTimeRateAndRejectsUnsuppo
         auto zero = Constant::With(0);
         auto angles = std::make_shared<FullColumn<Symsptr>>(std::initializer_list<Symsptr>{
             zero,zero,Symbolic::times(f.system->time,f.system->time)});
-        if (moving) std::static_pointer_cast<EndFrameqt>(i)->the1x2y3zBlks = EulerAngles<Symsptr>::With(angles);
-        else std::static_pointer_cast<EndFramet>(i)->the1x2y3zBlks = EulerAngles<Symsptr>::With(angles);
+        if (moving) std::static_pointer_cast<EndFrameqt>(i)->eulerAnglesBlks = EulerAngles<Symsptr>::With(angles);
+        else std::static_pointer_cast<EndFramet>(i)->eulerAnglesBlks = EulerAngles<Symsptr>::With(angles);
         i->initializeGlobally();
         for (auto part : f.parts) { part->setqE(col({0,0,0,1})); part->setqsudot(FullColumn<double>::With(24,0)); }
         f.system->mbdTimeValue(0);

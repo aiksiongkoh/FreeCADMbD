@@ -26,6 +26,16 @@ namespace MbD {
 
         void calc() override;
 
+        std::shared_ptr<FullVector<T>> clonesptr() override {
+            this->template requireCloneType<EulerAngleszxz<T>>();
+            auto clone = std::make_shared<EulerAngleszxz<T>>(*this);
+            clone->phiA = this->copyMatrixCache(phiA);
+            clone->theA = this->copyMatrixCache(theA);
+            clone->psiA = this->copyMatrixCache(psiA);
+            clone->aA = this->copyMatrixCache(aA);
+            return clone;
+        }
+
         FMatDsptr phiA, theA, psiA, aA;
     };
 
@@ -49,6 +59,10 @@ namespace MbD {
     template<typename T>
     inline void EulerAngleszxz<T>::calc()
     {
+        this->requireComponents(3);
+        this->requireCache(phiA);
+        this->requireCache(theA);
+        this->requireCache(psiA);
         //double zero = 0.0;
         double phi = this->at(0);
         double sphi = sin(phi);

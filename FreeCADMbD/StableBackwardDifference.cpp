@@ -107,7 +107,7 @@ FColDsptr StableBackwardDifference::derivativepresentpast(size_t deriv, FColDspt
     //"Answer ith derivative given present value and past values."
 
     if (deriv == 0) {
-        return std::static_pointer_cast<FullColumn<double>>(y->clonesptr());
+        return y->copyComponents();
     }
     else {
         if (deriv <= order) {

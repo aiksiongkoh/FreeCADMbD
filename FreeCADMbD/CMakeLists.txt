@@ -486,6 +486,7 @@ set(FREECADMBD_HEADERS
 		ArcTan2.h
 		Arguments.h
 		Array.h
+		ArrayComponent.h
 		ASMTAllowRotation.h
 		ASMTAngleIJ.h
 		ASMTAngleIJz.h
@@ -839,6 +840,7 @@ set(FREECADMBD_HEADERS
 		RotationLimitIJ.h
 		RowTypeMatrix.h
 		ScalarNewtonRaphson.h
+		ScaledSumOfSquares.h
 		ScrewConstraintIeJe.h
 		ScrewJoint.h
 		SimulationStoppingError.h

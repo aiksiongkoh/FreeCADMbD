@@ -450,3 +450,323 @@ initialization before derivative evaluation. Translation is unchanged.
 The obsolete `EndFrameqt2` class and `initEndFrameqt2()` construction messages
 are removed; moving-frame callers
 use `EndFrameqt` and `initEndFrameqt()`.
+
+## Array numerical contracts
+
+`Array<T>` owns ordered storage and element-access, element-copying, construction,
+and output messages. It does not promise numerical operations on arbitrary `T`.
+Element and matrix value copies accept read-only sources. CSV output is also
+available through const references, including base views of row matrices.
+Storage and copying do not require a stream insertion operator. Trying to
+write a component without one raises `SimulationStoppingError`.
+
+Vector range construction through `Array`, `FullVector`, `FullRow`, and
+`FullColumn` accepts mutable and const iterators, copying the half-open range
+into independent component storage. The row range factory has the same behavior.
+The existing single-inheritance hierarchy is retained. `FullVector<T>` and
+`DiagonalMatrix<T>` own their scalar numerical messages; `RowTypeMatrix<RowPtr>`
+owns matrix norm/count dispatch and delegates zero queries to its rows. Concrete
+full and sparse matrices scale scalar entries through their rows, preserving row
+identity. `atitimes(i, factor)` scales a component for vectors/diagonals and a row
+for row-based matrices.
+
+`DiagonalMatrix<double>::Identity3by3` and `Identity4by4` are shared constants.
+Both the pointers and the matrices are immutable. Sparse assembly reads these
+matrices directly. Use `identity->times(1.0)` for an independent writable copy.
+
+Whole-matrix scaling (including negation) sends the scaling message once to each
+distinct row object, even when several row positions share it. Row pointers and
+external sharing are preserved; explicit single-row scaling still acts on that
+row object and is therefore visible through every reference to it.
+
+`RowTypeMatrix<RowPtr>` is abstract. The concrete dense and sparse classes
+implement `zeroSelf()`, `sumOfSquares()` and `maxMagnitude()`. The intermediate
+class protects its constructors and the inherited array factory. Use
+`FullMatrix<T>::With(...)` for dense matrices and the `SparseMatrix<double>`
+constructors for sparse matrices.
+
+Whole-matrix numerical operations require populated rows of equal logical width.
+Sparse rows also check that the largest stored index is within the logical width,
+including when the stored value is zero. Structural failures raise
+`SimulationStoppingError` before whole-matrix mutation. Row access and block
+assembly check participating storage so other rows may still be under construction.
+`ncol()` remains a width query based on the first row or the stored empty width.
+Public container edits can still invalidate the matrix between calls.
+
+Dense row and matrix products validate operand shapes and sparse indices at
+the public entry point. Private row operations reuse those checks for the
+duration of the call. They accumulate terms in the original order and keep
+explicit sparse entries even when their contributions cancel. Operations
+that produce new dense rows allocate the result's row slots once and fill
+each slot independently. A zero-row result retains its logical width.
+
+`FullColumn<T>::simplified()` returns a new plain column. Double values
+are copied. For pointer components whose `simplified()` returns a compatible
+component, it checks for missing inputs before dispatch and rejects missing
+results. Symbolic expressions retain their own simplification and live-variable
+sharing rules. Unsupported component protocols raise `SimulationStoppingError`.
+
+### Double-only floating-point storage and algebra
+
+| Representation | Storage | Numerical contract |
+| --- | --- | --- |
+| `Array<T>` | Ordered storage, access, assignment, ranges, copying, swapping and output | No numerical messages |
+| `FullVector<T>`, `FullRow<T>`, `FullColumn<T>` | Component copies, cloning, exact ordering, counts and transposition | Scalar arithmetic requires `double` |
+| Dense and diagonal matrices, sparse vectors, rows and columns | Storage access, copying and structural operations remain available | Scalar arithmetic requires `double`, including through row-matrix views |
+| `SparseMatrix<T>` | Only `double` can be instantiated | Double precision |
+| Euler objects | Other built-in arithmetic types are rejected at instantiation | Double and existing symbolic angle representations |
+
+The only floating-point component type is `double`. Instantiating a container
+with `float` or `long double` fails at compile time, even for empty storage or
+copying. `Array<T>` and `SparseVector<T>` enforce this through
+`detail::StorageComponent`. `FullMatrix<T>` checks its scalar type separately
+because its array stores row pointers. Ordinary C++ conversions to a `double`
+function argument still apply.
+
+Storage-only arithmetic types include `size_t`, signed and unsigned integers
+and `bool`.
+Production integral rows/columns carry permutations and equation indices, not
+integer linear algebra. `copy()` and `copyComponents()` copy component storage;
+pointer components retain their existing sharing semantics. `isIncreasing()`
+performs exact storage ordering, while tolerance-based ordering is numerical.
+
+Existing virtual numerical messages cannot have C++20 requires clauses. They
+remain callable through the vector/row-matrix interfaces but throw
+`SimulationStoppingError` for storage-only components, including empty containers.
+`numberOfElements()` is a storage count and remains available. There is no new
+inheritance branch or class specialization. Nonvirtual messages use constraints
+in both their declarations and definitions; derived messages cannot re-expose
+numerical operations hidden in an ancestor.
+
+Scalar scaling and tolerance comparison require `double`. The shared
+`detail::AlgebraComponent` concept also admits object components for messages
+that support delegation. Symbolic and nested objects retain their existing
+per-message protocols and unsupported-operation behavior.
+
+### Numerical boundaries and shared rows
+
+Length, normalization, sum of squares and RMS use a double-precision scaled
+sum-of-squares object.
+Rows contribute their stored scalar values to the same accumulator, so matrices
+do not round intermediate row RMS values. RMS retains logical diagonal/sparse
+zeros in its count. Ordinary inputs retain direct sum-of-squares arithmetic and
+its established rounding when every nonzero square is normal and the sum is
+finite. Extreme inputs use the scaled representation. Normalization checks the
+complete input before mutation; its scaled path divides by the scale before the
+scaled norm, avoiding an overflowing reciprocal.
+For a nonzero row whose squared norm rounds to zero or a subnormal value,
+matrix sums of squares accumulate the components across rows before rounding.
+This preserves contributions smaller than the least positive double.
+NaN components cause `SimulationStoppingError` in magnitude, sum-of-squares and
+norm queries. Dense and sparse matrix queries propagate their row errors. Sparse
+conditioning rejects NaN entries, NaN scaling/tolerance parameters and NaN scaled
+results instead of silently dropping them; the source remains unchanged on failure.
+Diagnostics identify the operation and the component index where available.
+Infinity still propagates through norm/magnitude queries; normalization rejects
+nonfinite or zero vectors. Existing empty-input norm behavior is retained.
+
+`FullMatrix::eulerAngles()` returns canonical XYZ components for
+`Rx(x)*Ry(y)*Rz(z)`, sharing the Bryant conversion implementation.
+`eulerAngleszxz()` explicitly returns ZXZ components for `Rz(phi)*Rx(theta)*Rz(psi)`
+with theta in `[0,pi]`. At XYZ gimbal lock, Z is chosen as zero; at ZXZ singularities,
+psi is chosen as zero. These representatives reconstruct the input rotation.
+The allow-Z constraint takes the canonical XYZ Z component directly. Conversion
+boundaries require populated 3-by-3 matrices and inspect every component for NaN
+or infinity before selecting any extraction branch. Rejected conversions throw
+`SimulationStoppingError` identifying the row and column. Axis-angle construction requires a
+nonnull three-component axis and normalizes a local component copy.
+
+Block writes validate dimensions and row aliases before mutation. Touched rows
+must be populated, distinct and unshared with other rows of the same destination.
+Dense and sparse block addition reject cross-row source overlap; same-position
+self-addition is allowed. Identity assignment, triangular symmetrization and
+multi-row column writes use the same destination-row checks. Explicit single-row
+messages retain their shared-row visibility. Sparse clone ownership remains the
+existing row-reference copy; this change does not establish a deep graph clone.
+
+Sparse default construction has logical dimension zero; list construction infers
+one past the largest stored index. Sparse matrix lists use the largest inferred
+column count for every row, including implicit zeros. Explicit size construction
+retains trailing zero dimensions. Entries require exactly an index and a value;
+indices must be nonnegative, integral, finite and leave room for their dimension.
+Matrix logical element counts are checked before multiplication can overflow.
+SparseVector has a virtual destructor for ownership through its polymorphic base;
+dependent binaries must be rebuilt. Dense-row/sparse-matrix multiplication uses
+dimension-checked sparse-row accumulation. Generic Array printing uses the full
+implementation-provided type name without fixed prefix offsets.
+
+Standalone sparse vectors and rows check stored indices before numerical
+operations, conditioning and CSV conversion. Direct map mutation remains
+available for construction and repair.
+
+Symbolic and nested full-vector zero queries delegate to their nonnull elements;
+sparse zero queries inspect stored values, allowing explicit zeros and treating
+missing entries as zero. Matrix messages require populated rows as before.
+Dense double components support norms, zeroing, scaling and scalar
+arithmetic. In-place row and column addition and subtraction delegate to nested
+objects only after checking participating pointers. These shallow checks do
+not roll back exceptions raised inside a nested component. RMS
+counts logical scalar entries, including implicit diagonal/sparse zeros. Diagonal
+scalar-target comparisons continue to compare stored diagonal entries only.
+The existing empty-input norm behavior and copy semantics are unchanged.
+
+Clients needing numerical messages must use a numerical branch rather than an
+`Array<T>` reference. This changes the public template interface and virtual
+tables; dependent code must be rebuilt. No common numerical base or additional
+inheritance is introduced.
+
+Array copying uses two distinct messages. `Array<T>::copyElementsFrom()` assigns
+stored elements into an existing destination prefix without resizing; pointer
+elements are shared. `RowTypeMatrix<RowPtr>::copyValuesFrom()` assigns source row
+elements into existing destination rows, preserving destination row identity and
+dimensions. Row elements that are themselves pointers are still shared, not
+recursively cloned. Both operations require nonnull sources, and sufficient
+destination storage; matrix value copying also requires nonnull rows. Destination
+elements outside the copied source prefix retain their values.
+
+Matrix value copying checks all copied row dimensions and aliases before writing.
+Copied destination rows must be distinct from one another and from trailing
+destination rows. A source row may be the corresponding destination row, allowing
+self-copy, but cross-row source/destination overlap is rejected with
+`SimulationStoppingError`. Disjoint destinations may copy repeated source rows.
+Rejected dimensions, null copied rows, or aliases leave destination values intact.
+
+`FullMatrix<T>::equalSelfPlus()` and `equalSelfMinus()` likewise reject repeated
+destination rows and cross-row source/destination overlap before writing. They
+allow same-index row sharing, including self-addition and self-subtraction, and
+repeated source rows when destinations are independent. They retain the existing
+destination-sized operation: unused source rows and trailing source components
+are ignored. Null matrices/participating rows or insufficient source dimensions
+throw `SimulationStoppingError` before changing destination values. These checks
+concern row storage; pointer-valued components retain their existing delegated
+arithmetic and ownership contracts.
+
+The value-copy message is available only for rows implementing the element-copy
+protocol (currently full rows). Sparse matrices support explicit row-reference
+copying through `copyElementsFrom()`; sparse value copying is not implemented.
+The ambiguous `copyFrom()` name is removed: array/vector callers migrate to
+`copyElementsFrom()`, and dense matrix value-copy callers to `copyValuesFrom()`.
+These nonvirtual messages have the same meaning through concrete and base views.
+
+`FullVector<T>::clonesptr()` is virtual and returns a common
+`shared_ptr<FullVector<T>>` throughout the vector/Euler branch. Overrides preserve
+the concrete type and copy the object's current state without initialization,
+calculation, or dependency updates. Every concrete vector/Euler type implements
+the message. An inherited implementation rejects an unhandled dynamic subtype
+instead of slicing it; a new subtype must provide its own override.
+
+Euler clones duplicate rotation order and mutable numerical caches, including
+matrix rows and matrices held in columns. Null and partially allocated caches
+remain in that state. Symbolic component expressions and upstream Euler
+dependencies retain their original identities. Shared predecessor links remain
+shared and raw predecessor links remain observing: their existing lifetime and
+update preconditions still apply. Cloning one derivative does not clone or rebind
+an entire derivative chain. It does not recursively clone pointer-valued vector
+components either.
+
+`copyComponents()` deliberately extracts values into a plain full vector, row,
+or column according to the receiver's static interface. It duplicates component
+storage and shares pointer-valued components, without Euler-specific state.
+Zero-order numerical differentiation uses this message. Existing row/column
+`copy()` messages also remain component copies. Callers needing a complete
+object use `clonesptr()` and cast its common return type when a more specific
+interface is required. The new virtual contract requires dependent code to rebuild.
+
+`EulerAngles<T>` explicit count/list construction and column conversion require
+exactly three components; null column conversion is rejected. Both
+`EulerAngles<T>::differentiateWRT()` and `EulerAnglesDot<T>::differentiateWRT()`
+check the current component count before creating derivative output or invoking
+any component's differentiation message. Invalid dimensions throw
+`SimulationStoppingError` in Release and Debug. Restoring three valid components
+allows differentiation again. Public vector mutation remains available, so these
+boundary checks do not establish a globally enforced fixed-size invariant.
+
+All nine Euler calculation boundaries reject a current component count other
+than three for angles/rates/accelerations or four for parameters/rates/accelerations.
+Quaternion count constructors reject invalid dimensions before allocating storage;
+list constructors reject invalid list lengths. Parameter conditioning and its
+low-level calculations check the four-component dimension as well. Derivative
+calculations check that predecessor objects exist and have the required dimension.
+Public vector resizing remains available, but calculation cannot silently ignore
+additional components. Restoring the required dimension permits calculation again.
+
+Euler calculation checks finite numerical components and the presence of
+symbolic components before use. Ordered rotations require three axis indices
+in the range 1 through 3 and support repeated axes. Symbolic differentiation
+checks for missing terms before calling any component. Direct construction
+may leave rotation order or numerical caches uninitialized. Use the concrete
+factory or call `initialize()` before calculation. Calculations that write
+fixed-size caches check the required matrix dimensions and row pointers.
+Cloning remains independent of initialization. ZXZ derivatives still consume
+current predecessor rotations and rates without recalculating them.
+
+The quaternion rotation Hessian acts on a three-component vector or a
+three-by-N matrix. Its sixteen matrix blocks each have three rows and N
+columns, including the zero-width case. Derivatives of B and C contract
+with four-component columns and their transposes with three-component columns.
+
+`EulerParametersDDot::alpOpO()` differentiates the existing world-frame angular
+velocity expression: `2*(B(q)*q_ddot + B(q_dot)*q_dot)`. Like the low-level
+parameter derivative calculations, it requires current predecessor caches and
+does not update them. `EulerAnglesDDot::calc()` fills world/reference acceleration
+`alpF = axial(skew(A_ddot*A^T))` and local acceleration `alpf = A^T*alpF`, together
+with the rotation derivative caches. These formulas assume the existing rotation
+and derivative lifecycle contracts.
+
+Dense vector dot products, row/column products, row/matrix and matrix products,
+diagonal products and sparse row/matrix column products require matching contracted
+dimensions, independently of whether sparse entries happen to be absent. Empty
+scalar dot products return zero. Sparse write messages check the logical dimension,
+and sparse sums require equal dimensions and valid stored indices. Public map
+mutation can still bypass these messages; this is not an encapsulation redesign.
+
+Row-based matrices retain an explicit column count for zero-row shapes constructed
+as `0-by-N`. Nonempty matrices continue to derive their width from their rows.
+Copies and dense transpose/scaling/arithmetic preserve empty shapes, including
+`M-by-0` transpose to `0-by-M`; logical element counts are zero and empty RMS is
+NaN, matching the vector empty-RMS convention. The added base state requires
+dependent binaries to rebuild. Public vector mutation does not maintain a global
+rectangular-storage invariant.
+
+Tolerant ordering accepts empty vectors as ordered, requires finite nonnegative
+tolerance and rejects every NaN component before making an ordering decision.
+Dense and sparse conditioning require a finite nonnegative tolerance, including
+when a vector derives the tolerance from its largest magnitude. Conditioning
+retains entries at the threshold. Direct dense conditioning rejects NaN entries
+before mutation. Matrix conditioning checks all participating rows before
+changing any row.
+
+For square double matrices, exact diagonality uses the same test as relative
+diagonality with a zero ratio. A NaN entry raises `SimulationStoppingError` and
+an infinite entry makes the test return false. For finite entries, the largest
+off-diagonal magnitude must be at most the ratio times the largest magnitude
+in the matrix. Comparing normalized fractions with a fused multiply-add avoids
+rounding the threshold up to a nearby entry, even for subnormal magnitudes.
+
+`EulerArray<T>` is an abstract intermediate class. Its protected constructors
+serve derived Euler types; calculation and complete-object cloning are pure
+virtual messages implemented by each concrete specialization. It has no public
+factory, and inherited `FullColumn` factories are protected to prevent them
+returning a plain column under the abstract class's name. Clients needing only
+component storage construct a `FullColumn<T>`; clients needing Euler calculations
+construct an appropriate concrete Euler type. The existing hierarchy and cache
+copying helpers remain unchanged.
+
+Array prefix copies and subrange reads check both the source and the available
+range before assignment. Vector, row, column and diagonal block updates apply
+the same checks. An invalid range or missing source raises
+`SimulationStoppingError` before the first write. This guarantee covers
+storage bounds and does not roll back exceptions from component operations.
+
+Scalar row and column dot products delegate to the vector contract. For a
+series of columns, the coefficients select a prefix of the available history.
+Participating columns must exist and have equal lengths. The result is a new
+`FullColumn<T>` returned through the existing vector interface, as required by
+the difference operators. An empty series with no coefficients yields an empty
+column. With no coefficients and a nonempty series, the first column supplies
+the length of the zero result.
+
+`FullMatrix<double>::timesSparseMatrix()` delegates each dense row product to
+`FullRow<double>` and owns the resulting independent sparse rows. The result
+retains the sparse operand's width even when there are no output rows.
+Column-wise cross products require three rows in either operand order.

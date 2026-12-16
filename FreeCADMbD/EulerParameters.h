@@ -25,15 +25,20 @@ namespace MbD {
         //aA aB aC pApE
     public:
         EulerParameters() : EulerArray<T>(4) {}
-        EulerParameters(size_t count) : EulerArray<T>(count) {}
-        EulerParameters(size_t count, const T& value) : EulerArray<T>(count, value) {}
-        EulerParameters(std::initializer_list<T> list) : EulerArray<T>{ list } {}
+        EulerParameters(size_t count) : EulerArray<T>(EulerArray<T>::checkedCount(count, 4)) {}
+        EulerParameters(size_t count, const T& value) : EulerArray<T>(EulerArray<T>::checkedCount(count, 4), value) {}
+        EulerParameters(std::initializer_list<T> list) : EulerArray<T>{ list } { this->checkedCount(list.size(), 4); }
         EulerParameters(FColDsptr axis, double theta) : EulerArray<T>(4) {
+            if (!axis || axis->size() != 3)
+                throw SimulationStoppingError("An axis-angle rotation requires exactly three axis components.");
+            if (!std::isfinite(theta))
+                throw SimulationStoppingError("Axis-angle rotation requires a finite angle.");
             auto halfTheta = theta / 2.0;
             auto sinHalfTheta = std::sin(halfTheta);
             auto cosHalfTheta = std::cos(halfTheta);
-            axis->normalizeSelf();
-            this->atiputFullColumn(0, axis->times(sinHalfTheta));
+            auto unitAxis = axis->copyComponents();
+            unitAxis->normalizeSelf();
+            this->atiputFullColumn(0, unitAxis->times(sinHalfTheta));
             this->atiput(3, cosHalfTheta);
             conditionSelf();
             initialize();
@@ -55,6 +60,16 @@ namespace MbD {
 
 
         void calc() override;
+
+        std::shared_ptr<FullVector<T>> clonesptr() override {
+            this->template requireCloneType<EulerParameters<T>>();
+            auto clone = std::make_shared<EulerParameters<T>>(*this);
+            clone->aA = this->copyMatrixCache(aA);
+            clone->aB = this->copyMatrixCache(aB);
+            clone->aC = this->copyMatrixCache(aC);
+            clone->pApE = this->copyMatrixColumnCache(pApE);
+            return clone;
+        }
         void calcABC();
         void calcpApE();
         void conditionSelf() override;
@@ -92,9 +107,8 @@ namespace MbD {
     template<typename T>
     inline std::shared_ptr<EulerParameters<T>> EulerParameters<T>::With(FColDsptr axis, double theta)
     {
-        auto inst = std::make_shared<EulerParameters<T>>(axis, theta);
-        inst->initialize();
-        return inst;
+        // The axis-angle constructor initializes and calculates all caches.
+        return std::make_shared<EulerParameters<T>>(axis, theta);
     }
 
     template<>
@@ -113,6 +127,8 @@ namespace MbD {
     template<>
     inline FMatFColDsptr EulerParameters<double>::ppApEpEtimesColumn(FColDsptr col)
     {
+        if (!col || col->size() != 3)
+            throw SimulationStoppingError("Rotation Hessian requires a three-component column.");
         double a2c0 = 2 * col->at(0);
         double a2c1 = 2 * col->at(1);
         double a2c2 = 2 * col->at(2);
@@ -156,7 +172,8 @@ namespace MbD {
     template<typename T>
     inline FMatDsptr EulerParameters<T>::pBpEtimesColumn(FullColumn<double>* col)
     {
-        //"col size = 4."
+        if (!col || col->size() != 4)
+            throw SimulationStoppingError("B derivative requires a four-component column.");
         auto c0 = col->at(0);
         auto c1 = col->at(1);
         auto c2 = col->at(2);
@@ -192,7 +209,8 @@ namespace MbD {
     template<typename T>
     inline FMatDsptr EulerParameters<T>::pBTpEtimesColumn(FColDsptr col)
     {
-        //"col size = 3."
+        if (!col || col->size() != 3)
+            throw SimulationStoppingError("Transposed B derivative requires a three-component column.");
         auto c0 = col->at(0);
         auto c1 = col->at(1);
         auto c2 = col->at(2);
@@ -226,7 +244,8 @@ namespace MbD {
     template<>
     inline FMatDsptr EulerParameters<double>::pCpEtimesColumn(FColDsptr col)
     {
-        //"col size = 4."
+        if (!col || col->size() != 4)
+            throw SimulationStoppingError("C derivative requires a four-component column.");
         auto c0 = col->at(0);
         auto c1 = col->at(1);
         auto c2 = col->at(2);
@@ -256,7 +275,8 @@ namespace MbD {
     template<typename T>
     inline FMatDsptr EulerParameters<T>::pCTpEtimesColumn(FColDsptr col)
     {
-        //"col size = 3."
+        if (!col || col->size() != 3)
+            throw SimulationStoppingError("Transposed C derivative requires a three-component column.");
         auto c0 = col->at(0);
         auto c1 = col->at(1);
         auto c2 = col->at(2);
@@ -290,13 +310,20 @@ namespace MbD {
     template<>
     inline FMatFMatDsptr EulerParameters<double>::ppApEpEtimesMatrix(FMatDsptr mat)
     {
+        if (!mat || mat->nrow() != 3)
+            throw SimulationStoppingError("Rotation Hessian requires a three-row matrix.");
+        const auto columns = mat->ncol();
+        for (const auto& row : *mat) {
+            if (!row || row->size() != columns)
+                throw SimulationStoppingError("Rotation Hessian requires populated rectangular rows.");
+        }
         FRowDsptr a2m0 = mat->at(0)->times(2.0);
         FRowDsptr a2m1 = mat->at(1)->times(2.0);
         FRowDsptr a2m2 = mat->at(2)->times(2.0);
         FRowDsptr m2m0 = a2m0->negated();
         FRowDsptr m2m1 = a2m1->negated();
         FRowDsptr m2m2 = a2m2->negated();
-        FRowDsptr zero = FullRow<double>::With(3, 0.0);
+        FRowDsptr zero = FullRow<double>::With(columns, 0.0);
         auto mat00 = FullMatrix<double>::With(ListFRD{ a2m0, m2m1, m2m2 });
         auto mat01 = FullMatrix<double>::With(ListFRD{ a2m1, a2m0, zero });
         auto mat02 = FullMatrix<double>::With(ListFRD{ a2m2, zero, a2m0 });
@@ -334,6 +361,8 @@ namespace MbD {
     template<typename T>
     inline void EulerParameters<T>::calc()
     {
+        this->requireComponents(4);
+        this->requireParameterPartials(pApE);
         calcABC();
         calcpApE();
     }
@@ -341,6 +370,9 @@ namespace MbD {
     template<>
     inline void EulerParameters<double>::calcABC()
     {
+        this->requireComponents(4);
+        this->requireCache(aB, 4);
+        this->requireCache(aC, 4);
         double aE0 = this->at(0);
         double aE1 = this->at(1);
         double aE2 = this->at(2);
@@ -387,6 +419,8 @@ namespace MbD {
     template<>
     inline void EulerParameters<double>::calcpApE()
     {
+        this->requireComponents(4);
+        this->requireParameterPartials(pApE);
         double a2E0 = 2.0 * (this->at(0));
         double a2E1 = 2.0 * (this->at(1));
         double a2E2 = 2.0 * (this->at(2));
@@ -457,6 +491,7 @@ namespace MbD {
     template<typename T>
     inline void EulerParameters<T>::conditionSelf()
     {
+        this->requireComponents(4);
         EulerArray<T>::conditionSelf();
         this->normalizeSelf();
     }

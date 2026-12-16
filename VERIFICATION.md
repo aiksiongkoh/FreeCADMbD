@@ -388,3 +388,186 @@ quadratic Z rotation and its time derivatives.
 
 Verify the same typed derivative links and their reconstruction for `EndFrameqt`,
 while retaining its body-coordinate and mixed coordinate/time derivative checks.
+
+## Array numerical contracts
+
+Exercise all three angle extraction entry points and quaternion extraction with
+NaN and infinity in every matrix position, including entries unused by singular
+branches. Require `SimulationStoppingError` before any valid-looking output.
+Reject invalid quaternion constructor counts (including size_t maximum) before
+allocation and invalid lists. Resize all nine Euler representations through the
+public vector base and require calculation rejection for shorter/longer storage;
+check missing predecessor rejection, parameter conditioning preservation and
+recovery after restoring the dimension.
+
+Check dense, diagonal and sparse product dimension mismatches in both directions,
+including sparse rows whose only stored entries fit the smaller input. Verify
+rectangular products against explicit scalar results and empty dot products against
+zero. Reject out-of-range sparse writes and incompatible/corrupt sparse sums while
+preserving inputs. Exercise 0-by-N and M-by-0 construction, count, RMS, transpose,
+copy, scaling and compatible empty products; zero-row sparse clones retain width.
+Check that row and matrix product entry points reject malformed right operands
+even for zero output rows. Verify independent output rows for shared inputs
+and inspect sparse keys after cancellation and multiplication by zero.
+
+Check tolerant ordering with empty input, NaN in all component positions, invalid
+tolerances and finite permitted/rejected reversals. Dense conditioning with a late
+NaN must preserve earlier components and matrix rows; invalid tolerance must also
+be rejected on empty input. Check negative and nonfinite thresholds on dense
+and sparse inputs and verify that values at the threshold survive filtering.
+Exercise exact and relative diagonality with nonfinite entries, subnormal
+values and adjacent doubles around an exactly representable threshold.
+Include a product that rounds upward to the off-diagonal value while its
+exact value remains strictly below it.
+
+Verify quaternion angular acceleration with analytic quadratic single-axis motion
+and independently differentiated qx(x(t))*qy(y(t)), including its world-frame
+moving-axis term. Verify Euler reference/local angular acceleration against an
+independent Rx(x(t))*Ry(y(t)) moving-axis formula and elementary inverse rotations.
+
+Verify norm queries and normalization with huge finite values, tiny normal and
+subnormal values, zeros and nonfinite inputs. Check RMS against analytic scalar
+values across vector, diagonal, dense and sparse storage, including implicit
+zeros. Failed normalization must preserve input values.
+
+NaN input must raise `SimulationStoppingError` in magnitude, norm and
+sum-of-squares queries across dense vectors, diagonal matrices and sparse
+representations, including matrix and vector base views. Check NaN at different
+indices and after infinity, and require a diagnostic mentioning NaN. Sparse
+conditioning must reject NaN entries/parameters and generated NaN (zero times
+infinity), preserving the source. Keep finite filtering/scaling and infinity
+behavior unchanged. Exercise the Markowitz, fast Markowitz and precise sparse
+solvers with NaN matrix entries, then verify recovery against an analytic diagonal
+system without changing the original matrix/RHS during the rejected solve.
+
+Reconstruct independently calculated XYZ and ZXZ rotations from their extracted
+angles across general, singular and near-singular cases. Include pure Z rotation
+and angles outside canonical ranges. Exercise canonical XYZ initial-angle capture
+through both allow-Z frame variants with independent expected components.
+
+Check diagonality beyond dimension three. Reject invalid axis dimensions before
+normalization and preserve caller-owned axes. Check sparse default/list dimensions,
+matrix-wide inferred columns, malformed indices/pairs and dimension overflow.
+Exercise derived destruction through a sparse base owner and direct dense-row by
+sparse-matrix products against analytic rectangular results.
+
+Block arithmetic, identity, symmetrization and column writes must reject repeated
+destination rows, outside-block aliases and cross-row source overlap before any
+mutation. Include dense and sparse assembly, valid self-addition, transposed blocks
+and late dimension failures. Generic printing must work for short derived names.
+
+Instantiate range constructors for `Array`, `FullVector`, `FullRow`, and
+`FullColumn`, plus the row range factory, using both mutable and const iterators.
+Verify copied values, half-open subranges, empty ranges, and independent storage
+under source and destination mutation.
+
+Compile-check that general `Array<T>` storage does not advertise numerical
+messages and pointer-valued blocks do not advertise scalar scaling/comparison.
+Check vector, diagonal, dense and sparse operations against explicit scalar
+results, including RMS over logical dimensions. Exercise vector and matrix
+branch references to verify norm/zeroing dispatch. Matrix negation and row scaling
+must preserve dimensions, row identity and implicit sparse entries. Check explicit
+stored zeros and NaN in sparse zero queries, symbolic and nested zero delegation,
+and inherited Euler-vector numerical messages. Retain storage-copy behavior and
+the existing frame, solver, force and simulation regressions.
+
+Use independent compile-failure probes for `float` and `long double` storage
+in Array, dense and sparse vectors, rows, columns, matrices, diagonal matrices
+and Euler objects. Require the component diagnostic on instantiation without
+calling arithmetic. Compile-check that representations supporting integral
+indices expose storage but reject nonvirtual numerical messages,
+including derived-class arithmetic, dot products, norms, scaling, comparison,
+normalization and tolerant ordering. Include `size_t`, signed integers and `bool`.
+Integral, `float` and `long double` Euler instantiations must fail with the component-policy diagnostic.
+SparseMatrix instantiation must reject every component type except `double`,
+including `float`, `long double`, integral types and symbolic components. Check
+the component-policy diagnostic in compile-failure probes and retain the existing
+double sparse-matrix construction, arithmetic, solver and simulation regressions.
+Sparse vector/row index storage remains supported.
+Check virtual numerical rejection through vector and row-matrix base references,
+without changing stored values. Storage counts remain available.
+
+Exercise solver-style permutations, range construction, exact ordering, component
+copying, cloning, transposition and output with integral rows/columns. Copies must
+retain independent component storage. Verify boolean swaps materialize values.
+Keep positive double, symbolic and nested-object interface checks and the full
+solver/simulation regressions. Integer numerical-algebra probes are deliberately
+replaced by rejection tests; they are not supported production operations.
+
+Check copying through concrete and base views: `copyElementsFrom()` must share
+pointer elements, while dense `copyValuesFrom()` must preserve destination row
+identity and copy scalar values independently of source rows. Verify self-copy,
+unchanged destination dimensions and trailing elements, and mutations in both
+directions after copying. Check sparse row-reference copying, and compile-check
+that the obsolete `copyFrom()` name and unsupported sparse value copy are absent.
+
+Exercise repeated dense and sparse row pointers under whole-matrix scaling and
+negation against explicit scalar results: each distinct row changes once, with
+row identity, dimensions, and sparse storage preserved. Reject cross-row overlap,
+repeated copied destination rows, and copied/trailing row aliases before any write.
+Check same-index overlap and repeated source rows with independent destinations.
+Late dimension/null-row failures must also leave earlier destination rows intact.
+
+For dense `equalSelfPlus()` and `equalSelfMinus()`, reject swapped and partially
+overlapping row sources and repeated destination rows before mutation. Check
+self-operations, same-index sharing, independent destinations with repeated
+source rows, and ignored source suffixes against explicit scalar results. Late
+source dimension/null-row failures must preserve all destination values.
+
+Verify vector cloning through concrete and base references, including rows,
+columns, and all nine Euler specializations. Check concrete type, component
+values, rotation order, null/partial caches, and independent mutable cache
+storage down to matrix rows. Mutating or recalculating a clone must preserve the
+source object's own cached values. Check unchanged symbolic expression identity
+and upstream shared/observing links; cloning does not evaluate or initialize
+these dependencies. Reject unhandled derived types instead of slicing them.
+Check explicit component extraction separately, including all three zero-order
+backward-difference paths and empty columns. Retain solver and simulation tests.
+
+Reject invalid Euler-angle count/list construction and null or incorrectly sized
+column conversion. Include an extreme count to verify rejection before allocation.
+Resize angles and angle rates through their public vector base to shorter and
+longer lengths, and check differentiation rejection before any component callback
+or source mutation. Restore three components and verify recovery and observing
+links. Check the valid symbolic chain `(t, t^2, 5)` against analytical first and
+second derivatives at negative, zero, and positive times. Retain prescribed-frame
+and simulation regressions for the normal three-component paths.
+
+Compile-check that `EulerArray<T>` is abstract, cannot be directly constructed,
+and exposes no inherited column factories. Check that implementing only calc or
+only clonesptr leaves an Euler subclass abstract, while all nine existing
+specializations remain concrete and retain their factories. Exercise calculation
+and cloning through an `EulerArray<double>` reference for both angle and parameter
+representations, comparing zero-angle and identity-parameter rotations with the
+identity matrix. Retain the complete Euler clone and prescribed-frame regressions.
+
+Check prefix and block writes for insufficient ranges, missing sources and extreme
+offsets before mutation. Exercise weighted column sums through both vector
+orientations and a difference operator, checking concrete result type, scalar
+values, independence, incomplete series, unused history and missing columns.
+Verify both cross-product orders, transposed products and dense-by-sparse
+multiplication against independent rectangular examples. Include zero dimensions,
+malformed rows, invalid sparse indices and outer products with zero rows.
+
+Check that omitting any one of the three required row-matrix operations leaves
+a subclass abstract. Verify concrete dense and sparse dispatch, including
+rejection of missing rows, short and long rows, and out-of-range stored zeros
+through base references. Check preservation before failed writes and recovery
+after repair against a two-by-two diagonal example with entries 4 and -3.
+Check symbolic column constant folding, live variable identity, reevaluation,
+missing components, empty columns and independent numerical component copies.
+
+Verify all sixteen quaternion rotation Hessian blocks by polarizing the quadratic
+rotation expression for widths 0, 1, 2, 3 and 5. Compare the B and C derivatives
+and their transposed contractions with independent world and local cross-product
+formulas. Reject wrong-sized operands and check the angular velocity conversion
+at the identity. Exercise missing Euler expressions, invalid axis orders, nonfinite
+components, damaged cache rows and uninitialized storage. Verify recovery after
+restoring valid input or reinitializing caches.
+
+For sums of squares, four components of magnitude 2^-538 must yield exactly
+the least positive double, even across separate dense or sparse rows. Use exact
+equality because a tolerance of several ULPs would also accept zero. Exercise
+double matrix arithmetic and normalization, integral storage and rejection of other floating-point types,
+invalid source prefixes, missing nested pointers and invalid map keys through
+standalone sparse base references. Check preservation and recovery after repair.

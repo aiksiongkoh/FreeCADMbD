@@ -500,7 +500,7 @@ SpatialContainerFrame* MarkerFrame::getPartFrame() const {
 
 void MarkerFrame::setrpmp(FColDsptr x) const
 {
-    rpmp->copyFrom(x);
+    rpmp->copyElementsFrom(x);
 }
 
 FColDsptr MarkerFrame::aAdotjOm(size_t j)
@@ -510,7 +510,7 @@ FColDsptr MarkerFrame::aAdotjOm(size_t j)
 
 void MarkerFrame::setaApm(FMatDsptr mat) const
 {
-    aApm->copyFrom(mat);
+    aApm->copyValuesFrom(mat);
 }
 
 void MarkerFrame::addEndFrame(EndFrmsptr endFrm)

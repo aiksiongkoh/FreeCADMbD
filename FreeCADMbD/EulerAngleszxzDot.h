@@ -24,6 +24,16 @@ namespace MbD {
 
         void calc() override;
 
+        std::shared_ptr<FullVector<T>> clonesptr() override {
+            this->template requireCloneType<EulerAngleszxzDot<T>>();
+            auto clone = std::make_shared<EulerAngleszxzDot<T>>(*this);
+            clone->phiAdot = this->copyMatrixCache(phiAdot);
+            clone->theAdot = this->copyMatrixCache(theAdot);
+            clone->psiAdot = this->copyMatrixCache(psiAdot);
+            clone->aAdot = this->copyMatrixCache(aAdot);
+            return clone;
+        }
+
         std::shared_ptr<EulerAngleszxz<T>> phiThePsi;
         FMatDsptr phiAdot, theAdot, psiAdot, aAdot;
     };
@@ -51,6 +61,15 @@ namespace MbD {
     template<typename T>
     inline void EulerAngleszxzDot<T>::calc()
     {
+        this->requireComponents(3);
+        if (!phiThePsi || phiThePsi->size() != 3)
+            throw SimulationStoppingError("ZXZ rates require a three-component angle dependency.");
+        this->requireCache(phiAdot);
+        this->requireCache(theAdot);
+        this->requireCache(psiAdot);
+        this->requireCache(phiThePsi->phiA);
+        this->requireCache(phiThePsi->theA);
+        this->requireCache(phiThePsi->psiA);
         auto phi = phiThePsi->at(0);
         auto sphi = std::sin(phi);
         auto cphi = std::cos(phi);

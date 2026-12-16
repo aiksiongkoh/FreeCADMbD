@@ -50,31 +50,42 @@ void EndFramet::initialize()
 
 void EndFramet::initializeLocally()
 {
-    if (!rmemBlks)
-    {
-        rmem->zeroSelf();
-        prmempt->zeroSelf();
-        pprmemptpt->zeroSelf();
-    }
-    if (!the1x2y3zBlks)
-    {
-        aAme->identity();
-        pAmept->zeroSelf();
-        ppAmeptpt->zeroSelf();
-    }
+    if (!rmemBlks) clearPrescribedTranslation();
+    if (!eulerAnglesBlks) clearPrescribedRotation();
+}
+
+void EndFramet::clearPrescribedTranslation()
+{
+    prmemptBlks.reset();
+    pprmemptptBlks.reset();
+    rmem->zeroSelf();
+    prmempt->zeroSelf();
+    pprmemptpt->zeroSelf();
+}
+
+void EndFramet::clearPrescribedRotation()
+{
+    eulerAnglesDDotBlks.reset();
+    eulerAnglesDotBlks.reset();
+    // The previous matrices can still be shared with the old Euler objects.
+    aAme = FullMatrix<double>::identitysptr(3);
+    pAmept = FullMatrix<double>::With(3, 3);
+    ppAmeptpt = FullMatrix<double>::With(3, 3);
 }
 
 void EndFramet::initializeGlobally()
 {
+    if (!rmemBlks && (prmemptBlks || pprmemptptBlks)) clearPrescribedTranslation();
+    if (!eulerAnglesBlks && eulerAnglesDotBlks) clearPrescribedRotation();
     if (rmemBlks)
     {
         initprmemptBlks();
         initpprmemptptBlks();
     }
-    if (the1x2y3zBlks)
+    if (eulerAnglesBlks)
     {
-        initpthe1x2y3zptBlks();
-        initppthe1x2y3zptptBlks();
+        initEulerAnglesDotBlks();
+        initEulerAnglesDDotBlks();
     }
 }
 
@@ -104,14 +115,14 @@ void EndFramet::initpprmemptptBlks()
     }
 }
 
-void EndFramet::initpthe1x2y3zptBlks()
+void EndFramet::initEulerAnglesDotBlks()
 {
-    pthe1x2y3zptBlks = the1x2y3zBlks->differentiateWRT(root()->time);
+    eulerAnglesDotBlks = eulerAnglesBlks->differentiateWRT(root()->time);
 }
 
-void EndFramet::initppthe1x2y3zptptBlks()
+void EndFramet::initEulerAnglesDDotBlks()
 {
-    ppthe1x2y3zptptBlks = pthe1x2y3zptBlks->differentiateWRT(root()->time);
+    eulerAnglesDDotBlks = eulerAnglesDotBlks->differentiateWRT(root()->time);
 }
 
 void EndFramet::postInput()
@@ -144,9 +155,9 @@ void EndFramet::evalrmem() const
 
 void EndFramet::evalAme()
 {
-    if (!the1x2y3zBlks) return;
-    the1x2y3zBlks->calc();
-    aAme = the1x2y3zBlks->aA;
+    if (!eulerAnglesBlks) return;
+    eulerAnglesBlks->calc();
+    aAme = eulerAnglesBlks->aA;
 }
 
 void EndFramet::preVelIC()
@@ -190,9 +201,9 @@ void EndFramet::evalprmempt() const
 
 void EndFramet::evalpAmept()
 {
-    if (!pthe1x2y3zptBlks) return;
-    pthe1x2y3zptBlks->calc();
-    pAmept = pthe1x2y3zptBlks->aAdot;
+    if (!eulerAnglesDotBlks) return;
+    eulerAnglesDotBlks->calc();
+    pAmept = eulerAnglesDotBlks->aAdot;
 }
 
 void EndFramet::evalpprmemptpt() const
@@ -210,9 +221,9 @@ void EndFramet::evalpprmemptpt() const
 
 void EndFramet::evalppAmeptpt()
 {
-    if (!ppthe1x2y3zptptBlks) return;
-    ppthe1x2y3zptptBlks->calc();
-    ppAmeptpt = ppthe1x2y3zptptBlks->aAddot;
+    if (!eulerAnglesDDotBlks) return;
+    eulerAnglesDDotBlks->calc();
+    ppAmeptpt = eulerAnglesDDotBlks->aAddot;
 }
 
 // FColDsptr EndFramet::rpep()
@@ -255,11 +266,11 @@ void EndFramet::simUpdateAll()
     // rOeO = rOmO + aAOm*rmem(t)
     // aAOe = aAOm*aAme(t);
     evalrmem();
-    if (the1x2y3zBlks) evalAme();
+    if (eulerAnglesBlks) evalAme();
     if (prmemptBlks) evalprmempt();
     if (pprmemptptBlks) evalpprmemptpt();
-    if (pthe1x2y3zptBlks) evalpAmept();
-    if (ppthe1x2y3zptptBlks) evalppAmeptpt();
+    if (eulerAnglesDotBlks) evalpAmept();
+    if (eulerAnglesDDotBlks) evalppAmeptpt();
     EndFrame::simUpdateAll();
     // Explicit time derivatives hold the support's body coordinates fixed.
     const auto aAOm = markerFrame->aAOm;

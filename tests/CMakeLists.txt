@@ -57,6 +57,11 @@ target_include_directories(
 target_sources(test_run
 	PRIVATE
 		${CMAKE_CURRENT_SOURCE_DIR}/test.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/array_test.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/array_completion_test.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/array_nan_test.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/array_boundary_test.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/vector_clone_test.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/contact_test.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/asmt_marker_test.cpp
 )

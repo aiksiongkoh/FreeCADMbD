@@ -53,32 +53,39 @@ namespace MbD
         static std::shared_ptr<FullRow<T>> With(typename std::vector<T>::const_iterator begin, typename std::vector<T>::const_iterator end);
         static std::shared_ptr<FullRow<T>> With(std::initializer_list<T> list);
 
-        FRowsptr<T> times(T a);
-        FRowsptr<T> negated();
-        FRowsptr<T> plusNumber(T num);
-        FRowsptr<T> plusFullRow(FRowsptr<T> fullRow);
-        FRowsptr<T> minusNumber(T num);
-        FRowsptr<T> minusFullRow(FRowsptr<T> fullRow);
-        T timesFullColumn(FColsptr<T> fullCol);
-        T timesFullColumn(FullColumn<T> *fullCol);
-        FRowsptr<T> timesFullMatrix(FMatsptr<T> fullMat);
-        SpRowsptr<T> timesSparseMatrix(SpMatsptr<T> spMat);
-        FRowsptr<T> timesTransposeFullMatrix(FMatsptr<T> fullMat);
-        void equalSelfPlusFullRowtimes(FRowsptr<T> fullRow, double factor);
+        FRowsptr<T> times(T a) requires detail::AlgebraComponent<T>;
+        FRowsptr<T> negated() requires detail::AlgebraComponent<T>;
+        FRowsptr<T> plusNumber(T num) requires detail::AlgebraComponent<T>;
+        FRowsptr<T> plusFullRow(FRowsptr<T> fullRow) requires detail::AlgebraComponent<T>;
+        FRowsptr<T> minusNumber(T num) requires detail::AlgebraComponent<T>;
+        FRowsptr<T> minusFullRow(FRowsptr<T> fullRow) requires detail::AlgebraComponent<T>;
+        T timesFullColumn(FColsptr<T> fullCol) requires detail::AlgebraComponent<T>;
+        T timesFullColumn(FullColumn<T> *fullCol) requires detail::AlgebraComponent<T>;
+        FRowsptr<T> timesFullMatrix(FMatsptr<T> fullMat) requires detail::AlgebraComponent<T>;
+        SpRowsptr<T> timesSparseMatrix(SpMatsptr<T> spMat) requires std::is_same_v<T, double>;
+        FRowsptr<T> timesTransposeFullMatrix(FMatsptr<T> fullMat) requires detail::AlgebraComponent<T>;
+        void equalSelfPlusFullRowtimes(FRowsptr<T> fullRow, double factor) requires detail::AlgebraComponent<T>;
         void equalFullRow(FRowsptr<T> fullRow);
         FColsptr<T> transpose();
         FRowsptr<T> copy();
-        void atiplusFullRow(size_t j, FRowsptr<T> fullRow);
-        FMatsptr<T> transposeTimesFullRow(FRowsptr<T> fullRow);
-        std::shared_ptr<FullRow<T>> clonesptr();
-        // double dot(std::shared_ptr<FullColumn<T>> vec);
-        // double dot(std::shared_ptr<FullRow<T>> vec);
-        double dot(std::shared_ptr<FullVector<T>> vec);
-        std::shared_ptr<FullVector<T>> dot(std::shared_ptr<std::vector<std::shared_ptr<FullColumn<T>>>> vecvec);
-        void equalSelfPlus(FRowsptr<T> fullRow);
-        void equalSelfMinus(FRowsptr<T> fullRow);
+        void atiplusFullRow(size_t j, FRowsptr<T> fullRow) requires detail::AlgebraComponent<T>;
+        FMatsptr<T> transposeTimesFullRow(FRowsptr<T> fullRow) requires detail::AlgebraComponent<T>;
+        std::shared_ptr<FullRow<T>> copyComponents() const;
+        std::shared_ptr<FullVector<T>> clonesptr() override;
+        double dot(std::shared_ptr<FullVector<T>> vec) requires detail::AlgebraComponent<T>;
+        std::shared_ptr<FullVector<T>> dot(std::shared_ptr<std::vector<std::shared_ptr<FullColumn<T>>>> vecvec) requires detail::AlgebraComponent<T>;
+        void equalSelfPlus(FRowsptr<T> fullRow) requires detail::AlgebraComponent<T>;
+        void equalSelfMinus(FRowsptr<T> fullRow) requires detail::AlgebraComponent<T>;
 
         std::ostream &printOn(std::ostream &s) const override;
+
+    private:
+        friend class FullMatrix<T>;
+        // Row and matrix entry points have checked both shapes and all rows.
+        FRowsptr<T> productWithRows(const FullMatrix<T>& matrix, size_t columns) const;
+        FRowsptr<T> productWithTransposedRows(const FullMatrix<T>& matrix) const;
+        SpRowsptr<T> productWithSparseRows(const SparseMatrix<T>& matrix, size_t columns) const
+            requires std::is_same_v<T, double>;
     };
 
     template <typename T>
@@ -129,32 +136,30 @@ namespace MbD
         return inst;
     }
 
-    template <>
-    inline FRowDsptr FullRow<double>::times(double a)
+    template<typename T>
+    inline FRowsptr<T> FullRow<T>::times(T a) requires detail::AlgebraComponent<T>
     {
-        size_t n = this->size();
-        auto answer = FullRow<double>::With(n);
-        for (size_t i = 0; i < n; i++)
-        {
-            answer->at(i) = this->at(i) * a;
+        if constexpr (std::is_same_v<T, double>) {
+            size_t n = this->size();
+            auto answer = FullRow<T>::With(n);
+            for (size_t i = 0; i < n; i++)
+            {
+                answer->at(i) = this->at(i) * a;
+            }
+            return answer;
+        } else {
+            throw SimulationStoppingError("Operation is not supported for this component type.");
         }
-        return answer;
     }
 
     template <typename T>
-    inline FRowsptr<T> FullRow<T>::times(T)
-    {
-        throw SimulationStoppingError("To be implemented.");
-    }
-
-    template <typename T>
-    inline FRowsptr<T> FullRow<T>::negated()
+    inline FRowsptr<T> FullRow<T>::negated() requires detail::AlgebraComponent<T>
     {
         return this->times(-1.0);
     }
 
     template <typename T>
-    inline FRowsptr<T> FullRow<T>::plusNumber(T num)
+    inline FRowsptr<T> FullRow<T>::plusNumber(T num) requires detail::AlgebraComponent<T>
     {
         size_t n = this->size();
         auto answer = FullRow<T>::With(n);
@@ -166,8 +171,9 @@ namespace MbD
     }
 
     template <typename T>
-    inline FRowsptr<T> FullRow<T>::plusFullRow(FRowsptr<T> fullRow)
+    inline FRowsptr<T> FullRow<T>::plusFullRow(FRowsptr<T> fullRow) requires detail::AlgebraComponent<T>
     {
+        this->requireSourceRange(fullRow.get());
         size_t n = this->size();
         auto answer = FullRow<T>::With(n);
         for (size_t i = 0; i < n; i++)
@@ -178,7 +184,7 @@ namespace MbD
     }
 
     template <typename T>
-    inline FRowsptr<T> FullRow<T>::minusNumber(T num)
+    inline FRowsptr<T> FullRow<T>::minusNumber(T num) requires detail::AlgebraComponent<T>
     {
         size_t n = this->size();
         auto answer = FullRow<T>::With(n);
@@ -190,8 +196,9 @@ namespace MbD
     }
 
     template <typename T>
-    inline FRowsptr<T> FullRow<T>::minusFullRow(FRowsptr<T> fullRow)
+    inline FRowsptr<T> FullRow<T>::minusFullRow(FRowsptr<T> fullRow) requires detail::AlgebraComponent<T>
     {
+        this->requireSourceRange(fullRow.get());
         size_t n = this->size();
         auto answer = FullRow<T>::With(n);
         for (size_t i = 0; i < n; i++)
@@ -202,14 +209,17 @@ namespace MbD
     }
 
     template <typename T>
-    inline T FullRow<T>::timesFullColumn(FColsptr<T> fullCol)
+    inline T FullRow<T>::timesFullColumn(FColsptr<T> fullCol) requires detail::AlgebraComponent<T>
     {
         return this->timesFullColumn(fullCol.get());
     }
 
     template <typename T>
-    inline T FullRow<T>::timesFullColumn(FullColumn<T> *fullCol)
+    inline T FullRow<T>::timesFullColumn(FullColumn<T> *fullCol) requires detail::AlgebraComponent<T>
     {
+        if (!fullCol || fullCol->size() != this->size())
+            throw SimulationStoppingError("Row/column product dimensions do not match.");
+        if (this->empty()) return T{};
         auto answer = this->at(0) * fullCol->at(0);
         for (size_t i = 1; i < this->size(); i++)
         {
@@ -219,20 +229,24 @@ namespace MbD
     }
 
     template <typename T>
-    inline FRowsptr<T> FullRow<T>::timesTransposeFullMatrix(FMatsptr<T> fullMat)
+    inline FRowsptr<T> FullRow<T>::timesTransposeFullMatrix(FMatsptr<T> fullMat) requires detail::AlgebraComponent<T>
     {
-        //"a*bT = a(1,j)b(k,j)"
-        size_t ncol = fullMat->nrow();
-        auto answer = std::make_shared<FullRow<T>>(ncol);
-        for (size_t k = 0; k < ncol; k++)
-        {
-            answer->at(k) = this->dot(fullMat->at(k));
-        }
-        return answer;
+        if (!fullMat || this->size() != fullMat->checkedWidth())
+            throw SimulationStoppingError("Row/transposed matrix product dimensions do not match.");
+        return productWithTransposedRows(*fullMat);
     }
 
     template <typename T>
-    inline void FullRow<T>::equalSelfPlusFullRowtimes(FRowsptr<T> fullRow, double factor)
+    inline FRowsptr<T> FullRow<T>::productWithTransposedRows(const FullMatrix<T>& matrix) const
+    {
+        auto result = FullRow<T>::With(matrix.size());
+        for (size_t i = 0; i < matrix.size(); ++i)
+            result->at(i) = this->dotComponents(*matrix[i]);
+        return result;
+    }
+
+    template <typename T>
+    inline void FullRow<T>::equalSelfPlusFullRowtimes(FRowsptr<T> fullRow, double factor) requires detail::AlgebraComponent<T>
     {
         this->equalSelfPlusFullVectortimes(fullRow, factor);
     }
@@ -262,18 +276,16 @@ namespace MbD
     }
 
     template <typename T>
-    inline void FullRow<T>::atiplusFullRow(size_t j1, FRowsptr<T> fullRow)
+    inline void FullRow<T>::atiplusFullRow(size_t j1, FRowsptr<T> fullRow) requires detail::AlgebraComponent<T>
     {
-        for (size_t jj = 0; jj < fullRow->size(); jj++)
-        {
-            auto j = j1 + jj;
-            this->at(j) += fullRow->at(jj);
-        }
+        this->atiplusFullVector(j1, fullRow);
     }
 
     template <typename T>
-    inline FMatsptr<T> FullRow<T>::transposeTimesFullRow(FRowsptr<T> fullRow)
+    inline FMatsptr<T> FullRow<T>::transposeTimesFullRow(FRowsptr<T> fullRow) requires detail::AlgebraComponent<T>
     {
+        if (!fullRow) throw SimulationStoppingError("Outer product requires a row.");
+        if (this->empty()) return FullMatrix<T>::With(0, fullRow->size());
         //"a*b = a(i)b(j)"
         auto nrow = this->size();
         auto answer = FullMatrix<T>::With(nrow);
@@ -285,44 +297,40 @@ namespace MbD
     }
 
     template <typename T>
-    inline std::shared_ptr<FullRow<T>> FullRow<T>::clonesptr()
+    inline FRowsptr<T> FullRow<T>::copy()
     {
-        return FullRow<T>::With(*this);
+        return copyComponents();
     }
 
     template <typename T>
-    inline double FullRow<T>::dot(std::shared_ptr<FullVector<T>> vec)
+    inline std::shared_ptr<FullVector<T>> FullRow<T>::clonesptr()
     {
-        size_t n = this->size();
-        double answer = 0.0;
-        for (size_t i = 0; i < n; i++)
-        {
-            answer += this->at(i) * vec->at(i);
-        }
-        return answer;
+        this->template requireCloneType<FullRow<T>>();
+        return std::make_shared<FullRow<T>>(*this);
     }
 
     template <typename T>
-    inline std::shared_ptr<FullVector<T>> FullRow<T>::dot(std::shared_ptr<std::vector<std::shared_ptr<FullColumn<T>>>> vecvec)
+    inline std::shared_ptr<FullRow<T>> FullRow<T>::copyComponents() const
     {
-        auto ncol = this->size();
-        auto nelem = vecvec->at(0)->size();
-        auto answer = std::make_shared<FullVector<T>>(nelem);
-        for (size_t k = 0; k < nelem; k++)
-        {
-            auto sum = 0.0;
-            for (size_t i = 0; i < ncol; i++)
-            {
-                sum += this->at(i) * vecvec->at(i)->at(k);
-            }
-            answer->at(k) = sum;
-        }
-        return answer;
+        return std::make_shared<FullRow<T>>(std::vector<T>(this->begin(), this->end()));
     }
 
     template <typename T>
-    inline void FullRow<T>::equalSelfPlus(FRowsptr<T> fullRow)
+    inline double FullRow<T>::dot(std::shared_ptr<FullVector<T>> vec) requires detail::AlgebraComponent<T>
     {
+        return FullVector<T>::dot(vec);
+    }
+
+    template <typename T>
+    inline std::shared_ptr<FullVector<T>> FullRow<T>::dot(std::shared_ptr<std::vector<std::shared_ptr<FullColumn<T>>>> vecvec) requires detail::AlgebraComponent<T>
+    {
+        return this->weightedColumns(vecvec.get());
+    }
+
+    template <typename T>
+    inline void FullRow<T>::equalSelfPlus(FRowsptr<T> fullRow) requires detail::AlgebraComponent<T>
+    {
+        this->requireArithmeticComponents(fullRow.get());
         size_t n = this->size();
         for (size_t i = 0; i < n; i++)
         {
@@ -338,8 +346,9 @@ namespace MbD
     }
 
     template <typename T>
-    inline void FullRow<T>::equalSelfMinus(FRowsptr<T> fullRow)
+    inline void FullRow<T>::equalSelfMinus(FRowsptr<T> fullRow) requires detail::AlgebraComponent<T>
     {
+        this->requireArithmeticComponents(fullRow.get());
         size_t n = this->size();
         for (size_t i = 0; i < n; i++)
         {
@@ -358,33 +367,58 @@ namespace MbD
     inline std::ostream &FullRow<T>::printOn(std::ostream &s) const
     {
         s << "FullRow{";
-        s << this->at(0);
-        for (size_t i = 1; i < this->size(); i++)
+        for (size_t i = 0; i < this->size(); i++)
         {
-            s << ", " << this->at(i);
+            if (i > 0) s << ", ";
+            detail::writeComponent(s, this->at(i));
         }
         s << "}";
         return s;
     }
 
     template <typename T>
-    inline FRowsptr<T> FullRow<T>::timesFullMatrix(FMatsptr<T> fullMat)
+    inline FRowsptr<T> FullRow<T>::timesFullMatrix(FMatsptr<T> fullMat) requires detail::AlgebraComponent<T>
     {
-        FRowsptr<T> answer = fullMat->at(0)->times(this->at(0));
-        for (size_t j = 1; j < this->size(); j++)
-        {
-            answer->equalSelfPlusFullRowtimes(fullMat->at(j), this->at(j));
-        }
-        return answer;
+        if (!fullMat || this->size() != fullMat->nrow())
+            throw SimulationStoppingError("Row/matrix product dimensions do not match.");
+        return productWithRows(*fullMat, fullMat->checkedWidth());
     }
+
     template <typename T>
-    inline SpRowsptr<T> FullRow<T>::timesSparseMatrix(SpMatsptr<T> spMat)
+    inline FRowsptr<T> FullRow<T>::productWithRows(const FullMatrix<T>& matrix, size_t columns) const
     {
-        auto answer = spMat->at(0)->times(this->at(0));
-        for (size_t j = 1; j < this->size(); j++)
-        {
-            answer->equalSelfPlusSparseRowTimes(spMat->at(j), this->at(j));
+        assert(this->size() == matrix.size());
+        if (this->empty()) return FullRow<T>::With(columns, T{});
+        auto result = matrix.front()->times(this->front());
+        for (size_t i = 1; i < this->size(); ++i) {
+            const auto& row = *matrix[i];
+            assert(row.size() == columns);
+            const auto factor = (*this)[i];
+            for (size_t j = 0; j < columns; ++j)
+                (*result)[j] += row[j] * factor;
         }
-        return answer;
+        return result;
+    }
+
+    template <typename T>
+    inline SpRowsptr<T> FullRow<T>::timesSparseMatrix(SpMatsptr<T> spMat) requires std::is_same_v<T, double>
+    {
+        if (!spMat || this->size() != spMat->nrow())
+            throw SimulationStoppingError("Dense-row/sparse-matrix product dimensions do not match.");
+        return productWithSparseRows(*spMat, spMat->checkedWidth());
+    }
+
+    template <typename T>
+    inline SpRowsptr<T> FullRow<T>::productWithSparseRows(const SparseMatrix<T>& matrix, size_t columns) const
+        requires std::is_same_v<T, double>
+    {
+        assert(this->size() == matrix.size());
+        auto result = std::make_shared<SparseRow<T>>(columns);
+        for (size_t i = 0; i < this->size(); ++i) {
+            const auto factor = (*this)[i];
+            for (const auto& [column, value] : *matrix[i])
+                (*result)[column] += value * factor;
+        }
+        return result;
     }
 }

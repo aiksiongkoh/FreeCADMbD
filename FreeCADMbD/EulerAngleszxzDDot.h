@@ -24,6 +24,16 @@ namespace MbD {
         
         void calc() override;
 
+        std::shared_ptr<FullVector<T>> clonesptr() override {
+            this->template requireCloneType<EulerAngleszxzDDot<T>>();
+            auto clone = std::make_shared<EulerAngleszxzDDot<T>>(*this);
+            clone->phiAddot = this->copyMatrixCache(phiAddot);
+            clone->theAddot = this->copyMatrixCache(theAddot);
+            clone->psiAddot = this->copyMatrixCache(psiAddot);
+            clone->aAddot = this->copyMatrixCache(aAddot);
+            return clone;
+        }
+
         std::shared_ptr<EulerAngleszxzDot<double>> phiThePsiDot;
         FMatDsptr phiAddot, theAddot, psiAddot, aAddot;
     };
@@ -51,6 +61,18 @@ namespace MbD {
     template<typename T>
     inline void EulerAngleszxzDDot<T>::calc()
     {
+        this->requireComponents(3);
+        if (!phiThePsiDot || phiThePsiDot->size() != 3 || !phiThePsiDot->phiThePsi || phiThePsiDot->phiThePsi->size() != 3)
+            throw SimulationStoppingError("ZXZ accelerations require three-component dependencies.");
+        this->requireCache(phiAddot);
+        this->requireCache(theAddot);
+        this->requireCache(psiAddot);
+        this->requireCache(phiThePsiDot->phiAdot);
+        this->requireCache(phiThePsiDot->theAdot);
+        this->requireCache(phiThePsiDot->psiAdot);
+        this->requireCache(phiThePsiDot->phiThePsi->phiA);
+        this->requireCache(phiThePsiDot->phiThePsi->theA);
+        this->requireCache(phiThePsiDot->phiThePsi->psiA);
         //| zero phiThePsi phi sphi cphi phidot phiddot cphiddot sphiddot the sthe cthe thedot theddot ctheddot stheddot 
         // psi spsi cpsi psidot psiddot cpsiddot spsiddot phiA theA psiA phiAdot theAdot psiAdot |
         double zero = 0.0;
@@ -94,16 +116,15 @@ namespace MbD {
         auto phiAdot = phiThePsiDot->phiAdot;
         auto theAdot = phiThePsiDot->theAdot;
         auto psiAdot = phiThePsiDot->psiAdot;
-        auto mat = *(phiAddot->timesFullMatrix(theA->timesFullMatrix(psiA)))
-            + *(phiAdot->timesFullMatrix(theAdot->timesFullMatrix(psiA)))
-            + *(phiAdot->timesFullMatrix(theA->timesFullMatrix(psiAdot)))
-            + *(phiAdot->timesFullMatrix(theAdot->timesFullMatrix(psiA)))
-            + *(phiA->timesFullMatrix(theAddot->timesFullMatrix(psiA)))
-            + *(phiA->timesFullMatrix(theAdot->timesFullMatrix(psiAdot)))
-            + *(phiAdot->timesFullMatrix(theA->timesFullMatrix(psiAdot)))
-            + *(phiA->timesFullMatrix(theAdot->timesFullMatrix(psiAdot)))
-            + *(phiA->timesFullMatrix(theA->timesFullMatrix(psiAddot)));
-        aAddot = std::make_shared<FullMatrix<double>>(mat);
+        aAddot = phiAddot->timesFullMatrix(theA->timesFullMatrix(psiA))
+            ->plusFullMatrix(phiAdot->timesFullMatrix(theAdot->timesFullMatrix(psiA)))
+            ->plusFullMatrix(phiAdot->timesFullMatrix(theA->timesFullMatrix(psiAdot)))
+            ->plusFullMatrix(phiAdot->timesFullMatrix(theAdot->timesFullMatrix(psiA)))
+            ->plusFullMatrix(phiA->timesFullMatrix(theAddot->timesFullMatrix(psiA)))
+            ->plusFullMatrix(phiA->timesFullMatrix(theAdot->timesFullMatrix(psiAdot)))
+            ->plusFullMatrix(phiAdot->timesFullMatrix(theA->timesFullMatrix(psiAdot)))
+            ->plusFullMatrix(phiA->timesFullMatrix(theAdot->timesFullMatrix(psiAdot)))
+            ->plusFullMatrix(phiA->timesFullMatrix(theA->timesFullMatrix(psiAddot)));
     }
 }
 

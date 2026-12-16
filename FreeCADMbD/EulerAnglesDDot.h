@@ -30,6 +30,16 @@ namespace MbD
 
         void calc() override;
 
+        std::shared_ptr<FullVector<T>> clonesptr() override {
+            this->template requireCloneType<EulerAnglesDDot<T>>();
+            auto clone = std::make_shared<EulerAnglesDDot<T>>(*this);
+            clone->alpF = this->copyValueCache(alpF);
+            clone->alpf = this->copyValueCache(alpf);
+            clone->aAddot = this->copyMatrixCache(aAddot);
+            clone->cAddot = this->copyMatrixColumnCache(cAddot);
+            return clone;
+        }
+
         EulerAnglesDot<T> *aEulerAnglesDot = nullptr; // Use raw pointer to point backwards
         FColFMatDsptr cAddot;
         FMatDsptr aAddot;
@@ -48,8 +58,14 @@ namespace MbD
     template <typename T>
     inline void EulerAnglesDDot<T>::calc()
     {
+        this->requireComponents(3);
+        if (!aEulerAnglesDot || aEulerAnglesDot->size() != 3)
+            throw SimulationStoppingError("Euler angle accelerations require a three-component rate dependency.");
+        const auto accelerations = this->angleValues(*this);
         aEulerAnglesDot->calc();
         auto aEulerAngles = aEulerAnglesDot->aEulerAngles;
+        const auto angles = this->angleValues(*aEulerAngles);
+        const auto rates = this->angleValues(*aEulerAnglesDot);
         auto rotOrder = aEulerAngles->axisOrder;
         auto cA = aEulerAngles->cA;
         auto cAdot = aEulerAnglesDot->cAdot;
@@ -57,19 +73,9 @@ namespace MbD
         for (size_t i = 0; i < 3; i++)
         {
             auto axis = rotOrder->at(i);
-            double angle, angleDot, angleDDot;
-            if constexpr (std::is_same_v<T, double>)
-            {
-                angle = aEulerAngles->at(i);
-                angleDot = aEulerAnglesDot->at(i);
-                angleDDot = this->at(i);
-            }
-            else
-            {
-                angle = aEulerAngles->at(i)->getValue();
-                angleDot = aEulerAnglesDot->at(i)->getValue();
-                angleDDot = this->at(i)->getValue();
-            }
+            const auto angle = angles[i];
+            const auto angleDot = rates[i];
+            const auto angleDDot = accelerations[i];
             if (axis == 1)
             {
                 cAddot->atiput(i, FullMatrix<double>::rotatexrotDotrotDDot(angle, angleDot, angleDDot));
@@ -84,7 +90,7 @@ namespace MbD
             }
             else
             {
-                throw std::runtime_error("Euler angle rotation order must be any permutation of 1,2,3 without consecutive repeats.");
+                throw SimulationStoppingError("Euler rotation axes must be 1, 2 or 3.");
             }
         }
         auto phiA = cA->at(0);
@@ -108,11 +114,19 @@ namespace MbD
         auto term8 = phiA->timesFullMatrix(theA->timesFullMatrix(psiAddot));
 
         aAddot = term->plusFullMatrix(term1)->plusFullMatrix(term2)->plusFullMatrix(term3)->plusFullMatrix(term4)->plusFullMatrix(term5)->plusFullMatrix(term6)->plusFullMatrix(term7)->plusFullMatrix(term8);
+        // alpha_F = axial(skew(A_ddot * A^T)); omega-tilde squared is symmetric.
+        auto operatorRate = aAddot->timesTransposeFullMatrix(aEulerAngles->aA);
+        alpF = FullColumn<double>::With(3);
+        alpF->at(0) = (operatorRate->atij(2, 1) - operatorRate->atij(1, 2)) * 0.5;
+        alpF->at(1) = (operatorRate->atij(0, 2) - operatorRate->atij(2, 0)) * 0.5;
+        alpF->at(2) = (operatorRate->atij(1, 0) - operatorRate->atij(0, 1)) * 0.5;
+        alpf = aEulerAngles->aA->transposeTimesFullColumn(alpF);
     }
 
     template <typename T>
     inline void EulerAnglesDDot<T>::aEulerAngles(EulerAngles<T> *eulerAngles)
     {
+        if (!aEulerAnglesDot) throw SimulationStoppingError("Missing Euler angle rate dependency.");
         aEulerAnglesDot->aEulerAngles = eulerAngles;
     }
 }

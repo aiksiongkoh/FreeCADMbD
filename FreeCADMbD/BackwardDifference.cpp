@@ -72,7 +72,7 @@ FColDsptr BackwardDifference::derivativewith(size_t deriv, std::shared_ptr<std::
 {
     //"Answer ith derivative given present value and past values in series."
     if (deriv == 0) {
-        return series->at(0)->clonesptr();
+        return series->at(0)->copyComponents();
     }
     return LinearMultiStepMethod::derivativewith(deriv, series);
 }

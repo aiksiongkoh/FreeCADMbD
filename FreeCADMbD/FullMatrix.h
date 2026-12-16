@@ -8,6 +8,9 @@
 
 #pragma once
 
+#include <type_traits>
+#include <unordered_set>
+
 #include <numbers>
 #include <memory>
 
@@ -48,6 +51,8 @@ namespace MbD
     template <typename T>
     class FullMatrix : public RowTypeMatrix<FRowsptr<T>>
     {
+        // Array sees row pointers, so check the scalar type here too.
+        static_assert(detail::StorageComponent<T>, "FullMatrix floating-point components must be double.");
     public:
         FullMatrix() {}
         FullMatrix(size_t m) : RowTypeMatrix<FRowsptr<T>>(m)
@@ -55,6 +60,7 @@ namespace MbD
         }
         FullMatrix(size_t m, size_t n)
         {
+            this->emptyColumns_ = n;
             for (size_t i = 0; i < m; i++)
             {
                 auto row = FullRow<T>::With(n);
@@ -82,65 +88,91 @@ namespace MbD
         static std::shared_ptr<FullMatrix<T>> With(std::initializer_list<FRowsptr<T>> listOfRows);
         static std::shared_ptr<FullMatrix<T>> With(std::initializer_list<std::initializer_list<T>> list2D);
 
-        static FMatsptr<T> rotatex(T angle);
-        static FMatsptr<T> rotatey(T angle);
-        static FMatsptr<T> rotatez(T angle);
-        static FMatsptr<T> rotatexrotDot(T angle, T angledot);
-        static FMatsptr<T> rotateyrotDot(T angle, T angledot);
-        static FMatsptr<T> rotatezrotDot(T angle, T angledot);
-        static FMatsptr<T> rotatexrotDotrotDDot(T angle, T angleDot, T angleDDot);
-        static FMatsptr<T> rotateyrotDotrotDDot(T angle, T angleDot, T angleDDot);
-        static FMatsptr<T> rotatezrotDotrotDDot(T angle, T angleDot, T angleDDot);
-        static FMatsptr<T> identitysptr(size_t n);
-        static FMatDsptr tildeMatrix(FColDsptr col);
-        static FMatDsptr colTimesRowTimesScalar(FColDsptr col, FRowDsptr row, double a);
-        void identity();
+        static FMatsptr<T> rotatex(T angle) requires detail::AlgebraComponent<T>;
+        static FMatsptr<T> rotatey(T angle) requires detail::AlgebraComponent<T>;
+        static FMatsptr<T> rotatez(T angle) requires detail::AlgebraComponent<T>;
+        static FMatsptr<T> rotatexrotDot(T angle, T angledot) requires detail::AlgebraComponent<T>;
+        static FMatsptr<T> rotateyrotDot(T angle, T angledot) requires detail::AlgebraComponent<T>;
+        static FMatsptr<T> rotatezrotDot(T angle, T angledot) requires detail::AlgebraComponent<T>;
+        static FMatsptr<T> rotatexrotDotrotDDot(T angle, T angleDot, T angleDDot) requires detail::AlgebraComponent<T>;
+        static FMatsptr<T> rotateyrotDotrotDDot(T angle, T angleDot, T angleDDot) requires detail::AlgebraComponent<T>;
+        static FMatsptr<T> rotatezrotDotrotDDot(T angle, T angleDot, T angleDDot) requires detail::AlgebraComponent<T>;
+        static FMatsptr<T> identitysptr(size_t n) requires detail::AlgebraComponent<T>;
+        static FMatDsptr tildeMatrix(FColDsptr col) requires detail::AlgebraComponent<T>;
+        static FMatDsptr colTimesRowTimesScalar(FColDsptr col, FRowDsptr row, double a) requires detail::AlgebraComponent<T>;
+        void identity() requires detail::AlgebraComponent<T>;
         FColsptr<T> column(size_t j);
-        FColsptr<T> timesFullColumn(FColsptr<T> fullCol);
-        FColsptr<T> timesFullColumn(FullColumn<T> *fullCol);
-        FMatsptr<T> timesFullMatrix(FMatsptr<T> fullMat);
-        FMatsptr<T> timesTransposeFullMatrix(FMatsptr<T> fullMat);
-        SpMatsptr<T> timesSparseMatrix(SpMatsptr<T> spMat);
-        FMatsptr<T> times(T a);
-        FMatsptr<T> transposeTimesFullMatrix(FMatsptr<T> fullMat);
-        FMatsptr<T> plusFullMatrix(FMatsptr<T> fullMat);
-        FMatsptr<T> plusFullMatrixtimes(FMatsptr<T> fullMat, double factor);
-        FMatsptr<T> minusFullMatrix(FMatsptr<T> fullMat);
+        FColsptr<T> timesFullColumn(FColsptr<T> fullCol) requires detail::AlgebraComponent<T>;
+        FColsptr<T> timesFullColumn(FullColumn<T> *fullCol) requires detail::AlgebraComponent<T>;
+        FMatsptr<T> timesFullMatrix(FMatsptr<T> fullMat) requires detail::AlgebraComponent<T>;
+        FMatsptr<T> timesTransposeFullMatrix(FMatsptr<T> fullMat) requires detail::AlgebraComponent<T>;
+        SpMatsptr<T> timesSparseMatrix(SpMatsptr<T> spMat) requires detail::AlgebraComponent<T>;
+        FMatsptr<T> times(T a) requires detail::AlgebraComponent<T>;
+        FMatsptr<T> transposeTimesFullMatrix(FMatsptr<T> fullMat) requires detail::AlgebraComponent<T>;
+        FMatsptr<T> plusFullMatrix(FMatsptr<T> fullMat) requires detail::AlgebraComponent<T>;
+        FMatsptr<T> plusFullMatrixtimes(FMatsptr<T> fullMat, double factor) requires detail::AlgebraComponent<T>;
+        FMatsptr<T> minusFullMatrix(FMatsptr<T> fullMat) requires detail::AlgebraComponent<T>;
         FMatsptr<T> transpose();
-        FMatsptr<T> negated();
-        void symLowerWithUpper();
+        FMatsptr<T> negated() requires detail::AlgebraComponent<T>;
+        void symLowerWithUpper() requires detail::AlgebraComponent<T>;
         T atij(size_t i, size_t j);
         void atiput(size_t i, FRowsptr<T> fullRow);
         void atijput(size_t i, size_t j, T value);
         void atijputFullColumn(size_t i, size_t j, FColsptr<T> fullCol);
-        void atijplusFullRow(size_t i, size_t j, FRowsptr<T> fullRow);
-        void atijplusFullMatrix(size_t i, size_t j, FMatsptr<T> fullMat);
-        void atijplusNumber(size_t i, size_t j, T value);
-        void atijminusNumber(size_t i, size_t j, T value);
+        void atijplusFullRow(size_t i, size_t j, FRowsptr<T> fullRow) requires detail::AlgebraComponent<T>;
+        void atijplusFullMatrix(size_t i, size_t j, FMatsptr<T> fullMat) requires detail::AlgebraComponent<T>;
+        void atijplusNumber(size_t i, size_t j, T value) requires detail::AlgebraComponent<T>;
+        void atijminusNumber(size_t i, size_t j, T value) requires detail::AlgebraComponent<T>;
         double sumOfSquares() override;
         void zeroSelf() override;
         FMatsptr<T> copy();
-        FColsptr<T> transposeTimesFullColumn(const FColsptr<T> fullCol);
-        void magnifySelf(T factor);
-        std::shared_ptr<EulerParameters<T>> asEulerParameters();
-        T trace();
+        FColsptr<T> transposeTimesFullColumn(const FColsptr<T> fullCol) requires detail::AlgebraComponent<T>;
+        void magnifySelf(T factor) requires std::is_same_v<T, double>;
+        void negateSelf() requires std::is_same_v<T, double>;
+        // Scale row i, preserving its storage and the matrix dimensions.
+        void atitimes(size_t i, double factor) requires std::is_same_v<T, double>;
+        std::shared_ptr<EulerParameters<T>> asEulerParameters() requires detail::AlgebraComponent<T>;
+        T trace() requires detail::AlgebraComponent<T>;
         double maxMagnitude() override;
-        std::shared_ptr<EulerAngles<T>> bryantAngles();
-        std::shared_ptr<EulerAngles<T>> bryantAngles2();
-        std::shared_ptr<EulerAngles<T>> eulerAngleszxz();
-        std::shared_ptr<EulerAngles<T>> eulerAngles();
-        bool isDiagonal();
-        bool isDiagonalToWithin(double ratio);
-        bool equaltol(FMatsptr<T> mat, double ratio);
+        std::shared_ptr<EulerAngles<T>> bryantAngles() requires detail::AlgebraComponent<T>;
+        std::shared_ptr<EulerAngles<T>> eulerAngleszxz() requires detail::AlgebraComponent<T>;
+        std::shared_ptr<EulerAngles<T>> eulerAngles() requires detail::AlgebraComponent<T>;
+        bool isDiagonal() requires detail::AlgebraComponent<T>;
+        bool isDiagonalToWithin(double ratio) requires detail::AlgebraComponent<T>;
+        bool equaltol(FMatsptr<T> mat, double ratio) requires std::is_same_v<T, double>;
         std::shared_ptr<DiagonalMatrix<T>> asDiagonalMatrix();
-        void conditionSelfWithTol(double tol);
-        FRowsptr<T> dot(FColsptr<T> col);
-        FMatsptr<double> elementsTransposeTimesFullColumn(FColsptr<double> col);
+        void conditionSelfWithTol(double tol) requires detail::AlgebraComponent<T>;
+        FRowsptr<T> dot(FColsptr<T> col) requires detail::AlgebraComponent<T>;
+        FMatsptr<double> elementsTransposeTimesFullColumn(FColsptr<double> col) requires detail::AlgebraComponent<T>;
         std::ostream &printOn(std::ostream &s) const override;
 
-        std::shared_ptr<FullMatrix<T>> cross(FColsptr<T> col);
-        void equalSelfPlus(FMatsptr<T> fullMat);
-        void equalSelfMinus(FMatsptr<T> fullMat);
+        std::shared_ptr<FullMatrix<T>> cross(FColsptr<T> col) requires detail::AlgebraComponent<T>;
+        // Require distinct destination rows and no cross-row source overlap.
+        // Validate all participating rows before writing; same-index sharing is allowed.
+        void equalSelfPlus(FMatsptr<T> fullMat) requires detail::AlgebraComponent<T>;
+        void equalSelfMinus(FMatsptr<T> fullMat) requires detail::AlgebraComponent<T>;
+
+    private:
+        friend class FullRow<T>;
+
+        // Operations returning new rows need only the slots, even for 0-by-N.
+        FMatsptr<T> mapRows(size_t columns, auto makeRow) const {
+            auto result = FullMatrix<T>::With(this->size());
+            result->emptyColumns_ = columns;
+            for (size_t i = 0; i < this->size(); ++i)
+                result->at(i) = makeRow(i);
+            return result;
+        }
+
+        size_t requireArithmeticSource(const FullMatrix<T>* source) const {
+            const auto columns = this->checkedWidth();
+            if (!source || source->size() < this->size() || source->checkedWidth() < columns)
+                throw SimulationStoppingError("Matrix arithmetic requires sufficient source rows and columns.");
+            return columns;
+        }
+        void checkInPlaceArithmeticRows(const FMatsptr<T>& fullMat) const;
+        void checkBlockArithmeticRows(size_t i, size_t j, const FMatsptr<T>& fullMat) const;
+        void requireRotationShape() const;
     };
 
     template <typename T>
@@ -184,7 +216,7 @@ namespace MbD
     }
 
     template <typename T>
-    inline FMatsptr<T> FullMatrix<T>::rotatex(T the)
+    inline FMatsptr<T> FullMatrix<T>::rotatex(T the) requires detail::AlgebraComponent<T>
     {
         auto sthe = std::sin(the);
         auto cthe = std::cos(the);
@@ -205,7 +237,7 @@ namespace MbD
     }
 
     template <typename T>
-    inline FMatsptr<T> FullMatrix<T>::rotatey(T the)
+    inline FMatsptr<T> FullMatrix<T>::rotatey(T the) requires detail::AlgebraComponent<T>
     {
         auto sthe = std::sin(the);
         auto cthe = std::cos(the);
@@ -226,7 +258,7 @@ namespace MbD
     }
 
     template <typename T>
-    inline FMatsptr<T> FullMatrix<T>::rotatez(T the)
+    inline FMatsptr<T> FullMatrix<T>::rotatez(T the) requires detail::AlgebraComponent<T>
     {
         auto sthe = std::sin(the);
         auto cthe = std::cos(the);
@@ -247,7 +279,7 @@ namespace MbD
     }
 
     template <typename T>
-    inline FMatsptr<T> FullMatrix<T>::rotatexrotDot(T the, T thedot)
+    inline FMatsptr<T> FullMatrix<T>::rotatexrotDot(T the, T thedot) requires detail::AlgebraComponent<T>
     {
         auto sthe = std::sin(the);
         auto cthe = std::cos(the);
@@ -270,7 +302,7 @@ namespace MbD
     }
 
     template <typename T>
-    inline FMatsptr<T> FullMatrix<T>::rotateyrotDot(T the, T thedot)
+    inline FMatsptr<T> FullMatrix<T>::rotateyrotDot(T the, T thedot) requires detail::AlgebraComponent<T>
     {
         auto sthe = std::sin(the);
         auto cthe = std::cos(the);
@@ -293,7 +325,7 @@ namespace MbD
     }
 
     template <typename T>
-    inline FMatsptr<T> FullMatrix<T>::rotatezrotDot(T the, T thedot)
+    inline FMatsptr<T> FullMatrix<T>::rotatezrotDot(T the, T thedot) requires detail::AlgebraComponent<T>
     {
         auto sthe = std::sin(the);
         auto cthe = std::cos(the);
@@ -316,7 +348,7 @@ namespace MbD
     }
 
     template <typename T>
-    inline FMatsptr<T> FullMatrix<T>::rotatexrotDotrotDDot(T the, T thedot, T theddot)
+    inline FMatsptr<T> FullMatrix<T>::rotatexrotDotrotDDot(T the, T thedot, T theddot) requires detail::AlgebraComponent<T>
     {
         auto sthe = std::sin(the);
         auto cthe = std::cos(the);
@@ -341,7 +373,7 @@ namespace MbD
     }
 
     template <typename T>
-    inline FMatsptr<T> FullMatrix<T>::rotateyrotDotrotDDot(T the, T thedot, T theddot)
+    inline FMatsptr<T> FullMatrix<T>::rotateyrotDotrotDDot(T the, T thedot, T theddot) requires detail::AlgebraComponent<T>
     {
         auto sthe = std::sin(the);
         auto cthe = std::cos(the);
@@ -366,7 +398,7 @@ namespace MbD
     }
 
     template <typename T>
-    inline FMatsptr<T> FullMatrix<T>::rotatezrotDotrotDDot(T the, T thedot, T theddot)
+    inline FMatsptr<T> FullMatrix<T>::rotatezrotDotrotDDot(T the, T thedot, T theddot) requires detail::AlgebraComponent<T>
     {
         auto sthe = std::sin(the);
         auto cthe = std::cos(the);
@@ -391,71 +423,80 @@ namespace MbD
     }
 
     template <typename T>
-    inline FMatsptr<T> FullMatrix<T>::identitysptr(size_t n)
+    inline FMatsptr<T> FullMatrix<T>::identitysptr(size_t n) requires detail::AlgebraComponent<T>
     {
         auto mat = FullMatrix<T>::With(n, n);
         mat->identity();
         return mat;
     }
 
-    template <>
-    inline FMatDsptr FullMatrix<double>::tildeMatrix(FColDsptr col)
+    template<typename T>
+    inline FMatDsptr FullMatrix<T>::tildeMatrix(FColDsptr col) requires detail::AlgebraComponent<T>
     {
-        //"tildeMatrix is skew symmetric matrix related to angular velocity and cross product."
-        if (col->size() != 3)
-            throw std::runtime_error("Column is not of dimension 3");
-        auto tilde = FullMatrix<double>::With(3, 3);
-        auto c0 = col->at(0);
-        auto c1 = col->at(1);
-        auto c2 = col->at(2);
-        tilde->atijput(0, 0, 0.0);
-        tilde->atijput(1, 1, 0.0);
-        tilde->atijput(2, 2, 0.0);
-        tilde->atijput(1, 2, -c0);
-        tilde->atijput(0, 2, c1);
-        tilde->atijput(0, 1, -c2);
-        tilde->atijput(1, 0, c2);
-        tilde->atijput(2, 0, -c1);
-        tilde->atijput(2, 1, c0);
-        return tilde;
-    }
-
-    template <>
-    inline FMatDsptr FullMatrix<double>::colTimesRowTimesScalar(FColDsptr col, FRowDsptr row, double a)
-    {
-        //"a*b*scalar = a(i)b(j)*scalar"
-
-        auto nrow = col->size();
-        auto answer = FullMatrix<double>::With(nrow);
-        for (size_t i = 0; i < nrow; i++)
-        {
-            answer->atiput(i, row->times(a * col->at(i)));
-        }
-        return answer;
-    }
-
-    template <>
-    inline void FullMatrix<double>::zeroSelf()
-    {
-        for (size_t i = 0; i < this->size(); i++)
-        {
-            this->at(i)->zeroSelf();
+        if constexpr (std::is_same_v<T, double>) {
+            //"tildeMatrix is skew symmetric matrix related to angular velocity and cross product."
+            if (!col || col->size() != 3)
+                throw SimulationStoppingError("Tilde matrix requires a three-component column.");
+            auto tilde = FullMatrix<double>::With(3, 3);
+            auto c0 = col->at(0);
+            auto c1 = col->at(1);
+            auto c2 = col->at(2);
+            tilde->atijput(0, 0, 0.0);
+            tilde->atijput(1, 1, 0.0);
+            tilde->atijput(2, 2, 0.0);
+            tilde->atijput(1, 2, -c0);
+            tilde->atijput(0, 2, c1);
+            tilde->atijput(0, 1, -c2);
+            tilde->atijput(1, 0, c2);
+            tilde->atijput(2, 0, -c1);
+            tilde->atijput(2, 1, c0);
+            return tilde;
+        } else {
+            throw SimulationStoppingError("Operation is not supported for this component type.");
         }
     }
 
-    template <>
-    inline void FullMatrix<double>::identity()
+    template<typename T>
+    inline FMatDsptr FullMatrix<T>::colTimesRowTimesScalar(FColDsptr col, FRowDsptr row, double a) requires detail::AlgebraComponent<T>
     {
-        zeroSelf();
-        for (size_t i = 0; i < this->size(); i++)
-        {
-            this->at(i)->at(i) = 1.0;
+        if constexpr (std::is_same_v<T, double>) {
+            if (!col) throw SimulationStoppingError("Outer product requires a column.");
+            return col->timesFullRowtimes(row, a);
+        } else {
+            throw SimulationStoppingError("Operation is not supported for this component type.");
+        }
+    }
+
+    template<typename T>
+    inline void FullMatrix<T>::zeroSelf()
+    {
+        if constexpr (std::is_same_v<T, double>) {
+            this->checkedWidth();
+            for (const auto& row : *this) row->zeroSelf();
+        } else {
+            throw SimulationStoppingError("FullMatrix::zeroSelf requires double components.");
+        }
+    }
+
+    template<typename T>
+    inline void FullMatrix<T>::identity() requires detail::AlgebraComponent<T>
+    {
+        if constexpr (std::is_same_v<T, double>) {
+            this->requireWritableColumns(0, this->size(), 0, this->size());
+            zeroSelf();
+            for (size_t i = 0; i < this->size(); i++)
+            {
+                this->at(i)->at(i) = 1.0;
+            }
+        } else {
+            throw SimulationStoppingError("Operation is not supported for this component type.");
         }
     }
 
     template <typename T>
     inline FColsptr<T> FullMatrix<T>::column(size_t j)
     {
+        if (j >= this->checkedWidth()) throw std::out_of_range("Matrix column out of range.");
         auto n = this->size();
         auto answer = std::make_shared<FullColumn<T>>(n);
         for (size_t i = 0; i < n; i++)
@@ -466,76 +507,71 @@ namespace MbD
     }
 
     template <typename T>
-    inline FMatsptr<T> FullMatrix<T>::timesFullMatrix(FMatsptr<T> fullMat)
+    inline FMatsptr<T> FullMatrix<T>::timesFullMatrix(FMatsptr<T> fullMat) requires detail::AlgebraComponent<T>
     {
-        size_t m = this->nrow();
-        auto answer = FullMatrix<T>::With(m);
-        for (size_t i = 0; i < m; i++)
-        {
-            answer->at(i) = this->at(i)->timesFullMatrix(fullMat);
+        if (!fullMat || this->checkedWidth() != fullMat->nrow())
+            throw SimulationStoppingError("Matrix product dimensions do not match.");
+        const auto columns = fullMat->checkedWidth();
+        return mapRows(columns, [&](size_t i) {
+            return this->at(i)->productWithRows(*fullMat, columns);
+        });
+    }
+
+    template <typename T>
+    inline FMatsptr<T> FullMatrix<T>::timesTransposeFullMatrix(FMatsptr<T> fullMat) requires detail::AlgebraComponent<T>
+    {
+        if (!fullMat || this->checkedWidth() != fullMat->checkedWidth())
+            throw SimulationStoppingError("Matrix product dimensions do not match.");
+        return mapRows(fullMat->size(), [&](size_t i) {
+            return this->at(i)->productWithTransposedRows(*fullMat);
+        });
+    }
+
+    template <typename T>
+    inline SpMatsptr<T> FullMatrix<T>::timesSparseMatrix(SpMatsptr<T> spMat) requires detail::AlgebraComponent<T>
+    {
+        if (!spMat || this->checkedWidth() != spMat->nrow())
+            throw SimulationStoppingError("Dense/sparse matrix product dimensions do not match.");
+        const auto columns = spMat->checkedWidth();
+        if (this->empty()) return std::make_shared<SparseMatrix<T>>(0, columns);
+        auto result = std::make_shared<SparseMatrix<T>>(this->size());
+        for (size_t i = 0; i < this->size(); ++i)
+            result->at(i) = this->at(i)->productWithSparseRows(*spMat, columns);
+        return result;
+    }
+
+    template<typename T>
+    inline FMatsptr<T> FullMatrix<T>::times(T a) requires detail::AlgebraComponent<T>
+    {
+        if constexpr (std::is_same_v<T, double>) {
+            return mapRows(this->checkedWidth(), [&](size_t i) {
+                return this->at(i)->times(a);
+            });
+        } else {
+            throw SimulationStoppingError("Operation is not supported for this component type.");
         }
-        return answer;
     }
 
     template <typename T>
-    inline FMatsptr<T> FullMatrix<T>::timesTransposeFullMatrix(FMatsptr<T> fullMat)
-    {
-        size_t nrow = this->nrow();
-        auto answer = FullMatrix<T>::With(nrow);
-        for (size_t i = 0; i < nrow; i++)
-        {
-            answer->at(i) = this->at(i)->timesTransposeFullMatrix(fullMat);
-        }
-        return answer;
-    }
-
-    template <typename T>
-    inline SpMatsptr<T> FullMatrix<T>::timesSparseMatrix(SpMatsptr<T> spMat)
-    {
-        throw SimulationStoppingError("To be implemented.");
-    }
-
-    template <>
-    inline FMatDsptr FullMatrix<double>::times(double a)
-    {
-        size_t m = this->nrow();
-        auto answer = FullMatrix<double>::With(m);
-        for (size_t i = 0; i < m; i++)
-        {
-            answer->at(i) = this->at(i)->times(a);
-        }
-        return answer;
-    }
-
-    template <typename T>
-    inline FMatsptr<T> FullMatrix<T>::times(T)
-    {
-        throw SimulationStoppingError("To be implemented.");
-    }
-
-    template <typename T>
-    inline FMatsptr<T> FullMatrix<T>::transposeTimesFullMatrix(FMatsptr<T> fullMat)
+    inline FMatsptr<T> FullMatrix<T>::transposeTimesFullMatrix(FMatsptr<T> fullMat) requires detail::AlgebraComponent<T>
     {
         return this->transpose()->timesFullMatrix(fullMat);
     }
 
     template <typename T>
-    inline FMatsptr<T> FullMatrix<T>::plusFullMatrix(FMatsptr<T> fullMat)
+    inline FMatsptr<T> FullMatrix<T>::plusFullMatrix(FMatsptr<T> fullMat) requires detail::AlgebraComponent<T>
     {
-        auto n = this->size();
-        auto answer = FullMatrix<T>::With(n);
-        for (size_t i = 0; i < n; i++)
-        {
-            answer->at(i) = this->at(i)->plusFullRow(fullMat->at(i));
-        }
-        return answer;
+        return mapRows(requireArithmeticSource(fullMat.get()), [&](size_t i) {
+            return this->at(i)->plusFullRow(fullMat->at(i));
+        });
     }
 
     template <typename T>
-    inline FMatsptr<T> FullMatrix<T>::plusFullMatrixtimes(FMatsptr<T> mat, double factor)
+    inline FMatsptr<T> FullMatrix<T>::plusFullMatrixtimes(FMatsptr<T> mat, double factor) requires detail::AlgebraComponent<T>
     {
+        if (!mat) throw SimulationStoppingError("Scaled matrix addition requires a matrix.");
         auto m = mat->nrow();
-        auto n = mat->ncol();
+        auto n = mat->requireArithmeticSource(this);
         auto answer = FullMatrix<T>::With(m, n);
         for (size_t i = 0; i < m; i++)
         {
@@ -551,8 +587,10 @@ namespace MbD
     }
 
     template <typename T>
-    void FullMatrix<T>::atijplusFullMatrix(size_t i, size_t j, FMatsptr<T> fullMat)
+    void FullMatrix<T>::atijplusFullMatrix(size_t i, size_t j, FMatsptr<T> fullMat) requires detail::AlgebraComponent<T>
     {
+        checkBlockArithmeticRows(i, j, fullMat);
+        if (fullMat->empty()) return;
         auto m = fullMat->nrow();
         auto n = fullMat->ncol();
         for (size_t ii = 0; ii < m; ii++)
@@ -567,22 +605,18 @@ namespace MbD
     }
 
     template <typename T>
-    inline FMatsptr<T> FullMatrix<T>::minusFullMatrix(FMatsptr<T> fullMat)
+    inline FMatsptr<T> FullMatrix<T>::minusFullMatrix(FMatsptr<T> fullMat) requires detail::AlgebraComponent<T>
     {
-        auto n = this->size();
-        auto answer = FullMatrix<T>::With(n);
-        for (size_t i = 0; i < n; i++)
-        {
-            answer->at(i) = this->at(i)->minusFullRow(fullMat->at(i));
-        }
-        return answer;
+        return mapRows(requireArithmeticSource(fullMat.get()), [&](size_t i) {
+            return this->at(i)->minusFullRow(fullMat->at(i));
+        });
     }
 
     template <typename T>
     inline FMatsptr<T> FullMatrix<T>::transpose()
     {
         size_t nrow = this->nrow();
-        auto ncol = this->ncol();
+        auto ncol = this->checkedWidth();
         auto answer = FullMatrix<T>::With(ncol, nrow);
         for (size_t i = 0; i < nrow; i++)
         {
@@ -596,10 +630,10 @@ namespace MbD
     }
 
     template <typename T>
-    inline FMatsptr<T> FullMatrix<T>::negated()
+    inline FMatsptr<T> FullMatrix<T>::negated() requires detail::AlgebraComponent<T>
     {
         size_t m = this->nrow();
-        size_t n = this->ncol();
+        size_t n = this->checkedWidth();
         auto answer = FullMatrix<T>::With(m, n);
         for (size_t i = 0; i < m; i++)
         {
@@ -613,6 +647,7 @@ namespace MbD
                 }
                 else
                 {
+                    if (!thisi->at(j)) throw SimulationStoppingError("Missing component in matrix negation.");
                     answeri->at(j) = thisi->at(j)->negated();
                 }
             }
@@ -621,9 +656,11 @@ namespace MbD
     }
 
     template <typename T>
-    inline void FullMatrix<T>::symLowerWithUpper()
+    inline void FullMatrix<T>::symLowerWithUpper() requires detail::AlgebraComponent<T>
     {
+        this->checkedWidth();
         auto n = this->size();
+        this->requireWritableColumns(0, n, 0, n);
         for (size_t i = 0; i < n; i++)
         {
             for (size_t j = i + 1; j < n; j++)
@@ -636,7 +673,7 @@ namespace MbD
     template <typename T>
     inline T FullMatrix<T>::atij(size_t i, size_t j)
     {
-        return this->at(i)->at(j);
+        return this->checkedRow(i)->at(j);
     }
 
     template <typename T>
@@ -648,12 +685,14 @@ namespace MbD
     template <typename T>
     inline void FullMatrix<T>::atijput(size_t i, size_t j, T value)
     {
-        this->at(i)->atiput(j, value);
+        this->checkedRow(i)->atiput(j, value);
     }
 
     template <typename T>
     inline void FullMatrix<T>::atijputFullColumn(size_t i1, size_t j1, FColsptr<T> fullCol)
     {
+        if (!fullCol) throw SimulationStoppingError("Column source must not be null.");
+        this->requireWritableColumns(i1, fullCol->size(), j1, 1);
         for (size_t ii = 0; ii < fullCol->size(); ii++)
         {
             this->at(i1 + ii)->at(j1) = fullCol->at(ii);
@@ -661,53 +700,40 @@ namespace MbD
     }
 
     template <typename T>
-    inline void FullMatrix<T>::atijplusFullRow(size_t i, size_t j, FRowsptr<T> fullRow)
+    inline void FullMatrix<T>::atijplusFullRow(size_t i, size_t j, FRowsptr<T> fullRow) requires detail::AlgebraComponent<T>
     {
-        this->at(i)->atiplusFullRow(j, fullRow);
+        this->checkedRow(i)->atiplusFullRow(j, fullRow);
     }
 
     template <typename T>
-    inline void FullMatrix<T>::atijplusNumber(size_t i, size_t j, T value)
+    inline void FullMatrix<T>::atijplusNumber(size_t i, size_t j, T value) requires detail::AlgebraComponent<T>
     {
-        auto rowi = this->at(i);
+        auto rowi = this->checkedRow(i);
         rowi->at(j) += value;
     }
 
     template <typename T>
-    inline void FullMatrix<T>::atijminusNumber(size_t i, size_t j, T value)
+    inline void FullMatrix<T>::atijminusNumber(size_t i, size_t j, T value) requires detail::AlgebraComponent<T>
     {
-        auto rowi = this->at(i);
+        auto rowi = this->checkedRow(i);
         rowi->at(j) -= value;
     }
 
-    template <>
-    inline double FullMatrix<double>::sumOfSquares()
-    {
-        double sum = 0.0;
-        for (size_t i = 0; i < this->size(); i++)
-        {
-            sum += this->at(i)->sumOfSquares();
-        }
-        return sum;
-    }
-
-    template <typename T>
+    template<typename T>
     inline double FullMatrix<T>::sumOfSquares()
     {
-        throw SimulationStoppingError("To be implemented.");
-    }
-
-    template <typename T>
-    inline void FullMatrix<T>::zeroSelf()
-    {
-        throw SimulationStoppingError("To be implemented.");
+        if constexpr (std::is_same_v<T, double>) {
+            return this->sumRowSquares();
+        } else {
+            throw SimulationStoppingError("FullMatrix::sumOfSquares requires double components.");
+        }
     }
 
     template <typename T>
     inline FMatsptr<T> FullMatrix<T>::copy()
     {
         auto m = this->size();
-        auto answer = FullMatrix<T>::With(m);
+        auto answer = FullMatrix<T>::With(m, this->checkedWidth());
         for (size_t i = 0; i < m; i++)
         {
             answer->at(i) = this->at(i)->copy();
@@ -716,24 +742,29 @@ namespace MbD
     }
 
     template <typename T>
-    inline FColsptr<T> FullMatrix<T>::transposeTimesFullColumn(FColsptr<T> fullCol)
+    inline FColsptr<T> FullMatrix<T>::transposeTimesFullColumn(FColsptr<T> fullCol) requires detail::AlgebraComponent<T>
     {
+        if (!fullCol) throw SimulationStoppingError("Transposed product requires a column.");
         auto sptr = std::make_shared<FullMatrix<T>>(*this);
         return fullCol->transpose()->timesFullMatrix(sptr)->transpose();
     }
 
     template <typename T>
-    inline void FullMatrix<T>::magnifySelf(T factor)
+    inline void FullMatrix<T>::magnifySelf(T factor) requires std::is_same_v<T, double>
     {
+        this->checkedWidth();
+        std::unordered_set<const void*> scaledRows;
         for (size_t i = 0; i < this->size(); i++)
         {
-            this->at(i)->magnifySelf(factor);
+            const auto& row = this->at(i);
+            if (scaledRows.insert(row.get()).second) row->magnifySelf(factor);
         }
     }
 
     template <typename T>
     inline std::ostream &FullMatrix<T>::printOn(std::ostream &s) const
     {
+        this->checkedWidth();
         s << "FullMat[" << std::endl;
         for (size_t i = 0; i < this->size(); i++)
         {
@@ -744,8 +775,9 @@ namespace MbD
     }
 
     template <typename T>
-    inline std::shared_ptr<EulerParameters<T>> FullMatrix<T>::asEulerParameters()
+    inline std::shared_ptr<EulerParameters<T>> FullMatrix<T>::asEulerParameters() requires detail::AlgebraComponent<T>
     {
+        requireRotationShape();
         //"Given [A], compute Euler parameter."
 
         auto traceA = trace();
@@ -809,8 +841,10 @@ namespace MbD
     }
 
     template <typename T>
-    inline T FullMatrix<T>::trace()
+    inline T FullMatrix<T>::trace() requires detail::AlgebraComponent<T>
     {
+        if (this->checkedWidth() < this->size())
+            throw SimulationStoppingError("Trace requires a diagonal entry for every row.");
         T trace = 0.0;
         for (size_t i = 0; i < this->size(); i++)
         {
@@ -822,19 +856,28 @@ namespace MbD
     template <typename T>
     inline double FullMatrix<T>::maxMagnitude()
     {
-        double max = 0.0;
-        for (size_t i = 0; i < this->size(); i++)
-        {
-            double element = this->at(i)->maxMagnitude();
-            if (max < element)
-                max = element;
+        this->checkedWidth();
+        if constexpr (!detail::AlgebraComponent<T>) {
+            throw SimulationStoppingError("FullMatrix::maxMagnitude requires double components.");
         }
-        return max;
+        else {
+            double max = 0.0;
+            for (size_t i = 0; i < this->size(); i++)
+            {
+                double element = this->at(i)->maxMagnitude();
+                if (std::isnan(element))
+                    throw SimulationStoppingError("NaN in FullMatrix::maxMagnitude at row " + std::to_string(i) + ".");
+                if (max < element)
+                    max = element;
+            }
+            return max;
+        }
     }
 
     template <typename T>
-    inline std::shared_ptr<EulerAngles<T>> FullMatrix<T>::bryantAngles()
+    inline std::shared_ptr<EulerAngles<T>> FullMatrix<T>::bryantAngles() requires detail::AlgebraComponent<T>
     {
+        requireRotationShape();
         auto answer = EulerAngles<T>::With();
         const T sthe1y = this->at(0)->at(2);
         // R = Rx(x) Ry(y) Rz(z): hypot(R00, R01) = |cos(y)|.
@@ -865,131 +908,41 @@ namespace MbD
     }
 
     template <typename T>
-    inline std::shared_ptr<EulerAngles<T>> FullMatrix<T>::bryantAngles2()
+    inline std::shared_ptr<EulerAngles<T>> FullMatrix<T>::eulerAngleszxz() requires detail::AlgebraComponent<T>
     {
-        auto a = EulerAngles<T>::With();
-        T cy, phi, theta, psi;
-        cy = std::hypot(this->at(0)->at(0), this->at(1)->at(0));
-
-        // Threshold should reflect expected matrix accuracy,
-        // not simply machine epsilon.
-        constexpr T tol = 1e-12;
-
-        if (cy > tol)
-        {
-            phi = std::atan2(this->at(2)->at(1), this->at(2)->at(2));
-            theta = std::atan2(-this->at(2)->at(0), cy);
-            psi = std::atan2(this->at(1)->at(0), this->at(0)->at(0));
-        }
-        else
-        {
-            // Gimbal lock: theta ~= +/- pi/2.
-            // phi and psi are not individually identifiable.
-            //
-            // Choose psi = 0 as the canonical solution.
-            phi = std::atan2(-this->at(1)->at(2), this->at(1)->at(1));
-            theta = std::atan2(-this->at(2)->at(0), cy);
-            psi = 0.0;
-        }
-
-        a->atiput(0, phi);
-        a->atiput(1, theta);
-        a->atiput(2, psi);
-        return a;
-    }
-
-    template <typename T>
-    inline std::shared_ptr<EulerAngles<T>> FullMatrix<T>::eulerAngleszxz()
-    {
+        requireRotationShape();
         auto answer = EulerAngles<T>::With();
         answer->setRotOrder(3, 1, 3);
-        T cthe1x, the0z, the1x, the2z, cthe2z, sthe2z;
-        cthe1x = this->at(2)->at(2);
-        if (Numeric::equaltol(std::abs(cthe1x), 1.0, 1.0e-6))
-        {
-            the0z = std::atan2(this->at(1)->at(0), this->at(0)->at(0));
-            if (cthe1x > 0.0)
-            {
-                the1x = 0.0;
-                the2z = 0.0;
-            }
-            else
-            {
-                the1x = std::numbers::pi_v<T>;
-                the2z = 0.0;
-            }
+        const T sine = std::hypot(this->at(2)->at(0), this->at(2)->at(1));
+        const T cosine = this->at(2)->at(2);
+        T phi, theta, psi;
+        if (sine <= T(1e-12)) {
+            phi = std::atan2(this->at(1)->at(0), this->at(0)->at(0));
+            theta = cosine >= 0 ? T(0) : std::numbers::pi_v<T>;
+            psi = 0;
+        } else {
+            phi = std::atan2(this->at(0)->at(2), -this->at(1)->at(2));
+            theta = std::atan2(sine, cosine);
+            psi = std::atan2(this->at(2)->at(0), this->at(2)->at(1));
         }
-        else
-        {
-            the2z = std::atan2(this->at(2)->at(0), this->at(2)->at(1));
-            cthe2z = std::cos(the2z);
-            sthe2z = std::sin(the2z);
-            if (std::abs(cthe2z) > std::abs(sthe2z))
-            {
-                the1x = std::atan2(this->at(2)->at(1), cthe2z * this->at(2)->at(2));
-            }
-            else
-            {
-                the1x = std::atan2(this->at(2)->at(0), sthe2z * this->at(2)->at(2));
-            }
-            the0z = std::atan2(this->at(0)->at(2), this->at(1)->at(2));
-            auto aaaa = std::atan2(this->at(0)->at(2), -this->at(1)->at(2)); // Check missing minus is needed above. Smalltalk has missing minus too.
-            assert(Numeric::equaltol(the0z, aaaa, 1.0e-9));
-        }
-        answer->atiput(0, the0z);
-        answer->atiput(1, the1x);
-        answer->atiput(2, the2z);
+        answer->atiput(0, phi);
+        answer->atiput(1, theta);
+        answer->atiput(2, psi);
         return answer;
     }
 
     template <typename T>
-    inline std::shared_ptr<EulerAngles<T>> FullMatrix<T>::eulerAngles()
+    inline std::shared_ptr<EulerAngles<T>> FullMatrix<T>::eulerAngles() requires detail::AlgebraComponent<T>
     {
-        auto answer = EulerAngles<T>::With();
-        T cthe1x, the0z, the1x, the2z, cthe2z, sthe2z;
-        cthe1x = this->at(2)->at(2);
-        if (Numeric::equaltol(std::abs(cthe1x), 1.0, 1.0e-6))
-        {
-            the0z = std::atan2(this->at(1)->at(0), this->at(0)->at(0));
-            if (cthe1x > 0.0)
-            {
-                the1x = 0.0;
-                the2z = 0.0;
-            }
-            else
-            {
-                the1x = std::numbers::pi_v<T>;
-                the2z = 0.0;
-            }
-        }
-        else
-        {
-            the2z = std::atan2(this->at(2)->at(0), this->at(2)->at(1));
-            cthe2z = std::cos(the2z);
-            sthe2z = std::sin(the2z);
-            if (std::abs(cthe2z) > std::abs(sthe2z))
-            {
-                the1x = std::atan2(this->at(2)->at(1), cthe2z * this->at(2)->at(2));
-            }
-            else
-            {
-                the1x = std::atan2(this->at(2)->at(0), sthe2z * this->at(2)->at(2));
-            }
-            the0z = std::atan2(this->at(0)->at(2), this->at(1)->at(2));
-            auto aaaa = std::atan2(this->at(0)->at(2), -this->at(1)->at(2)); // Check missing minus is needed above. Smalltalk has missing minus too.
-            assert(Numeric::equaltol(the0z, aaaa, 1.0e-9));
-        }
-        answer->atiput(0, the0z);
-        answer->atiput(1, the1x);
-        answer->atiput(2, the2z);
-        return answer;
+        return bryantAngles();
     }
 
     template <typename T>
-    inline bool FullMatrix<T>::isDiagonal()
+    inline bool FullMatrix<T>::isDiagonal() requires detail::AlgebraComponent<T>
     {
+        if constexpr (std::is_same_v<T, double>) return isDiagonalToWithin(0.0);
         auto m = this->nrow();
-        auto n = this->ncol();
+        auto n = this->checkedWidth();
         if (m != n)
             return false;
         for (size_t i = 0; i < m; i++)
@@ -1005,42 +958,47 @@ namespace MbD
     }
 
     template <typename T>
-    inline bool FullMatrix<T>::isDiagonalToWithin(double ratio)
+    inline bool FullMatrix<T>::isDiagonalToWithin(double ratio) requires detail::AlgebraComponent<T>
     {
-        double maxMag = this->maxMagnitude();
-        auto tol = ratio * maxMag;
-        auto nrow = this->nrow();
-        if (nrow == this->ncol())
-        {
-            for (size_t i = 0; i < 3; i++)
-            {
-                for (size_t j = i + 1; j < 3; j++)
-                {
-                    if (std::abs(this->at(i)->at(j)) > tol)
-                        return false;
-                    if (std::abs(this->at(j)->at(i)) > tol)
-                        return false;
-                }
+        if (!std::isfinite(ratio) || ratio < 0)
+            throw SimulationStoppingError("A diagonal tolerance ratio must be finite and nonnegative.");
+        const auto rows = this->nrow();
+        if (this->checkedWidth() != rows) return false;
+        const double scale = this->maxMagnitude();
+        if (!std::isfinite(scale)) return false;
+        if (scale == 0 || ratio >= 1) return true;
+        double offDiagonal = 0;
+        for (size_t i = 0; i < rows; ++i) {
+            const auto& row = *this->at(i);
+            for (size_t j = 0; j < rows; ++j) {
+                if (i != j) offDiagonal = std::max(offDiagonal, std::abs(row.at(j)));
             }
-            return true;
         }
-        else
-        {
-            return false;
-        }
+        if (offDiagonal == 0) return true;
+        if (ratio == 0) return false;
+
+        // Compare offDiagonal <= ratio * scale without rounding the threshold.
+        // The product of the two fractions lies in [0.25, 1), so only
+        // two exponent alignments need a fused comparison.
+        int offExp, ratioExp, scaleExp;
+        const double offFraction = std::frexp(offDiagonal, &offExp);
+        const double ratioFraction = std::frexp(ratio, &ratioExp);
+        const double scaleFraction = std::frexp(scale, &scaleExp);
+        const int shift = offExp - (ratioExp + scaleExp);
+        if (shift < -1) return true;
+        if (shift > 0) return false;
+        return std::fma(ratioFraction, scaleFraction, -std::ldexp(offFraction, shift)) >= 0;
     }
 
     template <typename T>
-    inline bool FullMatrix<T>::equaltol(FMatsptr<T> mat2, double tol)
+    inline bool FullMatrix<T>::equaltol(FMatsptr<T> mat2, double tol) requires std::is_same_v<T, double>
     {
-        if (this->size() != mat2->size())
+        if (!mat2 || this->checkedWidth() != mat2->checkedWidth() || this->size() != mat2->size())
             return false;
         for (size_t i = 0; i < this->size(); i++)
         {
-            auto rowi = this->at(i);
-            auto rowi2 = mat2->at(i);
-            if (rowi->size() != rowi2->size())
-                return false;
+            const auto& rowi = this->at(i);
+            const auto& rowi2 = mat2->at(i);
             for (size_t j = 0; j < rowi->size(); j++)
             {
                 if (!Numeric::equaltol((double)rowi->at(j), (double)rowi2->at(j), tol))
@@ -1053,6 +1011,8 @@ namespace MbD
     template <typename T>
     inline std::shared_ptr<DiagonalMatrix<T>> FullMatrix<T>::asDiagonalMatrix()
     {
+        if (this->checkedWidth() < this->size())
+            throw SimulationStoppingError("Diagonal extraction requires a diagonal entry for every row.");
         size_t nrow = this->nrow();
         auto diagMat = std::make_shared<DiagonalMatrix<T>>(nrow);
         for (size_t i = 0; i < nrow; i++)
@@ -1063,8 +1023,13 @@ namespace MbD
     }
 
     template <typename T>
-    inline void FullMatrix<T>::conditionSelfWithTol(double tol)
+    inline void FullMatrix<T>::conditionSelfWithTol(double tol) requires detail::AlgebraComponent<T>
     {
+        this->checkedWidth();
+        detail::requireConditioningTolerance(tol);
+        for (const auto& row : *this) {
+            row->maxMagnitude(); // Validate all rows before changing any component.
+        }
         for (auto row : *this)
         {
             row->conditionSelfWithTol(tol);
@@ -1072,9 +1037,11 @@ namespace MbD
     }
 
     template <typename T>
-    inline FRowsptr<T> FullMatrix<T>::dot(FColsptr<T> col)
+    inline FRowsptr<T> FullMatrix<T>::dot(FColsptr<T> col) requires detail::AlgebraComponent<T>
     {
-        auto answer = FullRow<T>::With(this->ncol());
+        if (!col || col->size() != this->nrow())
+            throw SimulationStoppingError("Matrix transposed product dimensions do not match.");
+        auto answer = FullRow<T>::With(this->checkedWidth());
         for (size_t i = 0; i < this->nrow(); i++)
         {
             answer->equalSelfPlusFullRowtimes(this->at(i), col->at(i));
@@ -1082,33 +1049,41 @@ namespace MbD
         return answer;
     }
 
-    template <>
-    inline FMatsptr<double> FullMatrix<FColsptr<double>>::elementsTransposeTimesFullColumn(FColsptr<double> col)
+    template<typename T>
+    inline FMatsptr<double> FullMatrix<T>::elementsTransposeTimesFullColumn(FColsptr<double> col) requires detail::AlgebraComponent<T>
     {
-        auto m = this->nrow();
-        auto n = this->ncol();
-        auto answer = FullMatrix<double>::With(m, n);
-        for (size_t i = 0; i < m; i++)
-        {
-            auto answeri = answer->at(i);
-            auto thisi = this->at(i);
-            for (size_t j = 0; j < n; j++)
+        if constexpr (std::is_same_v<T, FColsptr<double>>) {
+            if (!col) throw SimulationStoppingError("Element products require a column.");
+            auto m = this->nrow();
+            auto n = this->checkedWidth();
+            auto answer = FullMatrix<double>::With(m, n);
+            for (size_t i = 0; i < m; i++)
             {
-                answeri->at(j) = thisi->at(j)->dot(col);
+                auto answeri = answer->at(i);
+                auto thisi = this->at(i);
+                for (size_t j = 0; j < n; j++)
+                {
+                    if (!thisi->at(j)) throw SimulationStoppingError("Missing column in matrix product.");
+                    answeri->at(j) = thisi->at(j)->dot(col);
+                }
             }
+            return answer;
+        } else {
+            throw SimulationStoppingError("Operation is not supported for this component type.");
         }
-        return answer;
     }
 
     template <typename T>
-    inline FColsptr<T> FullMatrix<T>::timesFullColumn(FColsptr<T> fullCol)
+    inline FColsptr<T> FullMatrix<T>::timesFullColumn(FColsptr<T> fullCol) requires detail::AlgebraComponent<T>
     {
         return this->timesFullColumn(fullCol.get());
     }
 
     template <typename T>
-    inline FColsptr<T> FullMatrix<T>::timesFullColumn(FullColumn<T> *fullCol)
+    inline FColsptr<T> FullMatrix<T>::timesFullColumn(FullColumn<T> *fullCol) requires detail::AlgebraComponent<T>
     {
+        if (!fullCol || fullCol->size() != this->checkedWidth())
+            throw SimulationStoppingError("Matrix/column product dimensions do not match.");
         //"a*b = a(i,j)b(j) sum j."
         auto nrow = this->nrow();
         auto answer = std::make_shared<FullColumn<T>>(nrow);
@@ -1120,13 +1095,12 @@ namespace MbD
     }
 
     template <typename T>
-    inline std::shared_ptr<FullMatrix<T>> FullMatrix<T>::cross(FColsptr<T> col)
+    inline std::shared_ptr<FullMatrix<T>> FullMatrix<T>::cross(FColsptr<T> col) requires detail::AlgebraComponent<T>
     {
-        auto m = this->nrow();
-        auto n = this->ncol();
-        assert(this->nrow() == 3);
-        assert(col->size() == 3);
-        auto result = FullMatrix<T>::With(m, n);
+        if (this->nrow() != 3 || !col || col->size() != 3)
+            throw SimulationStoppingError("Matrix cross product requires three rows and a three-component column.");
+        const auto n = this->checkedWidth();
+        auto result = FullMatrix<T>::With(3, n);
         for (size_t j = 0; j < n; ++j)
         {
             auto colj = this->column(j);
@@ -1136,21 +1110,106 @@ namespace MbD
     }
 
     template <typename T>
-    inline void FullMatrix<T>::equalSelfPlus(FMatsptr<T> fullMat)
+    inline void FullMatrix<T>::checkInPlaceArithmeticRows(const FMatsptr<T>& fullMat) const
     {
+        this->checkedWidth();
+        if (!fullMat || fullMat->size() < this->size()) {
+            throw SimulationStoppingError("Matrix arithmetic requires a source and sufficient source rows.");
+        }
+        std::unordered_map<const void*, size_t> destinations;
+        for (size_t i = 0; i < this->size(); ++i) {
+            const auto& target = this->at(i);
+            const auto& source = fullMat->at(i);
+            if (!target || !source || source->size() < target->size()) {
+                throw SimulationStoppingError("Matrix arithmetic requires populated rows and sufficient source columns.");
+            }
+            if constexpr (!std::is_arithmetic_v<T>) {
+                for (size_t j = 0; j < target->size(); ++j) {
+                    if (!target->at(j) || !source->at(j))
+                        throw SimulationStoppingError("Matrix arithmetic requires populated components.");
+                }
+            }
+            if (!destinations.emplace(target.get(), i).second) {
+                throw SimulationStoppingError("Matrix arithmetic requires distinct destination rows.");
+            }
+        }
+        for (size_t i = 0; i < this->size(); ++i) {
+            const auto target = destinations.find(fullMat->at(i).get());
+            if (target != destinations.end() && target->second != i) {
+                throw SimulationStoppingError("Matrix arithmetic does not support cross-row overlap.");
+            }
+        }
+    }
+
+    template <typename T>
+    inline void FullMatrix<T>::equalSelfPlus(FMatsptr<T> fullMat) requires detail::AlgebraComponent<T>
+    {
+        checkInPlaceArithmeticRows(fullMat);
         size_t nrow = this->nrow();
         for (size_t i = 0; i < nrow; i++)
         {
             this->at(i)->equalSelfPlus(fullMat->at(i));
         }
     }
+
     template <typename T>
-    inline void FullMatrix<T>::equalSelfMinus(FMatsptr<T> fullMat)
+    inline void FullMatrix<T>::equalSelfMinus(FMatsptr<T> fullMat) requires detail::AlgebraComponent<T>
     {
+        checkInPlaceArithmeticRows(fullMat);
         size_t nrow = this->nrow();
         for (size_t i = 0; i < nrow; i++)
         {
             this->at(i)->equalSelfMinus(fullMat->at(i));
         }
     }
+
+    template<typename T>
+    inline void FullMatrix<T>::negateSelf() requires std::is_same_v<T, double>
+    {
+        magnifySelf(-1);
+    }
+
+    template<typename T>
+    inline void FullMatrix<T>::atitimes(size_t i, double factor) requires std::is_same_v<T, double>
+    {
+        this->checkedRow(i)->magnifySelf(factor);
+    }
+
+    template<typename T>
+    inline void FullMatrix<T>::requireRotationShape() const
+    {
+        if (this->size() != 3)
+            throw SimulationStoppingError("A rotation matrix requires three rows and columns.");
+        for (size_t i = 0; i < this->size(); ++i) {
+            const auto& row = this->at(i);
+            if (!row || row->size() != 3)
+                throw SimulationStoppingError("A rotation matrix requires three populated rows and columns.");
+            if constexpr (std::is_same_v<T, double>) {
+                for (size_t j = 0; j < 3; ++j) {
+                    if (!std::isfinite(row->at(j)))
+                        throw SimulationStoppingError("NaN or infinity in rotation conversion at row "
+                            + std::to_string(i) + ", column " + std::to_string(j) + ".");
+                }
+            }
+        }
+    }
+
+    template<typename T>
+    inline void FullMatrix<T>::checkBlockArithmeticRows(size_t i, size_t j, const FMatsptr<T>& source) const
+    {
+        if (!source) throw SimulationStoppingError("Matrix block source must not be null.");
+        const auto width = source->ncol();
+        this->requireWritableColumns(i, source->size(), j, width);
+        std::unordered_map<const void*, size_t> destinations;
+        for (size_t k = 0; k < source->size(); ++k) destinations.emplace(this->at(i + k).get(), k);
+        for (size_t k = 0; k < source->size(); ++k) {
+            const auto& row = source->at(k);
+            if (!row || row->size() != width)
+                throw SimulationStoppingError("Matrix block source must be rectangular and populated.");
+            const auto found = destinations.find(row.get());
+            if (found != destinations.end() && (found->second != k || j != 0))
+                throw SimulationStoppingError("Matrix block addition does not support overlapping source rows.");
+        }
+    }
+
 }

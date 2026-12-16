@@ -21,7 +21,7 @@ namespace MbD {
         //rOeO = rOpO + aAOp * rpep
         //rOeO = rOpO(qX) + aAOp(qE) * (rpmp + aApm * (rmem(t)))
         //aAOe = aAOp(qE) * aApm * aAme(t)
-        //time rmemBlks prmemptBlks pprmemptptBlks the1x2y3zBlks pthe1x2y3zptBlks ppthe1x2y3zptptBlks 
+        //time rmemBlks prmemptBlks pprmemptptBlks eulerAnglesBlks eulerAnglesDotBlks eulerAnglesDDotBlks
         //rmem prmempt pprmemptpt aAme pAmept ppAmeptpt prOeOpt pprOeOpEpt pprOeOptpt pAOept ppAOepEpt ppAOeptpt 
     public:
         EndFramet() {}
@@ -33,8 +33,8 @@ namespace MbD {
         void initializeGlobally() override;
         void initprmemptBlks();
         void initpprmemptptBlks();
-        virtual void initpthe1x2y3zptBlks();
-        virtual void initppthe1x2y3zptptBlks();
+        virtual void initEulerAnglesDotBlks();
+        virtual void initEulerAnglesDDotBlks();
         void postInput() override;
         void prePosIC() override;
         void evalrmem() const;
@@ -65,11 +65,14 @@ namespace MbD {
 
         std::shared_ptr<FullColumn<Symsptr>> rmemBlks, prmemptBlks, pprmemptptBlks;
         // The frame retains the chain; derivative objects observe their predecessor.
-        std::shared_ptr<EulerAngles<Symsptr>> the1x2y3zBlks;
-        std::shared_ptr<EulerAnglesDot<Symsptr>> pthe1x2y3zptBlks;
-        std::shared_ptr<EulerAnglesDDot<Symsptr>> ppthe1x2y3zptptBlks;
+        std::shared_ptr<EulerAngles<Symsptr>> eulerAnglesBlks;
+        std::shared_ptr<EulerAnglesDot<Symsptr>> eulerAnglesDotBlks;
+        std::shared_ptr<EulerAnglesDDot<Symsptr>> eulerAnglesDDotBlks;
         FColDsptr prmempt, pprmemptpt, prOeOpt, pprOeOptpt;
         FMatDsptr pAmept, ppAmeptpt, pAOept, ppAOeptpt;
+    private:
+        void clearPrescribedTranslation();
+        void clearPrescribedRotation();
     };
 }
 
