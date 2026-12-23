@@ -24,6 +24,13 @@ namespace MbD {
         Symsptr differentiateWRTx() override;
         Symsptr integrateWRTx() override;
         Symsptr copyWith(Symsptr arg) override;
+        Symsptr clonesptr() override;
+        void useUniqueDispIeJeO() override;
+        void useUniqueDispIeJeKe() override;
+        void fillKineIJs(std::shared_ptr<std::vector<std::shared_ptr<MbDSymbolicFunction>>> items) override;
+        void fillKinedotIJs(std::shared_ptr<std::vector<std::shared_ptr<MbDSymbolicFunction>>> items) override;
+        void fillJointForces(std::shared_ptr<std::vector<std::shared_ptr<MbDSymbolicFunction>>> items) override;
+        void fillJointTorques(std::shared_ptr<std::vector<std::shared_ptr<MbDSymbolicFunction>>> items) override;
 
         std::ostream& printOn(std::ostream& s) const override;
 

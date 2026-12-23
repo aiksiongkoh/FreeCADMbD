@@ -30,10 +30,10 @@ double ArcTan2::getValue()
 
 Symsptr ArcTan2::differentiateWRTx()
 {
-    return Symsptr();
+    throw SimulationStoppingError("ArcTan2 partial derivatives are not implemented.");
 }
 
 Symsptr ArcTan2::differentiateWRTy()
 {
-    return Symsptr();
+    throw SimulationStoppingError("ArcTan2 partial derivatives are not implemented.");
 }

@@ -17,6 +17,7 @@
 
 namespace MbD {
     class System;
+    class SymTime;
     class Units;
     class Constant;
     class Variable;
@@ -59,6 +60,7 @@ namespace MbD {
         virtual Symsptr clonesptr();
         std::shared_ptr<Constant> sptrConstant(double value);
         virtual bool isVariable();
+        virtual bool isClock(const SymTime& clock) const;
         virtual void setIntegrationConstant(double integConstant);
         virtual const std::string& getName() const;
         virtual void fillKineIJs(std::shared_ptr<std::vector<std::shared_ptr<MbDSymbolicFunction>>> kineIJs);
@@ -72,6 +74,8 @@ namespace MbD {
         {
             return sym.printOn(s);
         }
+    protected:
+        static Symsptr simplifyPreserving(Symsptr expression, Symsptr variable, vecSymsptr operands = nullptr);
     };
 }
 

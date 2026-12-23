@@ -10,6 +10,8 @@
 #include <numbers>
 #include <sstream>
 #include <iomanip>
+#include <charconv>
+#include <system_error>
 
 #include "SymbolicParser.h"
 #include "Symbolic.h"
@@ -33,7 +35,8 @@
 #include "Transitions.h"
 #include "SimulationStoppingError.h"
 #include "ASMTAssembly.h"
-#include "ASMTTime.h"
+#include "PhysicalTime.h"
+#include "System.h"
 
 using namespace MbD;
 
@@ -71,10 +74,16 @@ void SymbolicParser::parseString(std::string expr)
     source = std::make_shared<std::istringstream>(expr);
     hereChar = source->get();
     prevEnd = -1;
-    scanToken();
-    expression();
-    if (tokenType != "end") expected("Nothing more");
-    if (stack->size() != 1) notify("Stack size error, compiler bug!");
+    try {
+        scanToken();
+        if (!expression()) expected("expression");
+        if (tokenType != "end") expected("end of expression");
+        if (stack->size() != 1) notify("Stack size error, compiler bug!");
+    }
+    catch (...) {
+        while (!stack->empty()) stack->pop();
+        throw;
+    }
 }
 
 bool SymbolicParser::commaExpression()
@@ -203,22 +212,22 @@ std::string SymbolicParser::scanToken()
         hereChar = source->get();
     }
     if (hereChar == EOF) {
-        mark = prevEnd + 1;
+        mark = static_cast<int>(source->str().size());
         tokenType = "end";
         return token = "";
     }
-    mark = (int)source->tellg();
+    mark = static_cast<int>(source->tellg()) - 1;
     if (std::isalpha(hereChar)) {
         xLetter();
     }
-    else if (std::isdigit(hereChar)) {
+    else if (std::isdigit(hereChar) || hereChar == '.') {
         xDigit();
     }
     else if (hereChar == '\"') {
         xDoubleQuote();
     }
     else {
-        token = std::string(1, hereChar);
+        token = std::string(1, static_cast<char>(hereChar));
         tokenType = token;
         hereChar = source->get();
     }
@@ -229,12 +238,12 @@ void SymbolicParser::xLetter()
 {
     buffer->str("");
     buffer->clear();
-    *buffer << hereChar;
+    *buffer << static_cast<char>(hereChar);
     while (true) {
         hereChar = source->get();
         if (hereChar == EOF) break;
         if (!std::isalnum(hereChar) && hereChar != '_') break;
-        *buffer << hereChar;
+        *buffer << static_cast<char>(hereChar);
     }
     tokenType = "word";
     token = buffer->str();
@@ -243,26 +252,39 @@ void SymbolicParser::xLetter()
 void SymbolicParser::xDigit()
 {
     tokenType = "number";
-    if (hereChar != EOF) {
-        auto pos = source->tellg();
-        std::streamoff offset = -1;
-        pos += offset;
-        source->seekg(pos);
-    }
-    double mantissa = 0.0;
-    int exponent = 0;
-    *source >> mantissa;
-    hereChar = source->peek();
-    if ((hereChar == 'd') || (hereChar == 'e')) {
+    std::string literal;
+    const auto isDigit = [](int c) { return c >= '0' && c <= '9'; };
+    auto digits = [&]() {
+        while (isDigit(hereChar)) {
+            literal += static_cast<char>(hereChar);
+            hereChar = source->get();
+        }
+    };
+    digits();
+    if (hereChar == '.') {
+        literal += static_cast<char>(hereChar);
         hereChar = source->get();
-        char peekChar = source->peek();
-        if (std::isdigit(peekChar) || (peekChar == '+') || (peekChar == '-')) {
-            *source >> exponent;
+        digits();
+    }
+    if (hereChar == 'e' || hereChar == 'E' || hereChar == 'd' || hereChar == 'D') {
+        const bool legacyDouble = hereChar == 'd' || hereChar == 'D';
+        hereChar = source->get();
+        // A bare d suffix denotes a legacy double; a signed d exponent still
+        // requires digits. Normalize complete exponents for from_chars.
+        if (!legacyDouble || isDigit(hereChar) || hereChar == '+' || hereChar == '-') {
+            literal += 'e';
+            if (hereChar == '+' || hereChar == '-') {
+                literal += static_cast<char>(hereChar);
+                hereChar = source->get();
+            }
+            if (!isDigit(hereChar)) notify("Expected digits in numeric exponent");
+            digits();
         }
     }
+    const auto result = std::from_chars(literal.data(), literal.data() + literal.size(), tokenNum);
+    if (result.ec != std::errc{} || result.ptr != literal.data() + literal.size() || !std::isfinite(tokenNum))
+        notify("Numeric literal is outside the finite representable range");
     token = "";
-    tokenNum = mantissa * std::pow(10.0, exponent);
-    hereChar = source->get();
 }
 
 void SymbolicParser::xDoubleQuote()
@@ -280,6 +302,18 @@ void SymbolicParser::xDoubleQuote()
 
 bool SymbolicParser::symfunction()
 {
+    // Prefix signs bind less tightly than powers, in every factor position.
+    if (tokenType == "+" || tokenType == "-") {
+        const bool negative = tokenType == "-";
+        scanToken();
+        if (!symfunction()) expected("function after unary sign");
+        if (negative) {
+            auto argument = stack->top();
+            stack->pop();
+            stack->push(Negative::With(argument));
+        }
+        return true;
+    }
     if (expressionInParentheses() || constant() || namedFunction() || variable()) {
         raisedTo();
         return true;
@@ -445,31 +479,16 @@ bool SymbolicParser::raisedTo()
     return false;
 }
 
-bool SymbolicParser::expected(std::string)
+bool SymbolicParser::expected(std::string msg)
 {
-    return false;
+    notify("Expected " + msg);
+    return false; // notify always throws.
 }
 
 bool SymbolicParser::signedNumber()
 {
     if (tokenType == "number") {
         auto symNum = std::make_shared<Constant>(tokenNum);
-        stack->push(symNum);
-        scanToken();
-        return true;
-    }
-    if ((token == "+") && (hereChar != EOF) && (std::isdigit(hereChar) || (hereChar == '.'))) {
-        //"no intervening delimiters"
-        scanToken();
-        auto symNum = std::make_shared<Constant>(tokenNum);
-        stack->push(symNum);
-        scanToken();
-        return true;
-    }
-    if ((token == "-") && (hereChar != EOF) && (std::isdigit(hereChar) || (hereChar == '.'))) {
-        //"no intervening delimiters"
-        scanToken();
-        auto symNum = std::make_shared<Constant>(-tokenNum);
         stack->push(symNum);
         scanToken();
         return true;
@@ -491,30 +510,10 @@ void SymbolicParser::notify(std::string msg) const
     notifyat(msg, mark);
 }
 
-void SymbolicParser::notifyat(std::string, int) const
+void SymbolicParser::notifyat(std::string msg, int mrk) const
 {
-    //"Temporarily reset source in order to get full contents"
-    auto p = source->tellg();
-    source->seekg(0);
-    auto contents = source->str();
-    source->clear();
-    source->seekg(p);
-
-    if (!*source)
-        throw std::runtime_error("seek failed");
-
-    std::string s(
-        std::istreambuf_iterator<char>(*source),
-        {}
-    );
-    std::cout << s << std::endl;
-    throw SimulationStoppingError("To be implemented.");
-    //SyntaxErrorException new
-    //targetClass : class;
-    //messageText: aString;
-    //source: contents;
-    //position: position;
-    //raiseSignal
+    throw SimulationStoppingError(msg + " at position " + std::to_string(std::max(0, mrk))
+        + " in expression: " + source->str());
 }
 
 void SymbolicParser::combineStackTo(size_t pos) const
@@ -556,7 +555,9 @@ bool SymbolicParser::isNextLineTag(char c) const
 
 void SymbolicParser::initVariables()
 {
-    auto geoTime = owner->root()->geoTime();
-    variables->insert(std::make_pair("time", geoTime));
+    const auto system = owner ? owner->mbdSys() : nullptr;
+    if (!system)
+        throw SimulationStoppingError("Binding expression time requires an MbD system.");
+    variables->insert_or_assign("time", system->physicalTime());
 }
 

@@ -2,6 +2,24 @@
 
 Assembly Constraints and Multibody Dynamics code.
 
+## ASMT model units
+
+ASMT files, C++ model inputs, expressions and results use coherent SI units.
+Use metres for length, kilograms for mass, seconds for time, radians for angles,
+newtons for force and newton-metres for torque. For example, convert
+90.0 degrees to π/2.0 radians before setting an angle.
+
+Convert external values to SI before constructing or writing a model and
+convert results for display in the calling application. The file layout is
+unchanged. C++ clients that configured model units must remove those settings,
+convert their data and rebuild against the updated headers.
+
+## Scheduled simulation
+
+ASMT kinematic, dynamic and quasi-static runs select solver scales automatically.
+Inputs and results remain in SI. See the [run and tolerance contract](docs/MbDNondimensionalization.md)
+and [verification results and known limits](docs/MbDVerification.md).
+
 ## Build on Windows with the Microsoft toolchain
 
 1. Install **Visual Studio 2026** or **Build Tools 2026**. In the installer,

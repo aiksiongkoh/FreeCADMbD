@@ -21,8 +21,6 @@ namespace MbD {
         void run() override;
         void iterate() override;
         void initializeGlobally() override;
-        void assignEquationNumbers() override;
-        bool isConverged() override;
         void setdragParts(std::shared_ptr<std::vector<std::shared_ptr<Part>>> dragParts);
 
         std::shared_ptr<std::vector<std::shared_ptr<Part>>> dragParts;

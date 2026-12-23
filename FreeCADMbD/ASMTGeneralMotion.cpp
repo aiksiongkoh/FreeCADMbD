@@ -14,7 +14,6 @@
 #include "Constant.h"
 #include "EulerAngles.h"
 #include "FullMotion.h"
-#include "ASMTTime.h"
 
 using namespace MbD;
 
@@ -81,8 +80,7 @@ void ASMTGeneralMotion::createMbD()
     ASMTMotion::createMbD();
     auto parser = SymbolicParser::With();
     parser->owner = this;
-    auto geoTime = owner->root()->geoTime();
-    parser->variables->insert(std::make_pair("time", geoTime));
+    parser->initVariables();
     std::shared_ptr< BasicUserFunction> userFunc;
     auto fullMotion = std::static_pointer_cast<FullMotion>(mbdObject);
 
@@ -90,21 +88,18 @@ void ASMTGeneralMotion::createMbD()
     userFunc = std::make_shared<BasicUserFunction>(rIJI->at(0), 1.0);
     parser->parseUserFunction(userFunc);
     auto geoX = parser->stack->top();
-    geoX = Symbolic::times(geoX, sptrConstant(asmtUnits()->length));
     geoX->createMbD();
     auto xBlk = geoX->simplified(geoX);
 
     userFunc = std::make_shared<BasicUserFunction>(rIJI->at(1), 1.0);
     parser->parseUserFunction(userFunc);
     auto geoY = parser->stack->top();
-    geoY = Symbolic::times(geoY, sptrConstant(asmtUnits()->length));
     geoY->createMbD();
     auto yBlk = geoY->simplified(geoY);
 
     userFunc = std::make_shared<BasicUserFunction>(rIJI->at(2), 1.0);
     parser->parseUserFunction(userFunc);
     auto geoZ = parser->stack->top();
-    geoZ = Symbolic::times(geoZ, sptrConstant(asmtUnits()->length));
     geoZ->createMbD();
     auto zBlk = geoZ->simplified(geoZ);
 
@@ -115,21 +110,18 @@ void ASMTGeneralMotion::createMbD()
     userFunc = std::make_shared<BasicUserFunction>(angIJJ->at(0), 1.0);
     parser->parseUserFunction(userFunc);
     auto geoPhi = parser->stack->top();
-    geoPhi = Symbolic::times(geoPhi, sptrConstant(asmtUnits()->angle));
     geoPhi->createMbD();
     auto the1Blk = geoPhi->simplified(geoPhi);
 
     userFunc = std::make_shared<BasicUserFunction>(angIJJ->at(1), 1.0);
     parser->parseUserFunction(userFunc);
     auto geoThe = parser->stack->top();
-    geoThe = Symbolic::times(geoThe, sptrConstant(asmtUnits()->angle));
     geoThe->createMbD();
     auto the2Blk = geoThe->simplified(geoThe);
 
     userFunc = std::make_shared<BasicUserFunction>(angIJJ->at(2), 1.0);
     parser->parseUserFunction(userFunc);
     auto geoPsi = parser->stack->top();
-    geoPsi = Symbolic::times(geoPsi, sptrConstant(asmtUnits()->angle));
     geoPsi->createMbD();
     auto the3Blk = geoPsi->simplified(geoPsi);
 

@@ -223,14 +223,16 @@ Assembly
 						0 1 0
 						0 0 1
 					AnalyticLine
-						Direction3D
-							1 0 0
+						Point0
+							-1.0 0.0 0.0
+						Point1
+							1.0 0.0 0.0
 					CurveMarkers
 						CurveMarker
 							Name
 								FollowerContact
 							s
-								0
+								0.5
 			RefSurfaces
 	KinematicIJs
 	ConstraintSets

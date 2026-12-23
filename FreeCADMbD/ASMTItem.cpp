@@ -11,6 +11,8 @@
 #include "ASMTAssembly.h"
 #include "Constant.h"
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include "SimulationStoppingError.h"
 
 using namespace MbD;
@@ -265,6 +267,47 @@ void ASMTItem::compareResults2(AnalysisType type)
 {
 }
 
+std::shared_ptr<StateData> ASMTItem::savedResultFor(AnalysisType type)
+{
+    if (!dataSeries || dataSeries->empty() || !dataSeriesIn || dataSeriesIn->empty())
+        return nullptr;
+    const auto* assembly = root();
+    const auto& times = *assembly->times;
+    const auto& saved = *assembly->itimes;
+    if (times.size() != dataSeries->size() || saved.empty())
+        return nullptr;
+
+    // The file labels row zero "Input". Its duplicated timestamp is synthetic.
+    if (type == INPUT)
+        return times.size() == 1 ? dataSeriesIn->front() : nullptr;
+    const double seconds = times.back();
+    if (saved.size() < 2 || !std::isfinite(seconds))
+        return nullptr;
+
+    size_t index = 1; // Solved initial condition or static result.
+    if (type == DYNAMIC) {
+        if (saved.size() < 3)
+            return nullptr;
+        // Search scheduled outputs only. The saved trajectory can run backward.
+        const auto first = saved.begin() + 2;
+        const auto next = std::lower_bound(first, saved.end(), seconds,
+            [forward = saved.back() >= saved[1]](double a, double b) {
+                return forward ? a < b : a > b;
+            });
+        auto closest = next;
+        if (next != first && (next == saved.end() ||
+            std::abs(seconds - next[-1]) < std::abs(seconds - *next)))
+            --closest;
+        index = static_cast<size_t>(closest - saved.begin());
+    }
+    if (index >= dataSeriesIn->size() || !std::isfinite(saved[index]))
+        return nullptr;
+    // Allow roundoff in SI output scheduling and solver-to-seconds conversion.
+    const double scale = std::max(std::abs(seconds), std::abs(saved[index]));
+    const double tolerance = 32.0 * std::numeric_limits<double>::epsilon() * scale;
+    return std::abs(seconds - saved[index]) <= tolerance ? dataSeriesIn->at(index) : nullptr;
+}
+
 void ASMTItem::outputResults(AnalysisType)
 {
     throw SimulationStoppingError("To be implemented.");
@@ -289,11 +332,6 @@ std::string ASMTItem::reportComparisonWith(std::shared_ptr<ASMTItem> other)
         return thisName + " != " + otherName + "\n";
     }
     return std::string{};
-}
-
-std::shared_ptr<Units> ASMTItem::asmtUnits()
-{
-    return root()->asmtUnits;
 }
 
 std::shared_ptr<Units> ASMTItem::mbdUnits()

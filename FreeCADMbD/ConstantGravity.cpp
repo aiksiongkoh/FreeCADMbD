@@ -9,6 +9,9 @@
 #include "ConstantGravity.h"
 #include "System.h"
 #include "Part.h"
+#include "SimulationStoppingError.h"
+#include "Units.h"
+#include <cmath>
 
 using namespace MbD;
 
@@ -17,6 +20,37 @@ std::shared_ptr<ConstantGravity> ConstantGravity::With()
     auto inst = std::make_shared<ConstantGravity>();
     inst->initialize();
     return inst;
+}
+
+void ConstantGravity::nondimensionalize(const std::shared_ptr<Units>& units)
+{
+    if (conversionClosed)
+        throw SimulationStoppingError("Gravity can only be converted once before local initialization.");
+    if (!gXYZ || gXYZ->size() != 3)
+        throw SimulationStoppingError("Gravity requires three acceleration components.");
+    if (!units || !std::isfinite(units->length) || units->length <= 0.0 ||
+        !std::isfinite(units->time) || units->time <= 0.0 ||
+        !std::isfinite(units->acceleration) || units->acceleration <= 0.0 ||
+        units->acceleration != units->length / units->time / units->time)
+        throw SimulationStoppingError("Gravity requires a valid, consistent acceleration scale.");
+
+    const double scale = units->acceleration;
+    auto scaled = scale == 1.0 ? gXYZ : gXYZ->copy();
+    for (size_t i = 0; i < 3; ++i) {
+        const double value = gXYZ->at(i);
+        const double result = value / scale;
+        if (!std::isfinite(result) || (value != 0.0 && result == 0.0))
+            throw SimulationStoppingError("Gravity has an unrepresentable acceleration component.");
+        if (scaled != gXYZ) scaled->at(i) = result;
+    }
+    gXYZ = scaled;
+    conversionClosed = true;
+}
+
+void ConstantGravity::initializeLocally()
+{
+    ForceTorqueItem::initializeLocally();
+    conversionClosed = true;
 }
 
 void ConstantGravity::fillAccICIterError(FColDsptr col)

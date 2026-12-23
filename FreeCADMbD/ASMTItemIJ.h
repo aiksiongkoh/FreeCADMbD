@@ -24,6 +24,7 @@ namespace MbD {
         ASMTItemIJ() {}
         static std::shared_ptr<ASMTItemIJ> With();
         void initialize() override;
+        void clearSimulationResults();
 
         void parseASMT(std::vector<std::string>& lines) override;
         void setMarkerI(std::shared_ptr<ASMTMarker> mkrI);

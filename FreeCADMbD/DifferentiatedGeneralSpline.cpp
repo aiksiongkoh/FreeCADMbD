@@ -9,6 +9,8 @@
 #include "DifferentiatedGeneralSpline.h"
 #include "GeneralSpline.h"
 #include "SimulationStoppingError.h"
+#include "Constant.h"
+#include "SymbolicEvaluation.h"
 
 using namespace MbD;
 
@@ -48,14 +50,41 @@ double DifferentiatedGeneralSpline::getValue()
 
 Symsptr DifferentiatedGeneralSpline::differentiateWRTx()
 {
-    auto arg = std::static_pointer_cast<GeneralSpline>(generalSpline)->xx;
-    auto deriv = std::make_shared<DifferentiatedGeneralSpline>(arg, generalSpline, derivativeOrder + 1);
+    if (derivativeOrder >= std::static_pointer_cast<GeneralSpline>(generalSpline)->degree)
+        return sptrConstant(0.0);
+    auto deriv = std::make_shared<DifferentiatedGeneralSpline>(xx, generalSpline, derivativeOrder + 1);
     return deriv;
 }
 
 Symsptr DifferentiatedGeneralSpline::clonesptr()
 {
     return std::make_shared<DifferentiatedGeneralSpline>(*this);
+}
+
+Symsptr DifferentiatedGeneralSpline::copyWith(Symsptr arg)
+{
+    return With(arg, generalSpline, derivativeOrder);
+}
+
+bool MbD::detail::splineDerivativeValue(const Symsptr& expression, ScaledNumber& result)
+{
+    if (typeid(*expression) != typeid(DifferentiatedGeneralSpline)) return false;
+    auto derivative = std::static_pointer_cast<DifferentiatedGeneralSpline>(expression);
+    auto spline = std::static_pointer_cast<GeneralSpline>(derivative->generalSpline);
+    result = spline->scaledDerivativeAt(derivative->derivativeOrder, derivative->xx->getValue());
+    return true;
+}
+
+Symsptr DifferentiatedGeneralSpline::integrateWRTx()
+{
+    auto spline = std::static_pointer_cast<GeneralSpline>(generalSpline);
+    if (derivativeOrder > spline->degree) return sptrConstant(0.0);
+    if (derivativeOrder == 1) return spline->copyWith(xx);
+    if (derivativeOrder > 1)
+        return With(xx, generalSpline, derivativeOrder - 1);
+    // Order zero is the fitted spline evaluated at this wrapper's argument.
+    // FunctionX handles any affine substitution around this outer primitive.
+    return std::static_pointer_cast<GeneralSpline>(spline->copyWith(xx))->integrateWRTx();
 }
 
 std::ostream& DifferentiatedGeneralSpline::printOn(std::ostream& s) const

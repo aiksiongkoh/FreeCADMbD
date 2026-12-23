@@ -78,7 +78,11 @@ void ASMTConstraintSet::compareResults2(AnalysisType type)
 {
     // Redundant constraint removal is very sensitive to numerical noise.
     // Joint ForceTorque can change a lot when new and old redundant constraints are not the same.
-    if (dataSeriesIn == nullptr || dataSeriesIn->empty())
+    auto forceTorqueDataIn = std::dynamic_pointer_cast<ForceTorqueData>(savedResultFor(type));
+    if (!forceTorqueDataIn)
+        return;
+    auto forceTorqueData = std::dynamic_pointer_cast<ForceTorqueData>(dataSeries->back());
+    if (!forceTorqueData)
         return;
 
     auto lambda = [&](std::string name, size_t i, FColDsptr col, FColDsptr incol, size_t nSig, double tol)
@@ -98,9 +102,6 @@ void ASMTConstraintSet::compareResults2(AnalysisType type)
     auto factor = std::pow(10, -int(nDigit));
     auto forceTol = mbdUnts->force * factor;
     auto torqueTol = mbdUnts->torque * factor;
-    auto i = dataSeries->size() - 1;
-    auto forceTorqueData = std::dynamic_pointer_cast<ForceTorqueData>(dataSeries->at(i));
-    auto forceTorqueDataIn = std::dynamic_pointer_cast<ForceTorqueData>(dataSeriesIn->at(i));
     auto aFIeO = forceTorqueData->aFIO;
     auto inFIeO = forceTorqueDataIn->aFIO;
     // Force

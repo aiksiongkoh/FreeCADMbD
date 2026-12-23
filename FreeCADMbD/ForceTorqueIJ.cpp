@@ -2,8 +2,12 @@
 #include "ASMTItem.h"
 #include "ForceTorqueFunction.h"
 #include "System.h"
+#include "SimulationStoppingError.h"
+#include "Units.h"
 
+#include <cmath>
 #include <sstream>
+#include <unordered_map>
 
 using namespace MbD;
 
@@ -494,7 +498,7 @@ void ForceTorqueIJ::calcpFJeOpXI()
     }
     else
     {
-        assert(!pFJeOpXI);
+        pFJeOpXI.reset();
     }
 }
 
@@ -505,7 +509,7 @@ void ForceTorqueIJ::calcpFJeOpEI()
     }
     else
     {
-        assert(!pFJeOpEI);
+        pFJeOpEI.reset();
     }
 }
 
@@ -516,7 +520,7 @@ void ForceTorqueIJ::calcpFJeOpXJ()
     }
     else
     {
-        assert(!pFJeOpXJ);
+        pFJeOpXJ.reset();
     }
 }
 
@@ -527,7 +531,7 @@ void ForceTorqueIJ::calcpFJeOpEJ()
     }
     else
     {
-        assert(!pFJeOpEJ);
+        pFJeOpEJ.reset();
     }
 }
 
@@ -558,7 +562,7 @@ void ForceTorqueIJ::calcpFJeOpXdotI()
     }
     else
     {
-        assert(!pFJeOpXdotI);
+        pFJeOpXdotI.reset();
     }
 }
 
@@ -569,7 +573,7 @@ void ForceTorqueIJ::calcpFJeOpEdotI()
     }
     else
     {
-        assert(!pFJeOpEdotI);
+        pFJeOpEdotI.reset();
     }
 }
 
@@ -580,7 +584,7 @@ void ForceTorqueIJ::calcpFJeOpXdotJ()
     }
     else
     {
-        assert(!pFJeOpXdotJ);
+        pFJeOpXdotJ.reset();
     }
 }
 
@@ -591,8 +595,32 @@ void ForceTorqueIJ::calcpFJeOpEdotJ()
     }
     else
     {
-        assert(!pFJeOpEdotJ);
+        pFJeOpEdotJ.reset();
     }
+}
+
+void ForceTorqueIJ::nondimensionalize(const std::shared_ptr<Units>& units)
+{
+    if (!units)
+        throw SimulationStoppingError("Load conversion requires valid characteristic units.");
+    units->validate();
+    if (!forceFunctions || !torqueFunctions || forceFunctions->empty() ||
+        forceFunctions->size() != torqueFunctions->size())
+        throw SimulationStoppingError("Load conversion requires matching force and torque components.");
+
+    // Prepare all components before changing any formula, including for identity scales.
+    std::unordered_map<ForceTorqueFunction*, Symsptr> prepared;
+    const auto prepare = [&](const auto& functions, double scale) {
+        for (const auto& function : *functions) {
+            if (!function || function->owner != this || prepared.contains(function.get()))
+                throw SimulationStoppingError("Each load component requires its own function.");
+            prepared.emplace(function.get(), function->scaledOutput(scale));
+        }
+    };
+    prepare(forceFunctions, units->force);
+    prepare(torqueFunctions, units->torque);
+    for (auto& [function, formula] : prepared)
+        function->installScaledOutput(std::move(formula));
 }
 
 void ForceTorqueIJ::setForceFunctions(FColsptr<Symsptr> col)

@@ -9,6 +9,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 
 #include "Item.h"
 #include "EulerParametersDot.h"
@@ -16,6 +17,7 @@
 namespace MbD {
     class System;
     class PartFrame;
+    class Units;
 
     class Part : public Item
     {
@@ -27,6 +29,11 @@ namespace MbD {
         static std::shared_ptr<Part> With(const std::string& str);
         void initialize() override;
 
+        // Convert the prepared SI state once, before the first local initialization.
+        void nondimensionalize(const std::shared_ptr<Units>& units);
+
+        // RMS distance from the center of mass in current coordinates, absent for massless or point bodies.
+        std::optional<double> massDistributionRadius() const;
         System* root() override;
         void initializeLocally() override;
         void initializeGlobally() override;
@@ -146,6 +153,9 @@ namespace MbD {
         FColDsptr pTpE;
         FMatDsptr ppTpEpE;
         FMatDsptr ppTpEpEdot;
+
+    private:
+        bool nondimensionalized = false;
     };
 }
 

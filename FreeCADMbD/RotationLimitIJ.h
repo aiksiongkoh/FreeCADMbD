@@ -18,5 +18,7 @@ namespace MbD {
         static std::shared_ptr<RotationLimitIJ> With();
         void initializeGlobally() override;
 
+    protected:
+        double characteristicScale(const std::shared_ptr<Units>& units) const override;
     };
 }

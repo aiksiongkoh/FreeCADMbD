@@ -12,6 +12,7 @@ namespace MbD {
         ContactFrameState(EndFrame& frame, std::shared_ptr<const ContactGeometry> geometry,
                           std::vector<double> parameters);
         void updateLocalFrame();
+        std::unique_ptr<ContactFrameState> nondimensionalized(const Units& units) const;
 
         size_t sSize() const { return parameters_.size(); }
         std::shared_ptr<const ContactGeometry> geometry() const { return geometry_; }

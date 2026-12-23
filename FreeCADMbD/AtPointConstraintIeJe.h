@@ -15,6 +15,7 @@ namespace MbD {
     class AtPointConstraintIeJe : public ConstraintIeJe
     {
     public:
+        PositionResidual positionResidual() const override;
         AtPointConstraintIeJe(EndFrmsptr frmi, EndFrmsptr frmj, size_t axisO) : axis(axisO), ConstraintIeJe(frmi, frmj) {}
         static std::shared_ptr<AtPointConstraintIeJe> With(EndFrmsptr frmi, EndFrmsptr frmj, size_t axisO);
         void initialize() override;

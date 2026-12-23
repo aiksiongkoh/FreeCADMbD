@@ -9,11 +9,8 @@
 #include "ASMTForceTorqueGeneral.h"
 #include "ASMTAssembly.h"
 #include "ASMTMarker.h"
-#include "ASMTTime.h"
 #include "ForceTorqueGeneral.h"
-#include "SymbolicParser.h"
-#include "BasicUserFunction.h"
-#include "Constant.h"
+#include "ForceFunctionParser.h"
 #include "SimulationStoppingError.h"
 #include "ForceTorqueData.h"
 
@@ -69,6 +66,8 @@ void ASMTForceTorqueGeneral::storeOnLevel(std::ofstream &os, size_t level)
 
 void ASMTForceTorqueGeneral::storeOnTimeSeries(std::ofstream &os)
 {
+    cFIO->clear();
+    cTIO->clear();
     cFIO->reserve(dataSeries->size());
     for (const auto &data : *dataSeries)
     {
@@ -118,45 +117,20 @@ void ASMTForceTorqueGeneral::createMbD()
         forceTorqueGeneral = ForceTorqueGeneral::With(eFrmI, eFrmJ, eFrmK);
     }
     forceTorqueGeneral->name = fullName("");
-    auto aFIeKeFunc = FullColumn<Symsptr>::With(3);
-    for (size_t i = 0; i < 3; i++)
-    {
-        auto aFIeKei = aFIeKe->at(i);
-        if (aFIeKei != "")
-        {
-            auto parser = functionParser();
-            parser->owner = this;
-            auto geoTime = owner->root()->geoTime();
-            parser->variables->insert(std::make_pair("time", geoTime));
-            auto userFunc = std::make_shared<BasicUserFunction>(aFIeKei, 1.0);
-            parser->parseUserFunction(userFunc);
-            auto aFIeKeiFunc = parser->stack->top();
-            aFIeKeiFunc = Symbolic::times(aFIeKeiFunc, sptrConstant(asmtUnits()->force));
-            aFIeKeiFunc->createMbD();
-            auto simple = aFIeKeiFunc->simplified(aFIeKeiFunc);
-            aFIeKeFunc->atiput(i, simple);
+    auto parser = functionParser();
+    auto components = [&](const FColsptr<std::string>& formulas) {
+        auto result = FullColumn<Symsptr>::With(3);
+        for (size_t i = 0; i < 3; ++i) {
+            const auto& text = formulas->at(i);
+            if (!text.empty()) result->atiput(i, parser->parseLoad(text));
         }
-    }
-    forceTorqueGeneral->setForceFunctions(aFIeKeFunc);
-    auto aTIeKeFunc = FullColumn<Symsptr>::With(3);
-    for (size_t i = 0; i < 3; i++)
-    {
-        auto aTIeKei = aTIeKe->at(i);
-        if (aTIeKei != "")
-        {
-            auto parser = functionParser();
-            auto userFunc = std::make_shared<BasicUserFunction>(aTIeKei, 1.0);
-            parser->parseUserFunction(userFunc);
-            auto aTIeKeiFunc = parser->stack->top();
-            aTIeKeiFunc = Symbolic::times(aTIeKeiFunc, sptrConstant(asmtUnits()->torque));
-            aTIeKeiFunc->createMbD();
-            auto simple = aTIeKeiFunc->simplified(aTIeKeiFunc);
-            aTIeKeFunc->atiput(i, simple);
-        }
-    }
-    forceTorqueGeneral->setTorqueFunctions(aTIeKeFunc);
-    mbdObject = forceTorqueGeneral;
+        return result;
+    };
+    forceTorqueGeneral->setForceFunctions(components(aFIeKe));
+    forceTorqueGeneral->setTorqueFunctions(components(aTIeKe));
     mbdSys()->addForceTorque(forceTorqueGeneral);
+    mbdObject = forceTorqueGeneral;
+    adoptInputs(*parser);
     forceTorqueGeneral->initializeLocally();
 }
 

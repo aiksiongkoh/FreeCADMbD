@@ -29,6 +29,11 @@ std::shared_ptr<ZRotation> ZRotation::With(const std::string& str)
     return inst;
 }
 
+std::optional<double> ZRotation::characteristicAngularFrequency(const SymTime& clock) const
+{
+    return componentFrequency(clock, Component::Angle, 2);
+}
+
 void ZRotation::initializeGlobally()
 {
     if (constraints->empty()) {

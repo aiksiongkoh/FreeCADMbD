@@ -1,5 +1,4 @@
 #include "ASMTrIJKi.h"
-#include "Units.h"
 
 using namespace MbD;
 
@@ -13,9 +12,4 @@ std::shared_ptr<ASMTrIJKi> ASMTrIJKi::With()
 std::shared_ptr<KinematicScalarIeJe> ASMTrIJKi::mbdClassNew()
 {
     return std::shared_ptr<KinematicScalarIeJe>();
-}
-
-double ASMTrIJKi::asmtUnit()
-{
-    return asmtUnits()->length;
 }

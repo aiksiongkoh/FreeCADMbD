@@ -7,7 +7,6 @@
  ***************************************************************************/
 
 #include "ASMTForceIJKi.h"
-#include "Units.h"
 
 using namespace MbD;
 
@@ -21,9 +20,4 @@ std::shared_ptr<ASMTForceIJKi> ASMTForceIJKi::With()
 std::shared_ptr<KinematicScalarIeJe> ASMTForceIJKi::mbdClassNew()
 {
     return std::shared_ptr<KinematicScalarIeJe>();
-}
-
-double ASMTForceIJKi::asmtUnit()
-{
-    return asmtUnits()->force;
 }

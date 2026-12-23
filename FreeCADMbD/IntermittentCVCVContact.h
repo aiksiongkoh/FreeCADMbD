@@ -38,6 +38,9 @@ namespace MbD {
         double separation();
         double liftOffTime() const { return liftOffTime_; }
         const std::optional<CVCVTouchdown>& touchdown() const { return touchdown_; }
+        // The original getters retain solver units. These return independent SI copies.
+        std::optional<CVCVTouchdown> touchdownSI();
+        std::optional<CollisionResult> collisionSI();
     private:
         friend class CVCVInContactState;
         friend class CVCVSeparatedState;

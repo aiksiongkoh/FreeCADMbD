@@ -54,6 +54,7 @@ void AllowZRotation::postPosIC()
         auto constraint = constraints->at(i);
         auto redunCon = RedundantConstraint::With();
         redunCon->constraint = constraint;
+        redunCon->releasedAfterPosition = true;
         constraints->at(i) = redunCon;
     }
 }

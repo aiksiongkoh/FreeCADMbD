@@ -30,7 +30,11 @@ void ASMTForceTorque::updateFromMbD()
 
 void ASMTForceTorque::compareResults2(AnalysisType type)
 {
-    if (dataSeriesIn == nullptr || dataSeriesIn->empty())
+    auto forceTorqueDataIn = std::dynamic_pointer_cast<ForceTorqueData>(savedResultFor(type));
+    if (!forceTorqueDataIn)
+        return;
+    auto forceTorqueData = std::dynamic_pointer_cast<ForceTorqueData>(dataSeries->back());
+    if (!forceTorqueData)
         return;
     auto lambda = [&](std::string name, size_t i, FColDsptr col, FColDsptr incol, size_t nSig, double tol)
     {
@@ -50,9 +54,6 @@ void ASMTForceTorque::compareResults2(AnalysisType type)
     auto factor = std::pow(10, -int(nDigit));
     auto forceTol = mbdUnts->force * factor;
     auto torqueTol = mbdUnts->torque * factor;
-    auto i = dataSeries->size() - 1;
-    auto forceTorqueData = std::dynamic_pointer_cast<ForceTorqueData>(dataSeries->at(i));
-    auto forceTorqueDataIn = std::dynamic_pointer_cast<ForceTorqueData>(dataSeriesIn->at(i));
     auto aFIeO = forceTorqueData->aFIO;
     auto inFIeO = forceTorqueDataIn->aFIO;
     // Force
@@ -130,6 +131,33 @@ void ASMTForceTorque::storeOnTimeSeries(std::ofstream &os)
 void ASMTForceTorque::createMbD()
 {
     // Do nothing.
+}
+
+void ASMTForceTorque::adoptInputs(ForceFunctionParser& parser)
+{
+    inputs = std::move(parser.inputs);
+    inputsFinalized = false;
+}
+
+void ASMTForceTorque::deleteMbD()
+{
+    inputs.clear();
+    inputsFinalized = false;
+    ASMTItemIJ::deleteMbD();
+}
+
+void ASMTForceTorque::nondimensionalizeInputs(const std::shared_ptr<Units>& units)
+{
+    auto load = std::dynamic_pointer_cast<ForceTorqueIJ>(mbdObject);
+    if (!load || !units || inputsFinalized)
+        throw SimulationStoppingError("Load inputs require a fresh MbD binding and units.");
+    // Global initialization creates the coordinate derivative list even for a rate-only law.
+    for (const auto& functions : {load->forceFunctions, load->torqueFunctions})
+        for (const auto& function : *functions)
+            if (function->pFTpkineIJFuncs)
+                throw SimulationStoppingError("Scale load inputs before constructing derivatives.");
+    ASMTSymbolicFunctionIJ::nondimensionalizeAll(inputs, units);
+    inputsFinalized = true;
 }
 
 std::shared_ptr<ForceFunctionParser> ASMTForceTorque::functionParser()

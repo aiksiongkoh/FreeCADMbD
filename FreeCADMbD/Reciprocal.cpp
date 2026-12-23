@@ -13,6 +13,8 @@
 #include "Power.h"
 #include "Constant.h"
 #include "Ln.h"
+#include "Abs.h"
+#include "SymbolicEvaluation.h"
 
 using namespace MbD;
 
@@ -32,7 +34,7 @@ std::shared_ptr<Reciprocal> Reciprocal::With(Symsptr arg)
 
 double Reciprocal::getValue()
 {
-    return 1.0 / xx->getValue();
+    return (detail::CompensatedNumber(1) / detail::evaluateCompensated(xx)).value();
 }
 
 Symsptr Reciprocal::differentiateWRTx()
@@ -44,12 +46,47 @@ Symsptr Reciprocal::differentiateWRTx()
 
 Symsptr Reciprocal::integrateWRTx()
 {
-    return Ln::With(xx);
+    return Ln::With(Abs::With(xx));
 }
 
 Symsptr Reciprocal::copyWith(Symsptr arg)
 {
     return Reciprocal::With(arg);
+}
+
+Symsptr Reciprocal::clonesptr()
+{
+    return std::make_shared<Reciprocal>(*this);
+}
+
+void Reciprocal::useUniqueDispIeJeO()
+{
+    xx->useUniqueDispIeJeO();
+}
+
+void Reciprocal::useUniqueDispIeJeKe()
+{
+    xx->useUniqueDispIeJeKe();
+}
+
+void Reciprocal::fillKineIJs(std::shared_ptr<std::vector<std::shared_ptr<MbDSymbolicFunction>>> items)
+{
+    xx->fillKineIJs(items);
+}
+
+void Reciprocal::fillKinedotIJs(std::shared_ptr<std::vector<std::shared_ptr<MbDSymbolicFunction>>> items)
+{
+    xx->fillKinedotIJs(items);
+}
+
+void Reciprocal::fillJointForces(std::shared_ptr<std::vector<std::shared_ptr<MbDSymbolicFunction>>> items)
+{
+    xx->fillJointForces(items);
+}
+
+void Reciprocal::fillJointTorques(std::shared_ptr<std::vector<std::shared_ptr<MbDSymbolicFunction>>> items)
+{
+    xx->fillJointTorques(items);
 }
 
 std::ostream& Reciprocal::printOn(std::ostream& s) const

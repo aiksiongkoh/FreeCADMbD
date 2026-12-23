@@ -22,6 +22,13 @@ using namespace MbD;
 void runSpMat();
 void sharedptrTest();
 
+static int simulationExitCode(const ASMTAssembly& assembly)
+{
+    if (assembly.simulationSucceeded()) return 0;
+    std::cerr << "SOLVER ERROR: " << assembly.simulationErrorMessage() << std::endl;
+    return 1;
+}
+
 static int runApplication(int argc, char *argv[])
 {
     if (argc > 1)
@@ -32,17 +39,19 @@ static int runApplication(int argc, char *argv[])
             std::string outfilename = argv[2];
             if (infilename.find(".asmt") != std::string::npos)
             {
-                ASMTAssembly::readWriteDynFile(infilename, outfilename);
+                return simulationExitCode(*ASMTAssembly::readWriteDynFile(infilename, outfilename));
             }
             return 0;
         }
         if (infilename.find(".asmt") != std::string::npos)
         {
-            ASMTAssembly::readWriteDynFile(infilename);
+            return simulationExitCode(*ASMTAssembly::readWriteDynFile(infilename));
         }
         else if (infilename.find(".mbd") != std::string::npos)
         {
-            MBDynSystem::runDynFile(infilename);
+            auto model = MBDynSystem::fromFile(infilename);
+            model->runDYNAMIC();
+            return simulationExitCode(*model->asmtAssembly());
         }
         return 0;
     }

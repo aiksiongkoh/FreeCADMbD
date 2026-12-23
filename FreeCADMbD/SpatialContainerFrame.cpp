@@ -7,6 +7,7 @@
  ***************************************************************************/
 
 #include <algorithm>
+#include <unordered_map>
 
 #include "SpatialContainerFrame.h"
 #include "Part.h"
@@ -16,12 +17,32 @@
 #include "EulerParametersDot.h"
 #include "RedundantConstraint.h"
 #include "System.h"
+#include "SimulationStoppingError.h"
 
 using namespace MbD;
 
 void SpatialContainerFrame::initialize()
 {
     markerFrames = std::make_shared<std::vector<MkrFrmsptr>>();
+}
+
+void SpatialContainerFrame::nondimensionalizeMarkers(const std::shared_ptr<Units>& units)
+{
+    const double length = MarkerFrame::checkedLength(units);
+    if (!markerFrames)
+        throw SimulationStoppingError("Marker conversion requires an initialized frame.");
+
+    // Stage each owned marker once. No geometry changes until every offset is valid.
+    std::unordered_map<MarkerFrame*, FColDsptr> offsets;
+    offsets.reserve(markerFrames->size());
+    for (const auto& marker : *markerFrames) {
+        if (!marker || marker->getPartFrame() != this)
+            throw SimulationStoppingError("Marker conversion requires a marker owned by this frame.");
+        if (!offsets.contains(marker.get()))
+            offsets.emplace(marker.get(), marker->scaledOffset(length));
+    }
+    for (auto& [marker, offset] : offsets)
+        marker->installOffset(std::move(offset));
 }
 
 void SpatialContainerFrame::initializeLocally()

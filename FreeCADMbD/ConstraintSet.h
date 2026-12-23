@@ -100,5 +100,8 @@ namespace MbD {
         EndFrmsptr eFrmI, eFrmJ;
         std::shared_ptr<std::vector<std::shared_ptr<Constraint>>> constraints;
 
+
+        // Inactive limits still receive lifecycle updates to measure their gap.
+        virtual bool participatesInEquations() const { return true; }
     };
 }

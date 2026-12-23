@@ -23,6 +23,9 @@ FColDsptr GESpMat::solvewithsaveOriginal(SpMatDsptr spMat, FColDsptr fullCol, bo
 
 FColDsptr GESpMat::basicSolvewithsaveOriginal(SpMatDsptr spMat, FColDsptr fullCol, bool saveOriginal)
 {
+    if (spMat->nrow() == 0 || spMat->ncol() == 0)
+        throw SimulationStoppingError("Sparse Gaussian elimination requires at least one row and one column.");
+
     auto debug = false;
     if (debug) {
         spMat->outputCSV("../debugcpp.csv");

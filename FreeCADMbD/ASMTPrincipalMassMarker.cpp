@@ -95,7 +95,7 @@ void ASMTPrincipalMassMarker::createMbD()
     auto mkr = MarkerFrameq::With(name.c_str());
     auto efrm = EndFrameq::With();
     prtfrm->addMarkerFrame(mkr);
-    mkr->rpmp = rpmp()->times(asmtUnits()->length);
+    mkr->rpmp = rpmp();
     mkr->aApm = aApm();
     mkr->addEndFrame(efrm);
     mbdObject = efrm;

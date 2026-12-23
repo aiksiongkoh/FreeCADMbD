@@ -8,7 +8,6 @@
  
 #include "ASMTConstantGravity.h"
 #include "ASMTAssembly.h"
-#include "Units.h"
 #include "ConstantGravity.h"
 #include "System.h"
 #include "Part.h"
@@ -39,7 +38,7 @@ void ASMTConstantGravity::createMbD()
 {
     auto mbdGravity = ConstantGravity::With();
     mbdObject = mbdGravity;
-    mbdGravity->gXYZ = g->times(asmtUnits()->acceleration);
+    mbdGravity->gXYZ = g->copy();
     mbdSys()->addGravity(mbdGravity);
 }
 

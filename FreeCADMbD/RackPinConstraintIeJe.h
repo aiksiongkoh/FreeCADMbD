@@ -17,6 +17,7 @@ namespace MbD {
     {
         //xIeJeIe thezIeJe pitchRadius 
     public:
+        PositionResidual positionResidual() const override;
         RackPinConstraintIeJe() {}
         RackPinConstraintIeJe(EndFrmsptr frmi, EndFrmsptr frmj) : ConstraintIeJe(frmi, frmj) {}
         static std::shared_ptr<RackPinConstraintIeJe> With();

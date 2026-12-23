@@ -10,6 +10,7 @@
 
 #include "Sine.h"
 #include "Cosine.h"
+#include "Negative.h"
 
 using namespace MbD;
 
@@ -49,7 +50,7 @@ Symsptr Sine::clonesptr()
 
 Symsptr Sine::integrateWRTx()
 {
-    return Cosine::With(xx);
+    return Negative::With(Cosine::With(xx));
 }
 
 std::ostream& Sine::printOn(std::ostream& s) const

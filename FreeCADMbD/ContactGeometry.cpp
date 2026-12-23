@@ -1,10 +1,60 @@
 #include "ContactGeometry.h"
 #include "SimulationStoppingError.h"
 #include "GeneralSpline.h"
+#include "Units.h"
 #include <algorithm>
 #include <cmath>
 
 using namespace MbD;
+
+namespace {
+    double scaledLength(double value, double length) {
+        const double result = value / length;
+        if (!(length > 0.0) || !std::isfinite(length) || !std::isfinite(result) ||
+            (value != 0.0 && result == 0.0))
+            throw SimulationStoppingError("Contact geometry length cannot be represented in solver units.");
+        return result;
+    }
+
+    void scaleVector(ContactVector& vector, double length) {
+        for (auto& value : vector) value = scaledLength(value, length);
+    }
+}
+
+std::shared_ptr<const ContactGeometry> ContactGeometry::nondimensionalized(const Units&) const
+{
+    throw SimulationStoppingError("Contact geometry does not implement nondimensionalization.");
+}
+
+std::shared_ptr<const ContactGeometry> CircleContactGeometry::nondimensionalized(const Units& units) const
+{
+    return std::make_shared<CircleContactGeometry>(scaledLength(radius_, units.length));
+}
+
+std::shared_ptr<const ContactGeometry> EllipseContactGeometry::nondimensionalized(const Units& units) const
+{
+    return std::make_shared<EllipseContactGeometry>(scaledLength(xRadius_, units.length),
+                                                     scaledLength(yRadius_, units.length));
+}
+
+std::shared_ptr<const ContactGeometry> LineContactGeometry::nondimensionalized(const Units& units) const
+{
+    // Scale the stored span directly. The legacy unit direction represents a 1.0 m span.
+    auto result = std::make_shared<LineContactGeometry>(*this);
+    scaleVector(result->origin_, units.length);
+    scaleVector(result->displacement_, units.length);
+    return result;
+}
+
+std::shared_ptr<const ContactGeometry> SplineContactGeometry::nondimensionalized(const Units& units) const
+{
+    // Every frozen coefficient is linear in the ordinates. Keep knots and closure exact.
+    auto result = std::make_shared<SplineContactGeometry>(*this);
+    for (auto& point : result->points_) scaleVector(point, units.length);
+    for (auto& row : result->derivatives_)
+        for (auto& derivative : row) scaleVector(derivative, units.length);
+    return result;
+}
 
 ContactGeometryEvaluation::ContactGeometryEvaluation(size_t n)
     : first(n), second(n, std::vector<ContactVector>(n)),
@@ -29,8 +79,20 @@ ContactGeometryEvaluation CircleContactGeometry::evaluate(const std::vector<doub
     return result;
 }
 
+LineContactGeometry::LineContactGeometry(Points points)
+    : origin_(points.first)
+{
+    for (size_t i = 0; i < 3; ++i) {
+        displacement_[i] = points.second[i] - origin_[i];
+        if (!std::isfinite(origin_[i]) || !std::isfinite(displacement_[i]))
+            throw SimulationStoppingError("Contact line requires finite points and displacement.");
+    }
+    if (origin_[2] != 0.0 || points.second[2] != 0.0 || points.first == points.second)
+        throw SimulationStoppingError("Contact line requires distinct points in the local XY plane.");
+}
+
 LineContactGeometry::LineContactGeometry(ContactVector origin, ContactVector direction)
-    : origin_(origin), direction_(direction)
+    : origin_(origin), displacement_(direction)
 {
     double norm2 = 0;
     for (size_t i = 0; i < 3; ++i) {
@@ -40,7 +102,7 @@ LineContactGeometry::LineContactGeometry(ContactVector origin, ContactVector dir
     }
     if (!std::isfinite(norm2) || norm2 <= 0 || origin[2] != 0 || direction[2] != 0)
         throw SimulationStoppingError("Contact line must have a nonzero direction in the local XY plane.");
-    for (auto& value : direction_) value /= std::sqrt(norm2);
+    for (auto& value : displacement_) value /= std::sqrt(norm2);
 }
 
 ContactGeometryEvaluation LineContactGeometry::evaluate(const std::vector<double>& s) const
@@ -48,8 +110,8 @@ ContactGeometryEvaluation LineContactGeometry::evaluate(const std::vector<double
     if (s.size() != 1 || !std::isfinite(s[0]))
         throw SimulationStoppingError("Contact line requires one finite parameter.");
     ContactGeometryEvaluation result(1);
-    for (size_t i = 0; i < 3; ++i) result.position[i] = origin_[i] + s[0] * direction_[i];
-    result.first[0] = direction_;
+    for (size_t i = 0; i < 3; ++i) result.position[i] = origin_[i] + s[0] * displacement_[i];
+    result.first[0] = displacement_;
     return result;
 }
 

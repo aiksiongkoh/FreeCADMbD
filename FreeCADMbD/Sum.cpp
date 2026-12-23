@@ -13,6 +13,8 @@
 #include "Constant.h"
 #include "Integral.h"
 #include "SimulationStoppingError.h"
+#include "SymbolicEvaluation.h"
+#include "Polynomial.h"
 
 using namespace MbD;
 
@@ -51,9 +53,9 @@ void Sum::parseTerm(std::istringstream&)
     throw SimulationStoppingError("To be implemented.");
 }
 
-void Sum::parsePlusTerm(std::istringstream& iss)
+void Sum::parsePlusTerm(std::istringstream&)
 {
-    iss.get();
+    throw SimulationStoppingError("Legacy Sum parsing is incomplete; use SymbolicParser.");
 }
 
 void Sum::parseMinusTerm(std::istringstream&)
@@ -65,14 +67,12 @@ Symsptr Sum::expandUntil(Symsptr sptr, std::shared_ptr<std::unordered_set<Symspt
 {
     auto itr = std::find_if(set->begin(), set->end(), [sptr](Symsptr sym) {return sptr.get() == sym.get(); });
     if (itr != set->end()) {
-        auto answer = std::make_shared<Sum>();
-        answer->terms = terms;
-        return answer;
+        return sptr;
     }
     auto newTerms = std::make_shared<std::vector<Symsptr>>();
     for (const auto term : *terms) {
-        auto newTerm = term->expandUntil(term, set);
-        if (newTerm->isSum()) {
+        auto newTerm = set->count(term) ? term : term->expandUntil(term, set);
+        if (newTerm->isSum() && !set->count(newTerm)) {
             newTerms->insert(newTerms->end(), newTerm->getTerms()->begin(), newTerm->getTerms()->end());
         }
         else {
@@ -93,25 +93,27 @@ Symsptr Sum::expandUntil(Symsptr sptr, std::shared_ptr<std::unordered_set<Symspt
     }
 }
 
-Symsptr Sum::simplifyUntil(Symsptr, std::shared_ptr<std::unordered_set<Symsptr>> set)
+Symsptr Sum::simplifyUntil(Symsptr sptr, std::shared_ptr<std::unordered_set<Symsptr>> set)
 {
     auto itr = std::find_if(set->begin(), set->end(), [this](Symsptr sym) {return this == (sym.get()); });
     if (itr != set->end()) {
-        auto answer = std::make_shared<Sum>();
-        answer->terms = terms;
-        return answer;
+        return sptr;
     }
     auto newTerms = std::make_shared<std::vector<Symsptr>>();
-    double constant = 0.0;
+    auto allTerms = std::make_shared<std::vector<Symsptr>>();
+    detail::CompensatedNumber accumulated;
     for (const auto term : *terms) {
-        auto newTerm = term->simplifyUntil(term, set);
-        if (newTerm->isConstant()) {
-            constant += newTerm->getValue();
+        auto newTerm = set->count(term) ? term : term->simplifyUntil(term, set);
+        allTerms->push_back(newTerm);
+        if (newTerm->isConstant() && !detail::containsProtected(newTerm, set)) {
+            accumulated = accumulated + detail::evaluateCompensated(newTerm);
         }
         else {
             newTerms->push_back(newTerm);
         }
     }
+    if (!accumulated.canFold()) return std::make_shared<Sum>(allTerms);
+    const double constant = accumulated.value();
     if (newTerms->size() == 0 && constant == 0.0) {
         return sptrConstant(0.0);
     }
@@ -133,18 +135,19 @@ bool Sum::isSum()
 
 double Sum::getValue()
 {
-    double answer = 0.0;
-    for (size_t i = 0; i < terms->size(); i++) answer += terms->at(i)->getValue();
-    return answer;
+    detail::CompensatedNumber answer;
+    for (const auto& term : *terms) answer = answer + detail::evaluateCompensated(term);
+    return answer.value();
 }
 
 Symsptr Sum::clonesptr()
 {
-    return std::make_shared<Sum>(*this);
+    return std::make_shared<Sum>(terms);
 }
 
 Symsptr Sum::differentiateWRT(Symsptr var)
 {
+    if (this == var.get()) return sptrConstant(1.0);
     auto derivatives = std::make_shared<std::vector<Symsptr>>();
     for (const auto term : *terms) {
         auto deriv = term->differentiateWRT(var);
@@ -152,15 +155,24 @@ Symsptr Sum::differentiateWRT(Symsptr var)
     }
     auto answer = std::make_shared<Sum>();
     answer->terms = derivatives;
-    return answer->simplified();
+    auto operands = std::make_shared<std::vector<Symsptr>>(*terms);
+    operands->insert(operands->end(), derivatives->begin(), derivatives->end());
+    return simplifyPreserving(answer, var, operands);
 }
 
 Symsptr Sum::integrateWRT(Symsptr var)
 {
-    auto simple = simplified();
+    if (this == var.get()) {
+        auto answer = std::make_shared<Integral>();
+        answer->xx = var; answer->integrand = var;
+        answer->expression = Polynomial::With(var,
+            std::make_shared<std::vector<double>>(std::initializer_list<double>{0, 0, .5}));
+        return answer;
+    }
+    auto simple = simplifyPreserving(clonesptr(), var, terms);
     auto answer = std::make_shared<Integral>();
     answer->xx = var;
-    answer->integrand = simple;;
+    answer->integrand = simple;
     if (simple->isSum()) {
         auto newTerms = simple->getTerms();
         auto integrals = std::make_shared<std::vector<Symsptr>>(newTerms->size());
@@ -171,7 +183,7 @@ Symsptr Sum::integrateWRT(Symsptr var)
         );
         auto sum = std::make_shared<Sum>();
         sum->terms = integrals;
-        answer->expression = sum->simplified();
+        answer->expression = simplifyPreserving(sum, var, integrals);
     }
     else {
         answer->expression = simple->integrateWRT(var);
@@ -181,6 +193,7 @@ Symsptr Sum::integrateWRT(Symsptr var)
 
 std::ostream& Sum::printOn(std::ostream& s) const
 {
+    if (terms->empty()) return s << "0";
     s << "(";
     s << *(terms->at(0));
     for (size_t i = 1; i < terms->size(); i++)

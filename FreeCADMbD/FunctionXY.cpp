@@ -7,23 +7,23 @@
  ***************************************************************************/
  
 #include "FunctionXY.h"
-#include "Sum.h"
+#include "FunctionWithManyArgs.h"
 #include "SimulationStoppingError.h"
 
 using namespace MbD;
 
 FunctionXY::FunctionXY(Symsptr base, Symsptr exp) : x(base), y(exp)
 {
-    throw SimulationStoppingError("To be implemented.");
+    if (!x || !y) throw SimulationStoppingError("A two-argument function requires both operands.");
 }
 
 void FunctionXY::arguments(Symsptr args)
 {
-    //args is a Sum with "terms" containing the actual arguments
-    auto sum = std::static_pointer_cast<Sum>(args);
-    assert(sum->terms->size() == 2);
-    x = sum->terms->at(0);
-    y = sum->terms->at(1);
+    auto arguments = std::dynamic_pointer_cast<FunctionWithManyArgs>(args);
+    if (!arguments || arguments->terms->size() != 2 || !arguments->terms->at(0) || !arguments->terms->at(1))
+        throw SimulationStoppingError("A two-argument function requires exactly two operands.");
+    x = arguments->terms->at(0);
+    y = arguments->terms->at(1);
 }
 
 bool FunctionXY::isConstant()

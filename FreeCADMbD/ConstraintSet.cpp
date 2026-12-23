@@ -112,36 +112,42 @@ void ConstraintSet::prePosKine()
 
 void ConstraintSet::fillEssenConstraints(std::shared_ptr<std::vector<std::shared_ptr<Constraint>>> essenConstraints)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->fillEssenConstraints(essenConstraints); });
 }
 
 void ConstraintSet::fillDispConstraints(std::shared_ptr<std::vector<std::shared_ptr<Constraint>>> dispConstraints)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->fillDispConstraints(dispConstraints); });
 }
 
 void ConstraintSet::fillPerpenConstraints(std::shared_ptr<std::vector<std::shared_ptr<Constraint>>> perpenConstraints)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->fillPerpenConstraints(perpenConstraints); });
 }
 
 void ConstraintSet::fillConstraints(std::shared_ptr<std::vector<std::shared_ptr<Constraint>>> allConstraints)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->fillConstraints(allConstraints); });
 }
 
 void ConstraintSet::fillqsulam(FColDsptr col)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->fillqsulam(col); });
 }
 
 void ConstraintSet::fillqsudot(FColDsptr col)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->fillqsudot(col); });
 }
@@ -152,6 +158,7 @@ void ConstraintSet::fillqsudotWeights(DiagMatDsptr)
 
 void ConstraintSet::useEquationNumbers()
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->useEquationNumbers(); });
 }
@@ -166,12 +173,14 @@ std::string ConstraintSet::constraintSpecs()
 
 void ConstraintSet::setqsulam(FColDsptr col)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->setqsulam(col); });
 }
 
 void ConstraintSet::setqsudotlam(FColDsptr col)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->setqsudotlam(col); });
 }
@@ -184,12 +193,14 @@ void ConstraintSet::postPosICIteration()
 
 void ConstraintSet::fillPosICError(FColDsptr col)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->fillPosICError(col); });
 }
 
 void ConstraintSet::fillPosICJacob(SpMatDsptr mat)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->fillPosICJacob(mat); });
 }
@@ -208,18 +219,21 @@ void ConstraintSet::preDyn()
 
 void ConstraintSet::fillPosKineError(FColDsptr col)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->fillPosKineError(col); });
 }
 
 void ConstraintSet::fillPosKineJacob(SpMatDsptr mat)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->fillPosKineJacob(mat); });
 }
 
 void ConstraintSet::fillqsuddotlam(FColDsptr col)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->fillqsuddotlam(col); });
 }
@@ -232,24 +246,28 @@ void ConstraintSet::preVelIC()
 
 void ConstraintSet::fillVelICError(FColDsptr col)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->fillVelICError(col); });
 }
 
 void ConstraintSet::fillVelICJacob(SpMatDsptr mat)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->fillVelICJacob(mat); });
 }
 
 void MbD::ConstraintSet::fillStaticError(FColDsptr col)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->fillStaticError(col); });
 }
 
 void MbD::ConstraintSet::fillStaticJacob(SpMatDsptr mat)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->fillStaticJacob(mat); });
 }
@@ -262,18 +280,21 @@ void ConstraintSet::preAccIC()
 
 void ConstraintSet::fillAccICIterError(FColDsptr col)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->fillAccICIterError(col); });
 }
 
 void ConstraintSet::fillAccICIterJacob(SpMatDsptr mat)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->fillAccICIterJacob(mat); });
 }
 
 void ConstraintSet::setqsuddotlam(FColDsptr col)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->setqsuddotlam(col); });
 }
@@ -309,30 +330,35 @@ FColDsptr ConstraintSet::aFIeO() const
 
 void ConstraintSet::fillRedundantConstraints(std::shared_ptr<std::vector<std::shared_ptr<Constraint>>> redunConstraints)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->fillRedundantConstraints(redunConstraints); });
 }
 
 void ConstraintSet::fillpqsumu(FColDsptr col)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->fillpqsumu(col); });
 }
 
 void ConstraintSet::fillpqsumudot(FColDsptr col)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->fillpqsumudot(col); });
 }
 
 void ConstraintSet::setpqsumu(FColDsptr col)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->setpqsumu(col); });
 }
 
 void ConstraintSet::setpqsumudot(FColDsptr col)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->setpqsumudot(col); });
 }
@@ -345,18 +371,21 @@ void ConstraintSet::postDynPredictor()
 
 void ConstraintSet::fillDynError(FColDsptr col)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->fillDynError(col); });
 }
 
 void ConstraintSet::fillpFpy(SpMatDsptr mat)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->fillpFpy(mat); });
 }
 
 void ConstraintSet::fillpFpydot(SpMatDsptr mat)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->fillpFpydot(mat); });
 }
@@ -381,12 +410,14 @@ void ConstraintSet::preDynOutput()
 
 void ConstraintSet::setpqsumuddot(FColDsptr col)
 {
+    if (!participatesInEquations()) return;
     constraintsDo([&](std::shared_ptr<Constraint> con)
                   { con->setpqsumuddot(col); });
 }
 
 void ConstraintSet::removeRedundantConstraints(std::shared_ptr<std::vector<size_t>> redundantEqnNos)
 {
+    if (!participatesInEquations()) return;
     for (size_t i = 0; i < constraints->size(); i++)
     {
         auto constraint = constraints->at(i);

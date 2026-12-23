@@ -9,6 +9,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 
 #include "CartesianFrame.h"
 #include "ContactFrameState.h"
@@ -41,6 +42,7 @@ namespace MbD {
         virtual void fillContactEndFrames(std::set<EndFrame*> efrms);
         virtual EndFrmsptr followEndFrame(EndFrmsptr frmi);
         virtual MarkerFrame* getMarkerFrame() const;
+        std::optional<double> inputMarkerOffset() const;
         virtual SpatialContainerFrame* getPartFrame() const;
         virtual FColDsptr ieO() const;
         void initialize() override;
@@ -128,6 +130,9 @@ namespace MbD {
         std::shared_ptr<EndFramet> endFramet;
     private:
         friend class EndFrames;
+        friend class System;
+        std::unique_ptr<ContactFrameState> scaledContactState(const Units& units) const;
+        void installContactState(std::unique_ptr<ContactFrameState> state);
         ContactFrameState& contactState() const;
         std::unique_ptr<ContactFrameState> contactState_;
     };

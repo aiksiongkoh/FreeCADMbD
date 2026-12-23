@@ -9,11 +9,9 @@
 #pragma once
 
 #include "ASMTItem.h"
-//#include "Units.h"
 
 namespace MbD {
     class System;
-    class Units;
 
     class ASMTConstantGravity : public ASMTItem
     {

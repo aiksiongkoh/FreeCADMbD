@@ -12,7 +12,7 @@ const scalarFields = new Set((
   'Angle Position2D xLength yLength zLength Radius Height xRadius yRadius zStart zEnd ' +
   'tension twist FxOnI FyOnI FzOnI TxOnI TyOnI TzOnI ' +
   'RotationZ TranslationZ RotationOrder rIJI1 rIJI2 rIJI3 angIJJ1 angIJJ2 angIJJ3 ' +
-  'offset pitch pitchRadius radiusI radiusJ theIzJz distanceIJ coeffRestitution InitiallyInContact Direction3D Order s'
+  'offset pitch pitchRadius radiusI radiusJ theIzJz distanceIJ coeffRestitution InitiallyInContact Direction3D Point0 Point1 Order s'
 ).split(/\s+/));
 const headers = new Set(['OndselSolver', 'FreeCADMbD',
   'freeCAD: 3D CAD with Motion Simulation  by  askoh.com']);
@@ -41,7 +41,7 @@ export function auditText(text) {
     if (rowsLeft) {
       indent(i, rowDepth, `${valueField} value`, true);
       if (!body && valueField !== 'MotionJoint') add(i + 1, 'EMPTY_VALUE', `Empty ${valueField} value.`);
-      if (['Position3D', 'RotationMatrix', 'Velocity3D', 'Omega3D', 'MomentOfInertias', 'ConstantGravity', 'Direction3D'].includes(valueField)) {
+      if (['Position3D', 'RotationMatrix', 'Velocity3D', 'Omega3D', 'MomentOfInertias', 'ConstantGravity', 'Direction3D', 'Point0', 'Point1'].includes(valueField)) {
         const tokens = body.split(/\s+/);
         if (tokens.length !== 3 || tokens.some(t => !numeric.test(t) || !Number.isFinite(Number(t))))
           add(i + 1, 'NUMERIC_ROW', `${valueField} requires three finite numbers.`);
@@ -205,6 +205,10 @@ export function selfTest() {
     ['RotationOrder value nesting', [...head, '\t\t\tGeneralMotion', '\t\t\t\tRotationOrder', '\t\t\t\t\t1 2 3'], null],
     ['analytic ellipse nesting', [...head, '\tRefCurves', '\t\tRefCurve', '\t\t\tAnalyticEllipse',
       '\t\t\t\txRadius', '\t\t\t\t\t1', '\t\t\t\tyRadius', '\t\t\t\t\t0.5'], null],
+    ['two-point line', [...head, '\tRefCurves', '\t\tRefCurve', '\t\t\tAnalyticLine',
+      '\t\t\t\tPoint0', '\t\t\t\t\t-1.0 0.0 0.0', '\t\t\t\tPoint1', '\t\t\t\t\t1.0 0.0 0.0'], null],
+    ['invalid point width', [...head, '\tRefCurves', '\t\tRefCurve', '\t\t\tAnalyticLine',
+      '\t\t\t\tPoint0', '\t\t\t\t\t1.0 0.0'], 'NUMERIC_ROW'],
     ['analytic line direction', [...head, '\tRefCurves', '\t\tRefCurve', '\t\t\tAnalyticLine',
       '\t\t\t\tDirection3D', '\t\t\t\t\t1 0 0'], null],
     ['invalid line direction width', [...head, '\tRefCurves', '\t\tRefCurve', '\t\t\tAnalyticLine',

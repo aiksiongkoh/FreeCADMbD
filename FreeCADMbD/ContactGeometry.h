@@ -5,6 +5,7 @@
 #include <vector>
 
 namespace MbD {
+    class Units;
     using ContactVector = std::array<double, 3>;
 
     // Derivatives are with respect to the geometry's native parameters.
@@ -21,6 +22,8 @@ namespace MbD {
     public:
         virtual ~ContactGeometry() = default;
         virtual size_t dimension() const = 0;
+        // Keep native parameter values. Scale local coordinates and all their derivatives.
+        virtual std::shared_ptr<const ContactGeometry> nondimensionalized(const Units& units) const;
         virtual ContactGeometryEvaluation evaluate(const std::vector<double>& parameters) const = 0;
     };
 
@@ -28,25 +31,31 @@ namespace MbD {
     class CircleContactGeometry : public ContactGeometry {
     public:
         explicit CircleContactGeometry(double radius);
+        std::shared_ptr<const ContactGeometry> nondimensionalized(const Units& units) const override;
         size_t dimension() const override { return 1; }
         ContactGeometryEvaluation evaluate(const std::vector<double>& parameters) const override;
     private:
         double radius_;
     };
 
-    // An infinite line, parameterized by distance along a unit direction.
+    // An infinite line. The two reference points correspond to s = 0.0 and 1.0.
     class LineContactGeometry : public ContactGeometry {
     public:
+        struct Points { ContactVector first, second; };
+        explicit LineContactGeometry(Points points);
+        std::shared_ptr<const ContactGeometry> nondimensionalized(const Units& units) const override;
+        // Legacy distance parameter along a normalized direction.
         LineContactGeometry(ContactVector origin, ContactVector direction);
         size_t dimension() const override { return 1; }
         ContactGeometryEvaluation evaluate(const std::vector<double>& parameters) const override;
     private:
-        ContactVector origin_, direction_;
+        ContactVector origin_, displacement_;
     };
 
     class EllipseContactGeometry : public ContactGeometry {
     public:
         EllipseContactGeometry(double xRadius, double yRadius);
+        std::shared_ptr<const ContactGeometry> nondimensionalized(const Units& units) const override;
         size_t dimension() const override { return 1; }
         ContactGeometryEvaluation evaluate(const std::vector<double>& parameters) const override;
     private:
@@ -59,6 +68,7 @@ namespace MbD {
     public:
         SplineContactGeometry(size_t degree, std::vector<double> parameters,
             std::vector<ContactVector> points);
+        std::shared_ptr<const ContactGeometry> nondimensionalized(const Units& units) const override;
         size_t dimension() const override { return 1; }
         ContactGeometryEvaluation evaluate(const std::vector<double>& parameters) const override;
     private:

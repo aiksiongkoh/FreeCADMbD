@@ -13,7 +13,6 @@
 #include "BasicUserFunction.h"
 #include "Constant.h"
 #include "ASMTJoint.h"
-#include "ASMTTime.h"
 
 using namespace MbD;
 
@@ -52,13 +51,11 @@ void ASMTRotationalMotion::createMbD()
     ASMTMotion::createMbD();
     auto parser = SymbolicParser::With();
     parser->owner = this;
-    auto geoTime = owner->root()->geoTime();
-    parser->variables->insert(std::make_pair("time", geoTime));
+    parser->initVariables();
     auto userFunc = std::make_shared<BasicUserFunction>(rotationZ, 1.0);
     parser->parseUserFunction(userFunc);
     auto geoPhi = parser->stack->top();
     //std::cout << *geoPhi << std::endl;
-    geoPhi = Symbolic::times(geoPhi, sptrConstant(asmtUnits()->angle));
     geoPhi->createMbD();
     //std::cout << *geoPhi << std::endl;
     auto simple = geoPhi->simplified(geoPhi);

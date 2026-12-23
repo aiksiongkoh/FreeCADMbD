@@ -25,6 +25,10 @@ namespace MbD {
         void assignEquationNumbers() override;
         FColDsptr integrationRelativeTolerance() override;
         FColDsptr integrationAbsoluteTolerance() override;
+        bool activateIntegrationRoundoffAllowance() override;
+        FColDsptr effectiveIntegrationAbsoluteTolerance(
+            const FColDsptr& absolute, const FColDsptr& relative,
+            const FColDsptr& reference, double derivativeCoefficient) const override;
         FColDsptr correctorRelativeTolerance() override;
         FColDsptr correctorAbsoluteTolerance() override;
         void checkForDiscontinuity() override;
@@ -65,6 +69,8 @@ namespace MbD {
         void useDAEStepStats(std::shared_ptr<SolverStatistics> stats);
         void reportStats() override;
 
+    private:
+        bool translationalMomentumRoundoffActive = false;
     };
 }
 

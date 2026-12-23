@@ -66,7 +66,7 @@ namespace MbD {
         void calcpQEJpEK();
         FColDsptr getaFIeK() const;
         FColDsptr getaTIeK() const;
-        EndFrmsptr eFrmK;
+        EndFrmsptr eFrmK; // Null selects world-frame force and torque components.
         size_t iqEK = SIZE_MAX;
         FColDsptr aFIeKe;
         FColDsptr aTIeKe;

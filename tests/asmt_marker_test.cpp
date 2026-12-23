@@ -7,6 +7,8 @@
 #include "ASMTRefCurve.h"
 #include "ASMTCurveMarker.h"
 #include "EndFrame.h"
+#include "Part.h"
+#include "ConstantGravity.h"
 #include <array>
 #include <cmath>
 
@@ -40,11 +42,11 @@ Mat multiply(const Mat& a, const Mat& b) {
 void setRotation(const std::shared_ptr<ASMTSpatialItem>& item, const Mat& a) {
     item->setRotationMatrix(a[0][0],a[0][1],a[0][2],a[1][0],a[1][1],a[1][2],a[2][0],a[2][1],a[2][2]);
 }
-void expectPosition(FColDsptr actual, const Vec& expected, double scale=1) {
+void expectPosition(FColDsptr actual, const Vec& expected) {
     ASSERT_TRUE(actual);
     for (size_t i=0; i<3; ++i) {
         SCOPED_TRACE(i);
-        EXPECT_NEAR(actual->at(i),scale*expected[i],1e-12);
+        EXPECT_NEAR(actual->at(i),expected[i],1.0e-12);
     }
 }
 void expectRotation(FMatDsptr actual, const Mat& expected) {
@@ -76,12 +78,32 @@ void start(const std::shared_ptr<ASMTAssembly>& assembly) {
 }
 }
 
+TEST(ASMTMarkerVerification, SolverOwnsIndependentSIInputs) {
+    auto assembly = ASMTAssembly::With();
+    auto part = addPart(assembly);
+    auto mass = part->principalMassMarker;
+    mass->setMass(2.5);
+    mass->setMomentOfInertias(3.0, 4.0, 5.0);
+    assembly->constantGravity->setg(0.0, -9.81, 0.0);
+    start(assembly);
+    auto body = std::static_pointer_cast<Part>(part->mbdObject);
+    auto gravity = std::static_pointer_cast<ConstantGravity>(assembly->constantGravity->mbdObject);
+    EXPECT_DOUBLE_EQ(2.5, body->m);
+    expectPosition(body->qX(), Vec{3.3, 4.2, 5.4});
+    mass->momentOfInertias->at(0) = 3.5;
+    EXPECT_DOUBLE_EQ(3.0, body->aJ->at(0));
+    body->aJ->at(1) = 4.5;
+    EXPECT_DOUBLE_EQ(4.0, mass->momentOfInertias->at(1));
+    assembly->constantGravity->g->at(1) = -1.0;
+    EXPECT_DOUBLE_EQ(-9.81, gravity->gXYZ->at(1));
+    gravity->gXYZ->at(0) = 1.0;
+    EXPECT_DOUBLE_EQ(0.0, assembly->constantGravity->g->at(0));
+}
+
 TEST(ASMTMarkerVerification, OrdinaryWorldPose) {
     for (bool moving : {false,true}) {
         SCOPED_TRACE(moving);
         auto assembly=ASMTAssembly::With();
-        assembly->asmtUnits->length=0.01;
-        assembly->asmtUnits->calc();
         auto part=addPart(assembly);
         auto ref=ASMTRefPoint::With();
         ref->setPosition3D(1,2,3);
@@ -101,7 +123,7 @@ TEST(ASMTMarkerVerification, OrdinaryWorldPose) {
         start(assembly);
         auto frame=std::dynamic_pointer_cast<EndFrame>(marker->mbdObject);
         ASSERT_TRUE(frame);
-        expectPosition(frame->rOeO,expected,0.01);
+        expectPosition(frame->rOeO,expected);
         expectRotation(frame->aAOe,orientation);
     }
 }
@@ -159,8 +181,6 @@ TEST(ASMTMarkerVerification, CurveEndpointsAgainstAnalyticalGeometry) {
         for (auto profile : {ASMTRefCurve::Profile::Circle,ASMTRefCurve::Profile::Ellipse,ASMTRefCurve::Profile::Line}) {
             SCOPED_TRACE(::testing::Message() << moving << "," << int(profile));
             auto assembly=ASMTAssembly::With();
-            assembly->asmtUnits->length=0.01;
-            assembly->asmtUnits->calc();
             auto part=addPart(assembly);
             auto curve=ASMTRefCurve::With();
             curve->profile=profile; curve->xRadius=2; curve->yRadius=0.75;
@@ -190,7 +210,7 @@ TEST(ASMTMarkerVerification, CurveEndpointsAgainstAnalyticalGeometry) {
                 auto frame=std::dynamic_pointer_cast<EndFrame>(marker->mbdObject);
                 ASSERT_TRUE(frame);
                 EXPECT_TRUE(frame->has_s());
-                expectPosition(frame->rOeO,add(origin,rotateVector(support,add(Vec{1,2,3},rotateVector(ry,local)))),0.01);
+                expectPosition(frame->rOeO,add(origin,rotateVector(support,add(Vec{1,2,3},rotateVector(ry,local)))));
                 expectRotation(frame->aAOe,multiply(multiply(support,ry),axes));
             }
         }

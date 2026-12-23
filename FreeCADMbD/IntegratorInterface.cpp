@@ -8,8 +8,10 @@
  
 #include <string>
 #include <cassert>
+#include <cmath>
 
 #include "IntegratorInterface.h"
+#include "SimulationStoppingError.h"
 #include "SystemSolver.h"
 #include "BasicQuasiIntegrator.h"
 #include "NormalBasicDAEIntegrator.h"
@@ -32,6 +34,35 @@ void IntegratorInterface::initializeGlobally()
     tout = system->firstOutputTime();
     tend = system->endTime();
     direction = (tstart < tend) ? 1.0 : -1.0;
+}
+
+bool IntegratorInterface::hasScheduledOutput() const
+{
+    // Include an exact endpoint even when the usual output margin rounds away.
+    return direction * tout <= direction * tend ||
+           direction * tout < direction * tend + 0.1 * hout;
+}
+
+void IntegratorInterface::validatePhysicalTimeAdvance(double start, double next) const
+{
+    // The caller already checked strict progress in solver coordinates.
+    const double scale = system ? system->secondsPerTimeUnit() : 1.0;
+    if (scale == 1.0) return;
+    const double from = start * scale;
+    const double to = next * scale;
+    if (!std::isfinite(from) || !std::isfinite(to) ||
+        (from == 0.0 && start != 0.0) || (to == 0.0 && next != 0.0) ||
+        (next > start ? to <= from : to >= from))
+        throw SimulationStoppingError("Solver time cannot advance physical time in seconds.");
+}
+
+void IntegratorInterface::advanceOutputTime()
+{
+    const double next = tout + direction * hout;
+    if (!std::isfinite(next) || !(direction * (next - tout) > 0.0))
+        throw SimulationStoppingError("Output interval hout cannot advance the scheduled output time.");
+    validatePhysicalTimeAdvance(tout, next);
+    tout = next;
 }
 
 void IntegratorInterface::preRun()

@@ -52,40 +52,6 @@ void PosICDragNewtonRaphson::initializeGlobally()
     }
 }
 
-void PosICDragNewtonRaphson::assignEquationNumbers()
-{
-    auto parts = system->parts();
-    //auto uHolders = system->uHolders();
-    auto constraints = system->allConstraints();
-    size_t eqnNo = 0;
-    for (auto part : *parts) {
-        part->iqX(eqnNo);
-        eqnNo = eqnNo + 3;
-        part->iqE(eqnNo);
-        eqnNo = eqnNo + 4;
-    }
-
-    eqnNo = system->numberContactParameters(eqnNo);
-    //for (auto uHolder : *uHolders) {
-    //    uHolder->iu(eqnNo);
-    //    eqnNo += 1;
-    //}
-    auto nEqns = eqnNo;    //C++ uses index 0.
-    nqsu = nEqns;
-    for (auto con : *constraints) {
-        con->iG = eqnNo;
-        eqnNo += 1;
-    }
-    //auto lastEqnNo = eqnNo - 1;
-    nEqns = eqnNo;    //C++ uses index 0.
-    n = nEqns;
-}
-
-bool PosICDragNewtonRaphson::isConverged()
-{
-    return dxNorms->at(iterNo) < dxTol || isConvergedToNumericalLimit();
-}
-
 void PosICDragNewtonRaphson::setdragParts(std::shared_ptr<std::vector<std::shared_ptr<Part>>> _dragParts)
 {
     dragParts = _dragParts;

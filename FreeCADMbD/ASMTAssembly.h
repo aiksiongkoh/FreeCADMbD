@@ -9,14 +9,15 @@
 #pragma once
 #include <cstddef>
 #include <fstream>    
+#include <optional>
 
 #include "ASMTSpatialContainer.h"
 //Required for initialization
 #include "ASMTConstantGravity.h"
 #include "ASMTSimulationParameters.h"
 #include "ASMTAnimationParameters.h"
-#include "Units.h"
 #include "System.h"
+#include "PositionAssemblyReport.h"
 
 namespace MbD {
     class ASMTPart;
@@ -53,6 +54,7 @@ namespace MbD {
         static constexpr size_t resultComparisonDigits = 3;
         static std::shared_ptr<ASMTAssembly> With();
         void initialize() override;
+        void clearSimulationResults() override;
         static void runSinglePendulumSuperSimplified();
         static void runSinglePendulumSuperSimplified2();
         static void runSinglePendulumSimplified();
@@ -111,6 +113,8 @@ namespace MbD {
         void outputFor(AnalysisType type);
         std::string reportComparisonWith(std::shared_ptr<ASMTItem> other) override;
         void preMbDrun(std::shared_ptr<System> mbdSys);
+        void nondimensionalizeInputs(const System& model);
+        void discardFailedPreparation(const System& model);
         void postMbDrun();
         std::shared_ptr<std::vector<std::shared_ptr<ASMTItemIJ>>> connectorList() const;
         void deleteMbD() override;
@@ -121,12 +125,28 @@ namespace MbD {
         /* This function performs a one shot solve of the assembly.*/
         void solve();
 
+        // Outcome of the latest simulation or drag initialization. Runtime only.
+        enum class SimulationState { NotStarted, Running, Completed, Failed };
+        SimulationState simulationState() const noexcept { return lastSimulationState; }
+        bool simulationSucceeded() const noexcept { return lastSimulationState == SimulationState::Completed; }
+        bool simulationFailed() const noexcept { return lastSimulationState == SimulationState::Failed; }
+        const std::string& simulationErrorMessage() const noexcept { return lastSimulationError; }
+
         void runPreDrag();
         void runDragStep(std::shared_ptr<std::vector<std::shared_ptr<ASMTPart>>> dragParts) const;
         void runPostDrag();
+        // Scheduled defaults use the current SI state, automatic scaling and verified position retry.
         void runKINEMATIC();
         void runDYNAMIC();
         void runQUASISTATIC();
+        enum class StartState { Current, PreviousInput, InitiallyAssembled };
+        // Explicit runScheduled selects scaling without enforcing verification or retry.
+        // Both selections apply only to this run. The two-argument form uses Current.
+        void runScheduled(ScheduledAnalysis analysis, ScalingMode mode);
+        void runScheduled(ScheduledAnalysis analysis, ScalingMode mode, StartState start);
+        void runScheduledWithPositionRetry(ScheduledAnalysis analysis, ScalingMode mode,
+                                           StartState start = StartState::Current);
+        const std::vector<PositionAssemblyAttempt>& positionAttempts() const { return attempts; }
         std::shared_ptr<ASMTSpatialContainer> spatialContainerAt(std::shared_ptr<ASMTAssembly> self, std::string& longname) const;
         std::shared_ptr<ASMTPart> partAt(const std::string& longname) const;
         std::shared_ptr<ASMTMarker> markerAt(std::string& longname) const;
@@ -159,7 +179,11 @@ namespace MbD {
         void storeOnTimeSeries(std::ofstream& os) override;
         void setinFileName(const std::string& str);
         void setoutFileName(const std::string& str);
+        void storeInputState() override;
+        bool hasInputState() const override;
         void updateFromInputState() override;
+        bool hasInitiallyAssembledState() const override;
+        void updateFromInitiallyAssembledState() override;
         void combineInputInitialConditionsWithCalculationResults();
 
         std::string inFileName = "";
@@ -178,9 +202,31 @@ namespace MbD {
         std::shared_ptr<std::vector<double>> itimes = std::make_shared<std::vector<double>>();
         std::shared_ptr<std::vector<double>> times = std::make_shared<std::vector<double>>();
         std::shared_ptr<ASMTTime> asmtTime;
-        std::shared_ptr<Units> asmtUnits = nullptr;
         std::shared_ptr<System> mbdSystem = nullptr;
         MBDynSystem* mbdynItem = nullptr;
+
+    protected:
+        // Only after the initial position stack has unwound, with unchanged SI
+        // model definitions. Rebuilds to the INPUT boundary without solving.
+        void reconstructScheduledInput(std::shared_ptr<System> previous);
+
+    private:
+        double synchronizeClock();
+        void releaseSolverBindings();
+        void verifyReconstructedInput();
+        struct AssemblyState;
+        using AssemblySnapshot = std::shared_ptr<const AssemblyState>;
+        AssemblySnapshot assemblyInput, assemblyInitial;
+        void storeState(StateKind kind);
+        void storeInitiallyAssembledState();
+        bool compatibleAssemblyState(const AssemblySnapshot& state) const;
+        void restoreState(StateKind kind);
+        void runSimulation(std::optional<ScheduledAnalysis> analysis, ScalingMode mode, StartState start,
+                           bool allowPositionRetry = false);
+        void runWithPositionRetry(ScheduledAnalysis analysis, ScalingMode mode);
+        std::vector<PositionAssemblyAttempt> attempts;
+        SimulationState lastSimulationState = SimulationState::NotStarted;
+        std::string lastSimulationError;
     };
 }
 

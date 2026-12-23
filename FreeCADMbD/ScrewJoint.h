@@ -21,11 +21,15 @@ namespace MbD {
         static std::shared_ptr<ScrewJoint> With(const std::string& str);
 
         //void initializeLocally() override;
+        void nondimensionalize(const std::shared_ptr<Units>& units) override;
         void initializeGlobally() override;
         void connectsItoJ(EndFrmsptr frmi, EndFrmsptr frmj) override;
 
         double pitch = 1.0;
         double aConstant = std::numeric_limits<double>::min();
+
+    private:
+        bool nondimensionalized = false;
     };
 }
 

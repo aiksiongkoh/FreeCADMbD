@@ -10,6 +10,8 @@
 
 #include "IndependentVariable.h"
 #include "Constant.h"
+#include "Integral.h"
+#include "Polynomial.h"
 
 using namespace MbD;
 
@@ -28,4 +30,15 @@ Symsptr IndependentVariable::differentiateWRT(Symsptr var)
     else {
         return sptrConstant(0.0);
     }
+}
+
+Symsptr IndependentVariable::integrateWRT(Symsptr var)
+{
+    if (this != var.get()) return Symbolic::integrateWRT(var);
+    auto answer = std::make_shared<Integral>();
+    answer->xx = var;
+    answer->integrand = var;
+    answer->expression = Polynomial::With(var,
+        std::make_shared<std::vector<double>>(std::initializer_list<double>{0, 0, .5}));
+    return answer;
 }

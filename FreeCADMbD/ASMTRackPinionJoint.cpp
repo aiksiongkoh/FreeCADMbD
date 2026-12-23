@@ -9,7 +9,6 @@
 
 #include "ASMTRackPinionJoint.h"
 #include "RackPinJoint.h"
-#include "Units.h"
 
 using namespace MbD;
 
@@ -47,7 +46,7 @@ void ASMTRackPinionJoint::createMbD()
 {
     ASMTJoint::createMbD();
     auto rackPinJoint = std::static_pointer_cast<RackPinJoint>(mbdObject);
-    rackPinJoint->pitchRadius = pitchRadius * asmtUnits()->length;
+    rackPinJoint->pitchRadius = pitchRadius;
 }
 
 void ASMTRackPinionJoint::storeOnLevel(std::ofstream& os, size_t level)

@@ -7,7 +7,6 @@
  ***************************************************************************/
 
 #include "ASMTForceIJ.h"
-#include "Units.h"
 #include "SimulationStoppingError.h"
 
 using namespace MbD;
@@ -22,9 +21,4 @@ std::shared_ptr<ASMTForceIJ> ASMTForceIJ::With()
 void ASMTForceIJ::createMbD()
 {
     throw SimulationStoppingError("To be implemented.");
-}
-
-double ASMTForceIJ::asmtUnit()
-{
-    return asmtUnits()->force;
 }

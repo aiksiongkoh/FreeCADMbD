@@ -59,6 +59,9 @@ namespace MbD {
         size_t order = 0, orderNew = 0, orderMax = 0;
         std::shared_ptr<LinearMultiStepMethod> opBDF;
         bool _continue = false;
+
+    protected:
+        double checkedStepTime(double start) const;
     };
 }
 

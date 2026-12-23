@@ -1,5 +1,8 @@
 #include "ForceTorqueFunction.h"
+#include "Constant.h"
+#include "SimulationStoppingError.h"
 #include <algorithm>
+#include <cmath>
 
 using namespace MbD;
 
@@ -55,15 +58,41 @@ Symsptr ForceTorqueFunction::getformula()
 
 void ForceTorqueFunction::setformula(Symsptr function)
 {
-    forTorFunc = function;
-    forTorFunc->fillKineIJs(kineIJs);
-    forTorFunc->fillKinedotIJs(kinedotIJs);
-    forTorFunc->fillJointForces(jointActions);
-    forTorFunc->fillJointTorques(jointActions);
-    for (const auto kineIJ : *kineIJs)
+    if (outputFinalized)
+        throw SimulationStoppingError("Cannot replace a finalized load formula.");
+    auto newKineIJs = std::make_shared<std::vector<std::shared_ptr<MbDSymbolicFunction>>>();
+    auto newKinedotIJs = std::make_shared<std::vector<std::shared_ptr<MbDSymbolicFunction>>>();
+    auto newJointActions = std::make_shared<std::vector<std::shared_ptr<MbDSymbolicFunction>>>();
+    function->fillKineIJs(newKineIJs);
+    function->fillKinedotIJs(newKinedotIJs);
+    function->fillJointForces(newJointActions);
+    function->fillJointTorques(newJointActions);
+    for (const auto kineIJ : *newKineIJs)
         kineIJ->mbdObject->owner = this;
-    for (const auto kinedotIJ : *kinedotIJs)
+    for (const auto kinedotIJ : *newKinedotIJs)
         kinedotIJ->mbdObject->owner = this;
+    forTorFunc = function;
+    kineIJs = newKineIJs;
+    kinedotIJs = newKinedotIJs;
+    jointActions = newJointActions;
+}
+
+Symsptr ForceTorqueFunction::scaledOutput(double scale) const
+{
+    if (!forTorFunc || outputFinalized || pFTpkineIJFuncs)
+        throw SimulationStoppingError("Convert a bound load once before constructing derivatives.");
+    if (scale == 1.0) return forTorFunc;
+    const double factor = 1.0 / scale;
+    if (!std::isfinite(factor) || factor <= 0.0)
+        throw SimulationStoppingError("Load output scale has no representable reciprocal.");
+    return Symbolic::times(Constant::With(factor), forTorFunc);
+}
+
+void ForceTorqueFunction::installScaledOutput(Symsptr formula) noexcept
+{
+    // A constant multiplier preserves all registered variables and their owners.
+    forTorFunc = std::move(formula);
+    outputFinalized = true;
 }
 
 void ForceTorqueFunction::postDynPredictor()
@@ -269,19 +298,28 @@ void ForceTorqueFunction::initializeGlobally()
                    kineIJs->end(),
                    pFTpkineIJFuncs->begin(),
                    [&](auto kineIJ)
-                   { return forTorFunc->differentiateWRT(kineIJ)->simplified(); });
+                   {
+                       auto derivative = forTorFunc->differentiateWRT(kineIJ);
+                       return derivative->simplified(derivative);
+                   });
     pFTpkinedotIJFuncs = std::make_shared<std::vector<Symsptr>>(kinedotIJs->size());
     std::transform(kinedotIJs->begin(),
                    kinedotIJs->end(),
                    pFTpkinedotIJFuncs->begin(),
                    [&](auto kinedotIJ)
-                   { return forTorFunc->differentiateWRT(kinedotIJ)->simplified(); });
+                   {
+                       auto derivative = forTorFunc->differentiateWRT(kinedotIJ);
+                       return derivative->simplified(derivative);
+                   });
     pFTpJtActFuncs = std::make_shared<std::vector<Symsptr>>(jointActions->size());
     std::transform(jointActions->begin(),
                    jointActions->end(),
                    pFTpJtActFuncs->begin(),
                    [&](auto jointAction)
-                   { return forTorFunc->differentiateWRT(jointAction)->simplified(); });
+                   {
+                       auto derivative = forTorFunc->differentiateWRT(jointAction);
+                       return derivative->simplified(derivative);
+                   });
 }
 
 void ForceTorqueFunction::initializeLocally()

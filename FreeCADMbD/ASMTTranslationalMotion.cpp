@@ -14,7 +14,6 @@
 #include "Constant.h"
 #include "ASMTJoint.h"
 #include "ZTranslation.h"
-#include "ASMTTime.h"
 
 using namespace MbD;
 
@@ -41,12 +40,10 @@ void ASMTTranslationalMotion::createMbD()
     ASMTMotion::createMbD();
     auto parser = SymbolicParser::With();
     parser->owner = this;
-    auto geoTime = owner->root()->geoTime();
-    parser->variables->insert(std::make_pair("time", geoTime));
+    parser->initVariables();
     auto userFunc = std::make_shared<BasicUserFunction>(translationZ, 1.0);
     parser->parseUserFunction(userFunc);
     auto zIJ = parser->stack->top();
-    zIJ = Symbolic::times(zIJ, sptrConstant(asmtUnits()->length));
     zIJ->createMbD();
     std::static_pointer_cast<ZTranslation>(mbdObject)->dispIJIBlks->at(2) = zIJ->simplified(zIJ);
 }

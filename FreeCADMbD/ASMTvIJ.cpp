@@ -1,6 +1,7 @@
 #include "ASMTvIJ.h"
-#include "Units.h"
 #include "SimulationStoppingError.h"
+#include "KinematicMagnitudeRateIeJe.h"
+#include "VelIeJeO.h"
 
 using namespace MbD;
 
@@ -18,10 +19,10 @@ std::shared_ptr<KinematicScalarIeJe> ASMTvIJ::mbdClassNew()
 
 void ASMTvIJ::createMbD()
 {
-    throw SimulationStoppingError("To be implemented.");
+    ASMTSymbolicFunctionIJ::createMbD();
 }
 
-double ASMTvIJ::asmtUnit()
+std::shared_ptr<KinematicScalarIeJe> ASMTvIJ::mbdKineIeJeWith(EndFrmsptr frmi, EndFrmsptr frmj)
 {
-    return asmtUnits()->velocity;
+    return KinematicMagnitudeRateIeJe::With(VelIeJeO::With(frmi, frmj));
 }

@@ -1,6 +1,8 @@
 #include "Integral.h"
 #include <cassert>
 #include "SimulationStoppingError.h"
+#include "FunctionWithManyArgs.h"
+#include "SymbolicEvaluation.h"
 
 using namespace MbD;
 
@@ -18,14 +20,21 @@ std::shared_ptr<Integral> Integral::With()
 
 void Integral::arguments(Symsptr args)
 {
-    auto arguments = args->getTerms();
-    xx = arguments->at(0);
-    integrand = arguments->at(1);
-    expression = integrand->integrateWRT(xx);
+    auto array = std::dynamic_pointer_cast<FunctionWithManyArgs>(args);
+    if (!array || !array->terms || array->terms->size() != 2 || !array->terms->at(0) || !array->terms->at(1))
+        throw SimulationStoppingError("Integral requires exactly two valid operands.");
+    auto variable = array->terms->at(0), function = array->terms->at(1);
+    auto primitive = function->integrateWRT(variable);
+    xx = variable;
+    integrand = function;
+    expression = primitive;
 }
 
-Symsptr Integral::expandUntil(Symsptr, std::shared_ptr<std::unordered_set<Symsptr>> set)
+Symsptr Integral::expandUntil(Symsptr sptr, std::shared_ptr<std::unordered_set<Symsptr>> set)
 {
+    if (set->count(sptr)) return sptr;
+    set = std::make_shared<std::unordered_set<Symsptr>>(*set);
+    set->insert(xx);
     auto expand = expression->expandUntil(expression, set);
     auto answer = std::make_shared<Integral>();
     answer->xx = xx;
@@ -35,8 +44,11 @@ Symsptr Integral::expandUntil(Symsptr, std::shared_ptr<std::unordered_set<Symspt
     return answer;
 }
 
-Symsptr Integral::simplifyUntil(Symsptr, std::shared_ptr<std::unordered_set<Symsptr>> set)
+Symsptr Integral::simplifyUntil(Symsptr sptr, std::shared_ptr<std::unordered_set<Symsptr>> set)
 {
+    if (set->count(sptr)) return sptr;
+    set = std::make_shared<std::unordered_set<Symsptr>>(*set);
+    set->insert(xx);
     auto simple = expression->simplifyUntil(expression, set);
     auto answer = std::make_shared<Integral>();
     answer->xx = xx;
@@ -53,7 +65,7 @@ void Integral::setIntegrationConstant(double integConstant)
 
 double Integral::getValue()
 {
-    return expression->getValue() + integrationConstant->getValue();
+    return (detail::evaluateCompensated(expression) + detail::evaluateCompensated(integrationConstant)).value();
 }
 
 Symsptr Integral::clonesptr()

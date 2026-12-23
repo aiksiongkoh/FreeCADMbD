@@ -14,6 +14,7 @@
 #include <set> 
 
 #include "Solver.h"
+#include "PositionAssemblyReport.h"
 #include "System.h"
 #include "LimitIJ.h"
 #include "IntegratorInterface.h"
@@ -43,8 +44,16 @@ namespace MbD {
 		void run() override;
 		void setSystem(Solver* sys) override;
 		void initializeLocally() override;
+		void validateSimulationTimes() const;
+		void validateStepSizeLimits() const;
+		void nondimensionalizeTimes(const std::shared_ptr<Units>& units);
+		double secondsPerTimeUnit() const;
+		void nondimensionalizeMovementLimits(const std::shared_ptr<Units>& units);
+		double translationSpeedThreshold() const { return linearThreshold; }
+		double rotationSpeedThreshold() const { return angularThreshold; }
 		void initializeGlobally() override;
-		void runAllIC();
+        void runAllIC(PositionAssemblyAttempt* initial = nullptr, bool verifyRestart = false);
+        const std::optional<PositionAssemblyReport>& lastPositionAssemblyReport() const { return positionReport; }
 		void runPosIC();
 		void runVelIC();
 		void runAccIC();
@@ -58,7 +67,7 @@ namespace MbD {
 		void runDragStep(std::shared_ptr<std::vector<std::shared_ptr<Part>>> dragParts);
 		void runQuasiKinematic();
 		void runQuasiStatic();
-		void runBasicDynamic();
+        void runBasicDynamic(bool verifyRestarts = false);
 		void runPosKine();
 		void runVelKine();
 		void runAccKine();
@@ -132,6 +141,16 @@ namespace MbD {
 		size_t orderMax = 0;
 		double translationLimit = 0.0;
 		double rotationLimit = 0.0;
+
+	private:
+        void runPositionPass(PositionAssemblyAttempt* initial);
+        std::optional<PositionAssemblyReport> positionReport;
+		// Numerical cutoffs for nondimensional part rates.
+		static constexpr double linearThreshold = 1.0e-15;
+		static constexpr double angularThreshold = 1.0e-15;
+		bool movementLimitsClosed = false;
+		bool timeConversionClosed = false;
+		double scheduleTimeScale = 1.0;
 	};
 }
 

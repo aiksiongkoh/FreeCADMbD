@@ -1,4 +1,5 @@
 #include "ContactFrameState.h"
+#include "Units.h"
 #include "EndFrame.h"
 #include "MarkerFrameq.h"
 #include "SpatialContainerFrame.h"
@@ -56,6 +57,35 @@ ContactFrameState::ContactFrameState(EndFrame& frame, std::shared_ptr<const Cont
         throw SimulationStoppingError("Contact state requires one- or two-parameter geometry.");
     evaluation_ = checkedEvaluation(*geometry_,parameters_);
 }
+std::unique_ptr<ContactFrameState> ContactFrameState::nondimensionalized(const Units& units) const
+{
+    if (parameterIndex_ != SIZE_MAX)
+        throw SimulationStoppingError("Convert contact geometry before equation numbering.");
+    auto next = std::make_unique<ContactFrameState>(*this);
+    if (units.length != 1.0 || units.time != 1.0 || units.mass != 1.0)
+        next->geometry_ = geometry_->nondimensionalized(units);
+    if (!next->geometry_ || next->geometry_->dimension() != sSize())
+        throw SimulationStoppingError("Scaled contact geometry must preserve its parameter count.");
+
+    const auto scaleRates = [&](std::vector<double>& values) {
+        for (auto& value : values) {
+            const double scaled = value * units.time;
+            if (!std::isfinite(scaled) || (value != 0.0 && scaled == 0.0))
+                throw SimulationStoppingError("Contact parameter derivative cannot be represented in solver units.");
+            value = scaled;
+        }
+    };
+    for (auto* rates : {&next->rates_, &next->acceptedRates_}) scaleRates(*rates);
+    for (auto* accelerations : {&next->accelerations_, &next->acceptedAccelerations_}) {
+        scaleRates(*accelerations);
+        scaleRates(*accelerations);
+    }
+    next->evaluation_ = checkedEvaluation(*next->geometry_, parameters_);
+    if (!acceptedParameters_.empty() && acceptedParameters_ != parameters_)
+        checkedEvaluation(*next->geometry_, acceptedParameters_);
+    return next;
+}
+
 void ContactFrameState::setParameters(const std::vector<double>& v) {
     checkValues(v, sSize());
     if (v == parameters_) return;

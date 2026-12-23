@@ -60,7 +60,8 @@ void StaticICNewtonRaphson::assignEquationNumbers()
 void MbD::StaticICNewtonRaphson::createVectorsAndMatrices()
 {
     qsuOld = std::make_shared<FullColumn<double>>(nqsu);
-    qsuWeights = DiagonalMatrix<double>::With(nqsu);
+    // Smalltalk MbDStaticICNewtonRaphson2 uses uniform static regularization.
+    qsuWeights = DiagonalMatrix<double>::With(nqsu, 1.0e-9);
     SystemNewtonRaphson::createVectorsAndMatrices();
 }
 
@@ -97,6 +98,7 @@ void MbD::StaticICNewtonRaphson::incrementIterNo()
     {
         std::stringstream ss;
         ss << "MbD: No convergence after " << iterNo << " iterations.";
+        const auto cause = ss.str();
         auto str = ss.str();
         system->logString(str);
         ss.str("");
@@ -104,7 +106,7 @@ void MbD::StaticICNewtonRaphson::incrementIterNo()
         str = ss.str();
         system->logString(str);
 
-        throw SimulationStoppingError("");
+        throw SimulationStoppingError(cause + " " + str);
     }
 }
 
@@ -114,7 +116,6 @@ void MbD::StaticICNewtonRaphson::initializeGlobally()
     system->partsJointsMotionsLimitsDo([&](std::shared_ptr<Item> item)
                                        {
         item->fillqsu(qsuOld);
-        item->fillqsuWeights(qsuWeights);
         item->fillqsulam(x); });
     iterMax = system->iterMaxAccKine;
     dxTol = system->errorTolAccKine;

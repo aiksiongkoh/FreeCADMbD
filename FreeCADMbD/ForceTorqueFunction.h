@@ -54,5 +54,11 @@ namespace MbD {
         std::shared_ptr<std::vector<Symsptr>> pFTpkineIJFuncs;
         std::shared_ptr<std::vector<Symsptr>> pFTpkinedotIJFuncs;
         std::shared_ptr<std::vector<Symsptr>> pFTpJtActFuncs;
+
+    private:
+        friend class ForceTorqueIJ;
+        Symsptr scaledOutput(double scale) const;
+        void installScaledOutput(Symsptr formula) noexcept;
+        bool outputFinalized = false;
     };
 }

@@ -1,0 +1,13 @@
+policy,case,removed_per_completed_pass,outcome,max_abs_length_m,max_abs_dimensionless
+library,identity,21 4 3 3,returned,5.551115123e-17,5.594463652e-14
+library,automatic,25 17 17,returned,1.039446456e-1,8.510570812e-1
+library,flip0_I,3 3,returned,2.775557562e-17,5.733151094e-14
+library,flip0_A,3 3 3,returned,6.712425380e-17,5.706753052e-14
+smalltalk,identity,21 4 3 3,same,5.551115123e-17,5.600017997e-14
+smalltalk,automatic,25 18 19 27 23 13,Smalltalk iteration limit,,
+smalltalk,flip0_I,3 3,same,5.551115123e-17,5.727610640e-14
+smalltalk,flip0_A,3 3 3,same,8.949900507e-17,5.704737957e-14
+exact,identity,21 4 3 3,same,5.551115123e-17,5.594463652e-14
+exact,automatic,25 17 17,Should not reach here.,,
+exact,flip0_I,3 3,same,2.775557562e-17,5.733151094e-14
+exact,flip0_A,3 3 3,same,6.712425380e-17,5.706753052e-14

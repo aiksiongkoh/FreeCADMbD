@@ -18,6 +18,7 @@ namespace MbD {
         static std::shared_ptr<IndependentVariable> With();
         
         Symsptr differentiateWRT(Symsptr var) override;
+        Symsptr integrateWRT(Symsptr var) override;
     
     };
 }

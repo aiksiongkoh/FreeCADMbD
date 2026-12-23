@@ -15,6 +15,8 @@
 #include "EndFramet.h"
 #include "EulerParameters.h"
 #include "SimulationStoppingError.h"
+#include "Units.h"
+#include <cmath>
 
 using namespace MbD;
 
@@ -32,6 +34,43 @@ void MarkerFrame::initialize()
     addEndFrame(endFrm);
 }
 
+double MarkerFrame::checkedLength(const std::shared_ptr<Units>& units)
+{
+    if (!units || !std::isfinite(units->length) || units->length <= 0.0)
+        throw SimulationStoppingError("Marker conversion requires a finite positive length scale.");
+    return units->length;
+}
+
+FColDsptr MarkerFrame::scaledOffset(double length) const
+{
+    if (offsetFinalized)
+        throw SimulationStoppingError("Marker '" + name + "' must be converted once before local initialization.");
+    if (!rpmp || rpmp->size() != 3)
+        throw SimulationStoppingError("Marker '" + name + "' requires a three-component offset.");
+
+    // Distinct markers can share an SI column. Never write through that pointer.
+    auto offset = length == 1.0 ? rpmp : std::make_shared<FullColumn<double>>(3);
+    for (size_t i = 0; i < 3; ++i) {
+        const double value = rpmp->at(i);
+        const double scaled = value / length;
+        if (!std::isfinite(scaled) || (value != 0.0 && scaled == 0.0))
+            throw SimulationStoppingError("Marker '" + name + "' has an unrepresentable scaled offset.");
+        if (offset != rpmp) offset->at(i) = scaled;
+    }
+    return offset;
+}
+
+void MarkerFrame::installOffset(FColDsptr offset) noexcept
+{
+    rpmp = std::move(offset);
+    offsetFinalized = true;
+}
+
+void MarkerFrame::nondimensionalize(const std::shared_ptr<Units>& units)
+{
+    installOffset(scaledOffset(checkedLength(units)));
+}
+
 System* MarkerFrame::root()
 {
     return partFrame->root();
@@ -39,6 +78,7 @@ System* MarkerFrame::root()
 
 void MarkerFrame::initializeLocally()
 {
+    offsetFinalized = true;
     for (size_t i = 0; i < endFrames->size(); i++)
     {
         auto eFrmc = std::dynamic_pointer_cast<EndFrame>(endFrames->at(i));

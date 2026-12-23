@@ -152,6 +152,17 @@ FColDsptr DAEIntegrator::integrationAbsoluteTolerance()
     return col;
 }
 
+bool DAEIntegrator::activateIntegrationRoundoffAllowance()
+{
+    return false;
+}
+
+FColDsptr DAEIntegrator::effectiveIntegrationAbsoluteTolerance(
+    const FColDsptr& absolute, const FColDsptr&, const FColDsptr&, double) const
+{
+    return absolute;
+}
+
 FColDsptr DAEIntegrator::correctorRelativeTolerance()
 {
     auto corRelTol = system->correctorRelativeTolerance();
@@ -212,7 +223,7 @@ void DAEIntegrator::run()
     preRun();
     initializeLocally();
     initializeGlobally();
-    if (hout > (4 * std::numeric_limits<double>::epsilon()) && (direction * tout < (direction * (tend + (0.1 * direction * hout))))) {
+    if (hasScheduledOutput()) {
         integrator->run();
         auto startingintegrator = std::dynamic_pointer_cast<StartingBasicDAEIntegrator>(integrator);
         auto normalIntegrator = std::make_shared<NormalBasicDAEIntegrator>(startingintegrator);

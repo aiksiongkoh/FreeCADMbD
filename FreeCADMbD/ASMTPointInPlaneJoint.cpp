@@ -9,7 +9,6 @@
 
 #include "ASMTPointInPlaneJoint.h"
 #include "PointInPlaneJoint.h"
-#include "Units.h"
 
 using namespace MbD;
 
@@ -43,7 +42,7 @@ void ASMTPointInPlaneJoint::createMbD()
 {
     ASMTJoint::createMbD();
     auto pointInPlaneJoint = std::static_pointer_cast<PointInPlaneJoint>(mbdObject);
-    pointInPlaneJoint->offset = offset * asmtUnits()->length;
+    pointInPlaneJoint->offset = offset;
 }
 
 void ASMTPointInPlaneJoint::storeOnLevel(std::ofstream& os, size_t level)

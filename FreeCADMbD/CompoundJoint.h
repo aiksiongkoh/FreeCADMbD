@@ -11,6 +11,8 @@
 #include "JointIJ.h"
 
 namespace MbD {
+    class Units;
+
     class CompoundJoint : public JointIJ
     {
         //distanceIJ
@@ -19,8 +21,12 @@ namespace MbD {
         CompoundJoint(const std::string& str) : JointIJ(str) {}
         static std::shared_ptr<CompoundJoint> With();
         static std::shared_ptr<CompoundJoint> With(const std::string& str);
+        void nondimensionalize(const std::shared_ptr<Units>& units) override;
 
         double distanceIJ = 0.0;
+
+    private:
+        bool nondimensionalized = false;
     };
 }
 

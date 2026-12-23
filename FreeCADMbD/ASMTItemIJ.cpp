@@ -28,6 +28,13 @@ void ASMTItemIJ::initialize()
     cTIO = std::make_shared<std::vector<std::shared_ptr<FullColumn<double>>>>();
 }
 
+void ASMTItemIJ::clearSimulationResults()
+{
+    dataSeries->clear();
+    if (cFIO) cFIO->clear();
+    if (cTIO) cTIO->clear();
+}
+
 void ASMTItemIJ::parseASMT(std::vector<std::string> &lines)
 {
     readName(lines);

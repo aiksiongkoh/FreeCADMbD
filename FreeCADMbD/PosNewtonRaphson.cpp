@@ -35,6 +35,7 @@ void PosNewtonRaphson::incrementIterNo()
     {
         std::stringstream ss;
         ss << "MbD: No convergence after " << iterNo << " iterations.";
+        const auto cause = ss.str();
         auto str = ss.str();
         system->logString(str);
         ss.str("");
@@ -46,7 +47,7 @@ void PosNewtonRaphson::incrementIterNo()
         str = ss.str();
         system->logString(str);
 
-        throw SimulationStoppingError("");
+        throw PositionIterationLimit(cause + " Check geometric compatibility and initial part positions.");
     }    
 }
 

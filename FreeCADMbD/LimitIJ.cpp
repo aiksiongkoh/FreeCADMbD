@@ -9,8 +9,38 @@
 #include "LimitIJ.h"
 #include "Constraint.h"
 #include "SimulationStoppingError.h"
+#include <cmath>
 
 using namespace MbD;
+
+double LimitIJ::characteristicScale(const std::shared_ptr<Units>&) const
+{
+    throw SimulationStoppingError("Limit '" + name + "' has no defined characteristic scale.");
+}
+
+void LimitIJ::nondimensionalize(const std::shared_ptr<Units>& units)
+{
+    if (nondimensionalized || !constraints || !constraints->empty())
+        throw SimulationStoppingError("Limit '" + name + "' must be converted once before constraint creation.");
+    if (!units || (type != "=<" && type != "=>"))
+        throw SimulationStoppingError("Limit '" + name + "' requires units and a valid inequality.");
+    const double scale = characteristicScale(units);
+    if (!std::isfinite(scale) || scale <= 0.0)
+        throw SimulationStoppingError("Limit '" + name + "' requires a finite positive scale.");
+    if (!std::isfinite(limit) || limit == std::numeric_limits<double>::max() ||
+        !std::isfinite(tol) || tol == std::numeric_limits<double>::max() || tol < 0.0)
+        throw SimulationStoppingError("Limit '" + name + "' requires a finite bound and nonnegative tolerance.");
+
+    // Preserve the strict comparisons in satisfied(), including an explicit zero tolerance.
+    const double bound = limit / scale;
+    const double tolerance = tol / scale;
+    if (!std::isfinite(bound) || (limit != 0.0 && bound == 0.0) ||
+        !std::isfinite(tolerance) || (tol != 0.0 && tolerance == 0.0))
+        throw SimulationStoppingError("Limit '" + name + "' has an unrepresentable bound or tolerance.");
+    limit = bound;
+    tol = tolerance;
+    nondimensionalized = true;
+}
 
 bool LimitIJ::satisfied() const
 {
@@ -32,46 +62,4 @@ void LimitIJ::deactivate()
 void LimitIJ::activate()
 {
     active = true;
-}
-
-void LimitIJ::fillConstraints(std::shared_ptr<std::vector<std::shared_ptr<Constraint>>> allConstraints)
-{
-    if (active) {
-        ConstraintSet::fillConstraints(allConstraints);
-    }
-}
-
-void LimitIJ::fillPosICError(FColDsptr col)
-{
-    if (active) {
-        ConstraintSet::fillPosICError(col);
-    }
-}
-
-void LimitIJ::fillPosICJacob(SpMatDsptr mat)
-{
-    if (active) {
-        ConstraintSet::fillPosICJacob(mat);
-    }
-}
-
-void LimitIJ::fillqsulam(FColDsptr col)
-{
-    if (active) {
-        ConstraintSet::fillqsulam(col);
-    }
-}
-
-void LimitIJ::setqsulam(FColDsptr col)
-{
-    if (active) {
-        ConstraintSet::setqsulam(col);
-    }
-}
-
-void LimitIJ::useEquationNumbers()
-{
-    if (active) {
-        ConstraintSet::useEquationNumbers();
-    }
 }

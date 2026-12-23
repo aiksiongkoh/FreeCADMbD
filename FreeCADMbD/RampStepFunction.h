@@ -22,6 +22,8 @@ namespace MbD {
         void initFunctionsTransitions(Symsptr var, double x0, double y0, double x1, double y1);
         void initFunctionsTransitions(Symsptr var, double x0, double y0, double x1, double y1, Symsptr symx0, Symsptr symy0, Symsptr symx1, Symsptr symy1);
 
+    private:
+        void initializeSymbolicRamp(Symsptr var, Symsptr x0, Symsptr y0, Symsptr x1, Symsptr y1);
     };
 }
 

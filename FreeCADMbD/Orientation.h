@@ -15,11 +15,12 @@ namespace MbD {
     {
         //
     public:
-        Orientation();
+        Orientation() = default;
         Orientation(const std::string& str);
         static std::shared_ptr<Orientation> With(const std::string& str);
 
         void initializeGlobally() override;
+        std::optional<double> characteristicAngularFrequency(const SymTime& clock) const override;
 
     };
 }

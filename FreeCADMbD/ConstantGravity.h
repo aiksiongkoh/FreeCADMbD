@@ -11,11 +11,15 @@
 #include "ForceTorqueItem.h"
 
 namespace MbD {
+    class Units;
+
     class ConstantGravity : public ForceTorqueItem
     {
         //
     public:
         static std::shared_ptr<ConstantGravity> With();
+        void nondimensionalize(const std::shared_ptr<Units>& units);
+        void initializeLocally() override;
         
         void fillAccICIterError(FColDsptr col) override;
         void fillDynError(FColDsptr col) override;
@@ -32,6 +36,9 @@ namespace MbD {
         void preStatic() override;
 
         FColDsptr gXYZ;
+
+    private:
+        bool conversionClosed = false;
     };
 }
 

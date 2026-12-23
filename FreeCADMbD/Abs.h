@@ -21,6 +21,9 @@ namespace MbD {
         static std::shared_ptr<Abs> With(Symsptr arg);
         double getValue() override;
         Symsptr copyWith(Symsptr arg) override;
+        Symsptr differentiateWRTx() override;
+        Symsptr integrateWRTx() override;
+        Symsptr clonesptr() override;
 
         std::ostream& printOn(std::ostream& s) const override;
 

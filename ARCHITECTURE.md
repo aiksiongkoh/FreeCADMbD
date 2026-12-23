@@ -451,6 +451,93 @@ The obsolete `EndFrameqt2` class and `initEndFrameqt2()` construction messages
 are removed; moving-frame callers
 use `EndFrameqt` and `initEndFrameqt()`.
 
+## ASMT model units
+
+ASMT objects store and exchange all physical quantities in coherent SI units,
+with angles in radians. This contract includes serialized data, symbolic
+expressions and simulation results. ASMT objects provide no configurable unit
+system. External applications handle conversion at the model boundary.
+
+The MbD solver owns any numerical nondimensionalization. Its internal scales
+must preserve the SI meaning of model inputs and outputs.
+
+Scheduled ASMT simulations select solver scales automatically. The
+[MbD nondimensionalization contract](docs/MbDNondimensionalization.md)
+describes preparation, SI recovery and explicit identity scaling for comparison.
+
+## Scalar material-rate magnitudes
+
+`KinematicMagnitudeRateIeJe` is a `KinematicScalarRateIeJe` that owns one
+`KinematicVectorRateIeJe` through composition. `ASMTvIJ` supplies a `VelIeJeO`
+and `ASMTOmegaIJ` supplies an `OmeIeJeO`, selected by their existing vector
+factories. These quantities are magnitudes of relative material velocity and
+spin, not total derivatives in moving reference frames. ASMT wrappers bind
+these live quantities to symbolic expressions in SI units.
+
+The scalar updates its owned vector after endpoint caches are current, then
+contracts its unit direction with the vector's first coordinate/rate Jacobians.
+Body queries delegate to the vector's body messages, including sums for shared
+I/J supports. No new System displacement caches or endpoint subclasses are
+introduced. Local/global initialization forwards to the owned vector.
+
+At zero magnitude, first derivative rows are defined as zero, matching the
+legacy Smalltalk magnitude convention; this is a numerical convention at a
+nondifferentiable point. A failed or nonfinite update invalidates value and
+derivative queries until a successful update. Higher partials retain the
+inherited incomplete-operation contract. This object design was explicitly
+approved before implementation.
+
+## Arctangent primitive
+
+`ArcTan::integrateWRTx()` returns a private unary primitive object with the
+original query argument. Its value is the zero-anchored function
+`x*atan(x) - log(1+x*x)/2`; its derivative message returns `ArcTan` directly.
+Near zero it evaluates a scaled quadratic expression using `log1p`, and for
+large arguments it uses `log(hypot(1,x))`. The internal compensated evaluator
+retains scaled intermediates and rounding residues through surrounding arithmetic. Existing unary
+integration remains responsible for affine substitution and live parameters.
+
+## Arcsine and spline primitives
+
+`ArcSine::integrateWRTx()` supplies a private unary primitive for
+`x*asin(x)+sqrt(1-x*x)`. It retains the small area above its value of one at
+zero through compensated arithmetic, accepts the closed real domain [-1,1],
+and returns `ArcSine` directly when differentiated.
+
+`GeneralSpline::integrateWRTx()` supplies a private unary primitive holding a
+snapshot of the fitted spline. The spline integrates its own Taylor coefficients;
+the primitive accumulates interval areas, anchored at the first knot. Noncyclic
+queries preserve the fitted extrapolation rules. Cyclic queries add the signed
+number of completed periods times the period area, so the primitive is continuous
+and need not be periodic. Exact binary coordinate reduction retains phase and
+extended cycle counts. Derivatives use the same fit snapshot; later reinitializing
+the source spline does not alter an existing primitive.
+
+Spline fitting retains interval differences and coefficients as compensated
+numbers with extended exponents. The existing sparse elimination equations and
+boundary conditions are unchanged; the compensated solve is used for every
+nonlinear fit so a scalar solve cannot discard endpoint information first.
+The public `derivs` matrix remains a double-valued compatibility view.
+
+Extended power evaluation computes the logarithm of the normalized mantissa
+with compensated arithmetic before multiplying by the exponent. Extended
+exponential evaluation reduces by a split `ln(2)` using FMA. Both retain the
+fractional remainder of large binary exponents. Simplifying `x^1` retains its
+Power object and therefore its finite-base check.
+
+Power derivative helpers retain the residue when subtracting derivative order
+from a large exponent and apply that residue as a separate power factor. Spline
+evaluation exposes its compensated result internally for both values and
+derivatives; only scalar callers collapse it to a double. Exact concrete-type
+dispatch preserves user-derived value overrides.
+
+The private natural-log derivative object keeps the positive finite argument
+domain through repeated derivatives and uses scaled arithmetic to retain chain
+factors outside the scalar range. Independent arguments still differentiate to
+zero without evaluating an outer singularity. Standalone reciprocals keep their
+negative-argument domain and use the same compensated division mechanism as
+wrapped expressions, including rejection of a zero denominator.
+
 ## Array numerical contracts
 
 `Array<T>` owns ordered storage and element-access, element-copying, construction,

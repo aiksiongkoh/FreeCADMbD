@@ -16,6 +16,8 @@
 
 #pragma once
 
+#include <optional>
+
 //#include <memory>
 //#include <vector>
 //#include <functional>
@@ -24,11 +26,15 @@
 #include "MbDMath.h"
 #include "ConstantGravity.h"
 #include "Units.h"
+#include "CharacteristicDimensions.h"
 #include "DispIeJeO.h"
 #include "DispIeJeKe.h"
 #include "DispIeJeIe.h"
 
 namespace MbD {
+    enum class ScheduledAnalysis { Kinematic, Dynamic, QuasiStatic };
+    enum class ScalingMode { Identity, Automatic };
+
     class Part;
     class AssemblyFrame;
     class JointIJ;
@@ -36,7 +42,9 @@ namespace MbD {
     class ConstraintSet;
     class LimitIJ;
     class SystemSolver;
+    struct PositionAssemblyAttempt;
     class SymTime;
+    class PhysicalTime;
     class Constraint;
     class PrescribedMotion;
     class ForceTorqueIJ;
@@ -66,6 +74,11 @@ namespace MbD {
         void runKINEMATIC(std::shared_ptr<System> self);
         void runDYNAMIC(std::shared_ptr<System> self);
         void runQUASISTATIC(std::shared_ptr<System> self);
+        void runScheduled(std::shared_ptr<System> self, ScheduledAnalysis analysis, ScalingMode mode,
+                          PositionAssemblyAttempt* initial = nullptr);
+        void continueScheduled(ScheduledAnalysis analysis, PositionAssemblyAttempt* initial);
+        // Build and initialize a fresh graph up to, but excluding, INPUT publication.
+        void initializeScheduledInput(std::shared_ptr<System> self, ScalingMode mode);
         std::shared_ptr<std::vector<std::string>> discontinuitiesAtIC();
         void jointsMotionsLimitsDo(const std::function <void(std::shared_ptr<ConstraintSet>)>& f) const;
         // Lifecycle dependency order: assembly/parts -> world displacements ->
@@ -75,6 +88,8 @@ namespace MbD {
         void logString(const std::string& str) override;
         double mbdTimeValue() const;
         void mbdTimeValue(double t) const;
+        std::shared_ptr<PhysicalTime> physicalTime() const;
+        void setPhysicalTime(double seconds) const;
         std::shared_ptr<std::vector<std::shared_ptr<Constraint>>> essentialConstraints() const;
         std::shared_ptr<std::vector<std::shared_ptr<Constraint>>> displacementConstraints() const;
         std::shared_ptr<std::vector<std::shared_ptr<Constraint>>> perpendicularConstraints() const;
@@ -90,6 +105,16 @@ namespace MbD {
         void addLimit(std::shared_ptr<LimitIJ> limit);
         void addForceTorque(std::shared_ptr<ForceTorqueIJ> forTor);
         void addGravity(std::shared_ptr<ConstantGravity> grav);
+        // Query the assembled SI inputs before initialization. Leaves mbdUnits unchanged.
+        CharacteristicDimensions candidateDimensions() const;
+        double positionReferenceLength() const;
+        enum class PreparationState { Unprepared, Preparing, Prepared, Failed };
+        PreparationState preparationState() const { return preparation; }
+        const std::optional<CharacteristicDimensions>& selectedDimensions() const { return selection; }
+        // Opt-in preparation of a fresh, complete SI graph. Neither overload starts a solve.
+        void nondimensionalize();
+        void nondimensionalize(const Units& prescribed);
+        void requireUsablePreparation() const;
         void calcCharacteristicDimensions();
         double calcCharacteristicTime() const;
         double calcCharacteristicMass() const;
@@ -121,5 +146,16 @@ namespace MbD {
         std::shared_ptr<Units> mbdUnits = Units::With();
 
         std::shared_ptr<SymTime> time;
+
+    private:
+        void prepareForSimulation(ScalingMode mode);
+        void prepareDimensions(const Units* prescribed);
+        CharacteristicDimensions::Samples dimensionSamples(bool geometryOnly) const;
+        void requireUnprepared() const;
+        PreparationState preparation = PreparationState::Unprepared;
+        std::optional<CharacteristicDimensions> selection;
+        std::optional<Units> preparedUnits;
+        void finalizePhysicalTime();
+        std::shared_ptr<PhysicalTime> physicalClock;
     };
 }

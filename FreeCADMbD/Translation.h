@@ -20,6 +20,7 @@ namespace MbD {
         static std::shared_ptr<Translation> With(const std::string& str);
 
         void initializeGlobally() override;
+        std::optional<double> characteristicAngularFrequency(const SymTime& clock) const override;
 
     };
 }

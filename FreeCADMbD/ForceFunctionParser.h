@@ -16,7 +16,10 @@ namespace MbD {
         //
     public:
         static std::shared_ptr<ForceFunctionParser> With();
+        bool namedFunction() override;
+        Symsptr parseLoad(const std::string& text);
 
+        std::vector<std::weak_ptr<ASMTSymbolicFunctionIJ>> inputs;
     };
 }
 

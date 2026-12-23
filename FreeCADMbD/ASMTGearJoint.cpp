@@ -9,7 +9,6 @@
 
 #include "ASMTGearJoint.h"
 #include "GearJoint.h"
-#include "Units.h"
 #include "SimulationStoppingError.h"
 
 using namespace MbD;
@@ -62,9 +61,8 @@ void ASMTGearJoint::createMbD()
     if (radiusI == 0.0 || radiusJ == 0.0) throw SimulationStoppingError("Gear radius is zero.");
     ASMTJoint::createMbD();
     auto gearJoint = std::static_pointer_cast<GearJoint>(mbdObject);
-    auto asmtUnts = asmtUnits();
-    gearJoint->radiusI = radiusI * asmtUnts->length;
-    gearJoint->radiusJ = radiusJ * asmtUnts->length;
+    gearJoint->radiusI = radiusI;
+    gearJoint->radiusJ = radiusJ;
 }
 
 void ASMTGearJoint::storeOnLevel(std::ofstream& os, size_t level)

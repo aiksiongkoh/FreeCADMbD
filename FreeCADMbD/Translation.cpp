@@ -24,6 +24,11 @@ std::shared_ptr<Translation> Translation::With(const std::string& str)
     return inst;
 }
 
+std::optional<double> Translation::characteristicAngularFrequency(const SymTime& clock) const
+{
+    return combinedFrequency(clock, {Component::Displacement});
+}
+
 void Translation::initializeGlobally()
 {
     if (constraints->empty()) {

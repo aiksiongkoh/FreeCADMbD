@@ -79,7 +79,6 @@ void ASMTLimit::createMbD()
 {
     ASMTConstraintSet::createMbD();
     auto limitIJ = std::static_pointer_cast<LimitIJ>(mbdObject);
-    mbdSys()->addLimit(limitIJ);
     //
     auto parser = SymbolicParser::With();
     parser->owner = this;
@@ -88,7 +87,6 @@ void ASMTLimit::createMbD()
     userFunc = std::make_shared<BasicUserFunction>(limit, 1.0);
     parser->parseUserFunction(userFunc);
     auto geolimit = parser->stack->top();
-    geolimit = Symbolic::times(geolimit, sptrConstant(1.0 / mbdUnits()->angle));
     geolimit->createMbD();
     geolimit = geolimit->simplified(geolimit);
     limitIJ->limit = geolimit->getValue();
@@ -98,10 +96,10 @@ void ASMTLimit::createMbD()
     userFunc = std::make_shared<BasicUserFunction>(tol, 1.0);
     parser->parseUserFunction(userFunc);
     auto geotol = parser->stack->top();
-    geotol = Symbolic::times(geotol, sptrConstant(1.0 / mbdUnits()->angle));
     geotol->createMbD();
     geotol = geotol->simplified(geotol);
     limitIJ->tol = geotol->getValue();
+    mbdSys()->addLimit(limitIJ);
 }
 
 void ASMTLimit::setmotionJoint(const std::string& _motionJoint)

@@ -15,12 +15,12 @@ namespace MbD
     class ASMTRefPoint;
     class ASMTRefCurve;
     class ASMTRefSurface;
-    class Units;
     class ASMTPart;
     class ASMTJoint;
     class ASMTMotion;
     class ASMTMarker;
     class ASMTPrincipalMassMarker;
+    class PosVelAccData;
 
     class ASMTSpatialContainer : public ASMTSpatialItem
     {
@@ -28,6 +28,8 @@ namespace MbD
     public:
         ASMTSpatialContainer() {}
         void initialize() override;
+        // Discard calculated history, retaining the current pose and reference data.
+        virtual void clearSimulationResults();
 
         void readRefPoints(std::vector<std::string> &lines);
         void readRefPoint(std::vector<std::string> &lines);
@@ -77,7 +79,12 @@ namespace MbD
         void storeOnTimeSeries(std::ofstream &os) override;
         FColDsptr getVelocity3D(size_t i) const;
         FColDsptr getOmega3D(size_t i) const;
+        std::shared_ptr<PosVelAccData> dataFromCurrentState() const;
+        virtual void storeInputState();
+        virtual bool hasInputState() const;
         virtual void updateFromInputState();
+        virtual bool hasInitiallyAssembledState() const;
+        virtual void updateFromInitiallyAssembledState();
         void updateFromMbD() override;
         std::shared_ptr<StateData> dataFromMbD() override;
         FColDsptr rOPO();
@@ -106,6 +113,18 @@ namespace MbD
         FRowDsptr axs, ays, azs, alpxs, alpys, alpzs;
         FRowDsptr invxs, invys, invzs, inomexs, inomeys, inomezs;
         FRowDsptr inaxs, inays, inazs, inalpxs, inalpys, inalpzs;
+
+    private:
+        // Assembly stages every participant before committing a capture or restore.
+        friend class ASMTAssembly;
+        enum class StateKind { Input, InitiallyAssembled };
+        struct SpatialState;
+        using Snapshot = std::shared_ptr<const SpatialState>;
+        Snapshot inputState, initiallyAssembledState;
+        Snapshot captureState(StateKind kind) const;
+        bool compatibleState(const Snapshot& state) const;
+        std::shared_ptr<PosVelAccData> prepareRestore(const Snapshot& state) const;
+        void applyRestore(const Snapshot& state, const PosVelAccData& data) noexcept;
     };
 
     template <typename T>

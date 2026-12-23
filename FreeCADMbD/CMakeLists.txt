@@ -28,6 +28,7 @@ set(FREECADMBD_SRC
 		ContactGeometry.cpp
 		EndFrames.cpp
 		Abs.cpp
+		KinematicMagnitudeRateIeJe.cpp
 		AccICKineNewtonRaphson.cpp
 		AccICNewtonRaphson.cpp
 		AccKineNewtonRaphson.cpp
@@ -366,6 +367,7 @@ set(FREECADMBD_SRC
 		Part.cpp
 		PartFrame.cpp
 		PerpendicularJoint.cpp
+		PhysicalTime.cpp
 		PiecewiseFunction.cpp
 		PlanarJoint.cpp
 		PointInLineJoint.cpp
@@ -417,11 +419,14 @@ set(FREECADMBD_SRC
 		StepFunction.cpp
 		Sum.cpp
 		Symbolic.cpp
+		SymbolicEvaluation.cpp
+		TimeDependence.cpp
 		SymbolicParser.cpp
 		SymTime.cpp
 		SyntaxError.cpp
 		System.cpp
 		SystemNewtonRaphson.cpp
+		PositionAssemblyReport.cpp
 		SystemSolver.cpp
 		TooManyTriesError.cpp
 		TooSmallStepSizeError.cpp
@@ -430,6 +435,7 @@ set(FREECADMBD_SRC
 		TranslationalJoint.cpp
 		TranslationLimitIJ.cpp
 		TranslationConstraintIeJe.cpp
+		CharacteristicDimensions.cpp
 		Units.cpp
 		UniversalJoint.cpp
 		UserFunction.cpp
@@ -708,6 +714,7 @@ set(FREECADMBD_HEADERS
 		KineIntegrator.h
 		Kinematic.h
 		KinematicCompiIeJe.h
+		KinematicMagnitudeRateIeJe.h
 		KinematicScalarRateIeJe.h
 		KinematicScalarIeJe.h
 		KinematicVectorIeJe.h
@@ -811,6 +818,7 @@ set(FREECADMBD_HEADERS
 		Part.h
 		PartFrame.h
 		PerpendicularJoint.h
+		PhysicalTime.h
 		PiecewiseFunction.h
 		PlanarJoint.h
 		PointInLineJoint.h
@@ -864,11 +872,14 @@ set(FREECADMBD_HEADERS
 		StepFunction.h
 		Sum.h
 		Symbolic.h
+		SymbolicEvaluation.h
 		SymbolicParser.h
 		SymTime.h
 		SyntaxError.h
 		System.h
 		SystemNewtonRaphson.h
+		PositionAssemblyObservation.h
+		PositionAssemblyReport.h
 		SystemSolver.h
 		TooManyTriesError.h
 		TooSmallStepSizeError.h
@@ -877,6 +888,7 @@ set(FREECADMBD_HEADERS
 		TranslationalJoint.h
 		TranslationLimitIJ.h
 		TranslationConstraintIeJe.h
+		CharacteristicDimensions.h
 		Units.h
 		UniversalJoint.h
 		UserFunction.h

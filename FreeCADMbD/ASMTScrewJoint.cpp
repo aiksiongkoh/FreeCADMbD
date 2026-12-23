@@ -9,7 +9,6 @@
 
 #include "ASMTScrewJoint.h"
 #include "ScrewJoint.h"
-#include "Units.h"
 
 using namespace MbD;
 
@@ -47,7 +46,7 @@ void ASMTScrewJoint::createMbD()
 {
     ASMTJoint::createMbD();
     auto screwJoint = std::static_pointer_cast<ScrewJoint>(mbdObject);
-    screwJoint->pitch = pitch * asmtUnits()->length;
+    screwJoint->pitch = pitch;
 }
 
 void ASMTScrewJoint::storeOnLevel(std::ofstream& os, size_t level)

@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <map>
 #include <locale>
 #include <numbers>
 #include <sstream>
@@ -38,6 +39,7 @@
 #include "ASMTPointInPlaneJoint.h"
 #include "ASMTPrincipalMassMarker.h"
 #include "ASMTForceTorque.h"
+#include "ForceTorqueIJ.h"
 #include "ASMTConstantGravity.h"
 #include "ASMTSimulationParameters.h"
 #include "ASMTAnimationParameters.h"
@@ -66,6 +68,7 @@
 #include "ASMTRefCurve.h"
 #include "ASMTCVCVContact.h"
 #include "ASMTIntermittentCurveCurveContact.h"
+#include "IntermittentCVCVContact.h"
 #include "ASMTRefSurface.h"
 #include "ExternalSystem.h"
 #include "SystemSolver.h"
@@ -75,8 +78,9 @@
 #include "ASMTLimit.h"
 #include "ASMTRotationLimit.h"
 #include "ASMTTranslationLimit.h"
-#include "Units.h"
 #include "PosVelAccData.h"
+#include "ForceTorqueData.h"
+#include "Units.h"
 #include "EulerAngles.h"
 #include <set>
 #if __GNUC__ >= 8
@@ -192,7 +196,7 @@ namespace
                 "FxOnI", "FyOnI", "FzOnI", "TxOnI", "TyOnI", "TzOnI", "RotationZ", "TranslationZ",
                 "RotationOrder", "rIJI1", "rIJI2", "rIJI3", "angIJJ1", "angIJJ2", "angIJJ3",
                 "offset", "pitch", "pitchRadius", "radiusI", "radiusJ", "theIzJz", "distanceIJ",
-                "coeffRestitution", "Order", "s", "Direction3D", "InitiallyInContact"};
+                "coeffRestitution", "Order", "s", "Direction3D", "Point0", "Point1", "InitiallyInContact"};
             static const std::set<std::string> constraintItems{
                 "AngleJoint", "GearJoint", "NoRotationJoint", "ParallelAxesJoint", "PerpendicularJoint",
                 "RackPinionJoint", "ScrewJoint", "ConstantVelocityJoint", "FixedJoint", "RevoluteJoint",
@@ -483,7 +487,6 @@ void ASMTAssembly::initialize()
     setSimulationParameters(ASMTSimulationParameters::With());
     setAnimationParameters(ASMTAnimationParameters::With());
     addTime(ASMTTime::With());
-    asmtUnits = Units::With();
     times = FullRow<double>::With();
 }
 
@@ -945,6 +948,7 @@ std::vector<std::string> ASMTAssembly::linesFromFile(const std::string &fileName
 std::shared_ptr<ASMTAssembly> ASMTAssembly::readWriteKineFile(const std::string &fileName)
 {
     auto assembly = ASMTAssembly::runKineFile(fileName);
+    if (assembly->simulationFailed()) return assembly;
     assembly->outputFile("tempAssembly.asmt");
     assembly->combineInputInitialConditionsWithCalculationResults();
     return assembly;
@@ -953,6 +957,7 @@ std::shared_ptr<ASMTAssembly> ASMTAssembly::readWriteKineFile(const std::string 
 std::shared_ptr<ASMTAssembly> ASMTAssembly::readWriteDynFile(const std::string &fileName)
 {
     auto assembly = ASMTAssembly::runDynFile(fileName);
+    if (assembly->simulationFailed()) return assembly;
     assembly->outputFile("tempAssembly.asmt");
     assembly->combineInputInitialConditionsWithCalculationResults();
     return assembly;
@@ -961,6 +966,7 @@ std::shared_ptr<ASMTAssembly> ASMTAssembly::readWriteDynFile(const std::string &
 std::shared_ptr<ASMTAssembly> ASMTAssembly::readWriteDynFile(const std::string &infilename, const std::string &outfilename)
 {
     auto assembly = ASMTAssembly::readWriteDynFile(infilename);
+    if (assembly->simulationFailed()) return assembly;
     assembly->setoutFileName(outfilename);
 
     namespace fs = std::filesystem;
@@ -985,6 +991,7 @@ std::shared_ptr<ASMTAssembly> ASMTAssembly::readWriteDynFile(const std::string &
 std::shared_ptr<ASMTAssembly> ASMTAssembly::readWriteReadDynFile(const std::string &fileName)
 {
     auto assembly = ASMTAssembly::readWriteDynFile(fileName);
+    if (assembly->simulationFailed()) return assembly;
     auto assembly2 = ASMTAssembly::runDynFile("tempAssembly2.asmt");
     return assembly2;
 }
@@ -996,6 +1003,7 @@ std::shared_ptr<ASMTAssembly> ASMTAssembly::runDraggingTest()
     auto dragParts = std::make_shared<std::vector<std::shared_ptr<ASMTPart>>>();
     dragParts->push_back(dragPart);
     assembly->runPreDrag(); // Do this before first drag
+    if (assembly->simulationFailed()) return assembly;
     FColDsptr pos3D, delta;
     pos3D = dragPart->position3D;
     delta = std::make_shared<FullColumn<double>>(ListD{0.1, 0.2, 0.3});
@@ -1663,6 +1671,7 @@ void ASMTAssembly::runDraggingLog(const std::string &fileName)
     }
     readStringNoSpacesOffTopEqualOrThrow(lines, "runPreDrag");
     runPreDrag();
+    if (simulationFailed()) return;
     while (lines[0].find("runDragStep") != std::string::npos)
     {
         readStringNoSpacesOffTopEqualOrThrow(lines, "runDragStep");
@@ -1703,6 +1712,119 @@ void ASMTAssembly::preMbDrun(std::shared_ptr<System> mbdSys)
     createMbD();
 }
 
+void ASMTAssembly::nondimensionalizeInputs(const System& model)
+{
+    if (mbdSystem.get() != &model || forcesTorques->size() != model.forcesTorques->size())
+        throw SimulationStoppingError("Load preparation requires the current ASMT graph.");
+    for (size_t i = 0; i < forcesTorques->size(); ++i) {
+        const auto& source = forcesTorques->at(i);
+        if (!source || source->mbdObject != model.forcesTorques->at(i))
+            throw SimulationStoppingError("ASMT load does not match its solver binding.");
+        source->nondimensionalizeInputs(model.mbdUnits);
+    }
+}
+
+void ASMTAssembly::discardFailedPreparation(const System& model)
+{
+    if (mbdSystem.get() != &model) return;
+    releaseSolverBindings();
+}
+
+void ASMTAssembly::releaseSolverBindings()
+{
+    if (!mbdSystem) return;
+    mbdSystem->externalSystem->asmtAssembly = nullptr;
+    mbdSystem->externalSystem->inputAssembly.reset();
+    const auto releaseMarkers = [](const ASMTSpatialContainer& container) {
+        const auto markers = container.markerList();
+        for (const auto& marker : *markers) marker->deleteMbD();
+    };
+    releaseMarkers(*this);
+    for (const auto& part : *parts) {
+        releaseMarkers(*part);
+        if (part->principalMassMarker) part->principalMassMarker->deleteMbD();
+    }
+    deleteMbD();
+    mbdSystem.reset();
+}
+
+void ASMTAssembly::reconstructScheduledInput(std::shared_ptr<System> previous)
+{
+    // The caller owns eligibility. Do not resolve the start selector again,
+    // invalidate the input snapshot, or replay output callbacks.
+    if (!previous || previous != mbdSystem || previous != mbdObject ||
+        !previous->externalSystem || !previous->systemSolver || !previous->mbdUnits ||
+        previous->externalSystem->asmtAssembly != this ||
+        previous->externalSystem->inputAssembly.lock().get() != this ||
+        !hasInputState() || assemblyInitial || times->size() != 1 || dataSeries->size() != 1)
+        throw SimulationStoppingError("Reconstruction requires the current unsolved ASMT input.");
+    previous->requireUsablePreparation();
+    const auto mode = previous->selectedDimensions() ? ScalingMode::Automatic : ScalingMode::Identity;
+    const Units expected = *previous->mbdUnits;
+    expected.validate();
+    const double start = previous->systemSolver->tstart;
+
+    releaseSolverBindings();
+    previous.reset();
+    updateFromInputState();
+    try {
+        mbdSystem = System::With();
+        mbdSystem->externalSystem->asmtAssembly = this;
+        mbdSystem->initializeScheduledInput(mbdSystem, mode);
+        const auto& actual = *mbdSystem->mbdUnits;
+        if (actual.time != expected.time || actual.length != expected.length ||
+            actual.mass != expected.mass || actual.angle != expected.angle ||
+            mbdSystem->systemSolver->tstart != start)
+            throw SimulationStoppingError("Reconstructed ASMT input changed characteristic units or start time.");
+        verifyReconstructedInput();
+    }
+    catch (...) {
+        // A failed automatic preparation may already have detached this graph.
+        releaseSolverBindings();
+        updateFromInputState();
+        throw;
+    }
+}
+
+void ASMTAssembly::verifyReconstructedInput()
+{
+    if (synchronizeClock() != times->front())
+        throw SimulationStoppingError("Reconstructed ASMT clock differs from INPUT.");
+    const auto sameVector = [](const auto& a, const auto& b) {
+        return a && b && a->size() == 3 && b->size() == 3 &&
+            std::equal(a->begin(), a->end(), b->begin(),
+                [](double x, double y) { return std::isfinite(x) && x == y; });
+    };
+    for (const auto& part : *parts) {
+        // dataFromMbD synchronizes the live SI frame without appending any series.
+        const auto current = std::dynamic_pointer_cast<PosVelAccData>(part->dataFromMbD());
+        const auto saved = part->dataSeries->size() == 1
+            ? std::dynamic_pointer_cast<PosVelAccData>(part->dataSeries->front()) : nullptr;
+        if (!current || !saved || !sameVector(current->rFfF, saved->rFfF) ||
+            !sameVector(current->vFfF, saved->vFfF) || !sameVector(current->omeFfF, saved->omeFfF) ||
+            !sameVector(current->aFfF, saved->aFfF) || !sameVector(current->alpFfF, saved->alpFfF) ||
+            !current->aAFf || !saved->aAFf || current->aAFf->size() != 3 || saved->aAFf->size() != 3)
+            throw SimulationStoppingError("Reconstructed ASMT part differs from INPUT: " + part->name);
+        for (size_t i = 0; i < 3; ++i)
+            if (!sameVector(current->aAFf->at(i), saved->aAFf->at(i)))
+                throw SimulationStoppingError("Reconstructed ASMT orientation differs from INPUT: " + part->name);
+    }
+    const auto verifyLoads = [&](const auto& items) {
+        for (const auto& item : *items) {
+            const auto current = std::dynamic_pointer_cast<ForceTorqueData>(item->dataFromMbD());
+            const auto saved = item->dataSeries->size() == 1
+                ? std::dynamic_pointer_cast<ForceTorqueData>(item->dataSeries->front()) : nullptr;
+            if (!current || !saved || !sameVector(current->aFIO, saved->aFIO) ||
+                !sameVector(current->aTIO, saved->aTIO))
+                throw SimulationStoppingError("Reconstructed ASMT load differs from INPUT: " + item->name);
+        }
+    };
+    verifyLoads(joints);
+    verifyLoads(constraintSets);
+    verifyLoads(motions);
+    verifyLoads(forcesTorques);
+}
+
 void ASMTAssembly::postMbDrun()
 {
     throw SimulationStoppingError("To be implemented.");
@@ -1723,7 +1845,6 @@ void ASMTAssembly::deleteMbD()
 {
     ASMTSpatialContainer::deleteMbD();
     constantGravity->deleteMbD();
-    asmtTime->deleteMbD();
     for (auto part : *parts)
     {
         part->deleteMbD();
@@ -1750,9 +1871,9 @@ void ASMTAssembly::deleteMbD()
 
 void ASMTAssembly::createMbD()
 {
+    mbdSystem->externalSystem->inputAssembly = std::static_pointer_cast<ASMTAssembly>(weak_from_this().lock());
     mbdObject = mbdSystem;
     constantGravity->createMbD();
-    asmtTime->createMbD();
     for (auto refPoint : *refPoints)
     {
         refPoint->createMbD();
@@ -1771,6 +1892,7 @@ void ASMTAssembly::createMbD()
     jointsMotions->insert(jointsMotions->end(), joints->begin(), joints->end());
     jointsMotions->insert(jointsMotions->end(), constraintSets->begin(), constraintSets->end());
     jointsMotions->insert(jointsMotions->end(), motions->begin(), motions->end());
+    jointsMotions->insert(jointsMotions->end(), limits->begin(), limits->end());
     std::sort(jointsMotions->begin(), jointsMotions->end(), [](std::shared_ptr<ASMTConstraintSet> a, std::shared_ptr<ASMTConstraintSet> b)
               { return a->name < b->name; });
     std::sort(forcesTorques->begin(), forcesTorques->end(), [](std::shared_ptr<ASMTForceTorque> a, std::shared_ptr<ASMTForceTorque> b)
@@ -1789,24 +1911,23 @@ void ASMTAssembly::createMbD()
     }
 
     // Create MbD in SI units
-    auto asmtUnts = asmtUnits;
     auto mbdSysSolver = mbdSys()->systemSolver;
     mbdSysSolver->errorTolPosKine = simulationParameters->errorTolPosKine;
     mbdSysSolver->errorTolAccKine = simulationParameters->errorTolAccKine;
     mbdSysSolver->iterMaxPosKine = simulationParameters->iterMaxPosKine;
     mbdSysSolver->iterMaxAccKine = simulationParameters->iterMaxAccKine;
-    mbdSysSolver->tstart = simulationParameters->tstart * asmtUnts->time;
-    mbdSysSolver->tend = simulationParameters->tend * asmtUnts->time;
-    mbdSysSolver->hmin = simulationParameters->hmin * asmtUnts->time;
-    mbdSysSolver->hmax = simulationParameters->hmax * asmtUnts->time;
-    mbdSysSolver->hout = simulationParameters->hout * asmtUnts->time;
+    mbdSysSolver->tstart = simulationParameters->tstart;
+    mbdSysSolver->tend = simulationParameters->tend;
+    mbdSysSolver->hmin = simulationParameters->hmin;
+    mbdSysSolver->hmax = simulationParameters->hmax;
+    mbdSysSolver->hout = simulationParameters->hout;
     mbdSysSolver->corAbsTol = simulationParameters->corAbsTol;
     mbdSysSolver->corRelTol = simulationParameters->corRelTol;
     mbdSysSolver->intAbsTol = simulationParameters->intAbsTol;
     mbdSysSolver->intRelTol = simulationParameters->intRelTol;
     mbdSysSolver->iterMaxDyn = simulationParameters->iterMaxDyn;
     mbdSysSolver->orderMax = simulationParameters->orderMax;
-    mbdSysSolver->translationLimit = simulationParameters->translationLimit * asmtUnts->length;
+    mbdSysSolver->translationLimit = simulationParameters->translationLimit;
     mbdSysSolver->rotationLimit = simulationParameters->rotationLimit;
     // animationParameters = nullptr;
 }
@@ -1852,17 +1973,131 @@ void ASMTAssembly::solve()
     runKINEMATIC();
 }
 
-void ASMTAssembly::runPreDrag()
+void ASMTAssembly::clearSimulationResults()
 {
-    mbdSystem = System::With();
-    mbdSystem->externalSystem->asmtAssembly = this;
+    const auto connectors = connectorList();
+    ASMTSpatialContainer::clearSimulationResults();
+    times->clear();
+    for (const auto& part : *parts)
+        part->clearSimulationResults();
+    for (const auto& connector : *connectors)
+        connector->clearSimulationResults();
+    for (const auto& limit : *limits)
+        limit->clearSimulationResults();
+}
+
+void ASMTAssembly::runScheduledWithPositionRetry(ScheduledAnalysis analysis, ScalingMode mode, StartState start)
+{
+    runSimulation(analysis, mode, start, true);
+}
+
+void ASMTAssembly::runWithPositionRetry(ScheduledAnalysis analysis, ScalingMode mode)
+{
+    using Outcome = PositionAssemblyAttempt::Outcome;
+    const auto reason = [](Outcome outcome) {
+        switch (outcome) {
+        case Outcome::IterationLimit: return "iteration limit";
+        case Outcome::ExcessResidual: return "excess constraint residual";
+        case Outcome::Incomplete: return "incomplete constraint verification";
+        case Outcome::Accepted: return "accepted";
+        case Outcome::Stopped: return "position solve stopped";
+        case Outcome::NotStarted: return "input preparation stopped";
+        }
+        return "unknown outcome";
+    };
+    attempts.emplace_back();
+    try {
+        mbdSystem->runScheduled(mbdSystem, analysis, mode, &attempts.front());
+        if (attempts.front().retryable()) {
+            // The first solver stack is gone. Reuse the resolved SI input and
+            // its one published row, never the rejected coordinates.
+            reconstructScheduledInput(mbdSystem);
+            auto& retry = attempts.emplace_back();
+            retry.safeguarded = true;
+            mbdSystem->continueScheduled(analysis, &retry);
+        }
+        if (attempts.back().outcome != Outcome::Accepted)
+            throw SimulationStoppingError(reason(attempts.back().outcome));
+    }
+    catch (const SimulationStoppingError& error) {
+        // A later velocity, event or integration failure retains its original
+        // diagnostics and any valid solution history. It cannot trigger replay.
+        if (attempts.back().outcome == Outcome::Accepted ||
+            attempts.front().outcome == Outcome::NotStarted) throw;
+        if (mbdSystem) releaseSolverBindings();
+        std::string message = "Initial position assembly failed (ordinary ";
+        message += reason(attempts.front().outcome);
+        if (attempts.size() == 2)
+            message += std::string(", safeguarded ") + reason(attempts.back().outcome);
+        message += ")";
+        if (std::string(error.what()) != reason(attempts.back().outcome))
+            message += std::string(". ") + error.what();
+        throw SimulationStoppingError(message);
+    }
+}
+
+void ASMTAssembly::runSimulation(std::optional<ScheduledAnalysis> analysis, ScalingMode mode, StartState start,
+                                 bool allowPositionRetry)
+{
+    attempts.clear();
+    lastSimulationError.clear();
+    lastSimulationState = SimulationState::Running;
     try
     {
-        mbdSystem->runPreDrag(mbdSystem);
+        if (analysis) {
+            // Resolve the request before replacing either snapshot or discarding results.
+            switch (start) {
+            case StartState::Current:
+                break;
+            case StartState::PreviousInput:
+                updateFromInputState();
+                break;
+            case StartState::InitiallyAssembled:
+                updateFromInitiallyAssembledState();
+                break;
+            default:
+                throw SimulationStoppingError("Unknown ASMT simulation start state.");
+            }
+            // A failed new run must not expose the previous run's solved state.
+            assemblyInitial.reset();
+            initiallyAssembledState.reset();
+            for (const auto& part : *parts)
+                if (part) part->initiallyAssembledState.reset();
+            storeInputState();
+            clearSimulationResults();
+        }
+        mbdSystem = System::With();
+        mbdSystem->externalSystem->asmtAssembly = this;
+        if (analysis && allowPositionRetry)
+            runWithPositionRetry(*analysis, mode);
+        else if (analysis)
+            mbdSystem->runScheduled(mbdSystem, *analysis, mode);
+        else
+            mbdSystem->runPreDrag(mbdSystem);
+        lastSimulationState = SimulationState::Completed;
     }
-    catch (SimulationStoppingError ex)
+    catch (const SimulationStoppingError& error)
     {
+        lastSimulationState = SimulationState::Failed;
+        lastSimulationError = *error.what() ? error.what() : "Simulation stopped without a diagnostic.";
     }
+    catch (const std::exception& error)
+    {
+        lastSimulationState = SimulationState::Failed;
+        lastSimulationError = error.what();
+        throw;
+    }
+    catch (...)
+    {
+        lastSimulationState = SimulationState::Failed;
+        lastSimulationError = "Unknown simulation error.";
+        throw;
+    }
+}
+
+void ASMTAssembly::runPreDrag()
+{
+    runSimulation(std::nullopt, ScalingMode::Identity, StartState::Current);
 }
 
 void ASMTAssembly::runDragStep(std::shared_ptr<std::vector<std::shared_ptr<ASMTPart>>> dragParts) const
@@ -1883,41 +2118,27 @@ void ASMTAssembly::runPostDrag()
 
 void ASMTAssembly::runKINEMATIC()
 {
-    mbdSystem = System::With();
-    mbdSystem->externalSystem->asmtAssembly = this;
-    try
-    {
-        mbdSystem->runKINEMATIC(mbdSystem);
-    }
-    catch (SimulationStoppingError ex)
-    {
-    }
+    runScheduledWithPositionRetry(ScheduledAnalysis::Kinematic, ScalingMode::Automatic);
 }
 
 void ASMTAssembly::runDYNAMIC()
 {
-    mbdSystem = System::With();
-    mbdSystem->externalSystem->asmtAssembly = this;
-    try
-    {
-        mbdSystem->runDYNAMIC(mbdSystem);
-    }
-    catch (SimulationStoppingError ex)
-    {
-    }
+    runScheduledWithPositionRetry(ScheduledAnalysis::Dynamic, ScalingMode::Automatic);
 }
 
 void ASMTAssembly::runQUASISTATIC()
 {
-    mbdSystem = System::With();
-    mbdSystem->externalSystem->asmtAssembly = this;
-    try
-    {
-        mbdSystem->runQUASISTATIC(mbdSystem);
-    }
-    catch (SimulationStoppingError ex)
-    {
-    }
+    runScheduledWithPositionRetry(ScheduledAnalysis::QuasiStatic, ScalingMode::Automatic);
+}
+
+void ASMTAssembly::runScheduled(ScheduledAnalysis analysis, ScalingMode mode)
+{
+    runScheduled(analysis, mode, StartState::Current);
+}
+
+void ASMTAssembly::runScheduled(ScheduledAnalysis analysis, ScalingMode mode, StartState start)
+{
+    runSimulation(analysis, mode, start);
 }
 
 std::shared_ptr<ASMTSpatialContainer> ASMTAssembly::spatialContainerAt(std::shared_ptr<ASMTAssembly> self, std::string &longname) const
@@ -2001,8 +2222,24 @@ std::shared_ptr<ASMTTime> ASMTAssembly::geoTime() const
     return asmtTime;
 }
 
+double ASMTAssembly::synchronizeClock()
+{
+    if (!mbdSystem || !mbdSystem->time || !mbdSystem->mbdUnits)
+        throw SimulationStoppingError("ASMT output requires a solver clock and units.");
+    mbdSystem->requireUsablePreparation();
+    const auto mbdUnts = mbdUnits();
+    const double solverTime = mbdSystem->mbdTimeValue();
+    const double seconds = solverTime * mbdUnts->time;
+    if (!std::isfinite(mbdUnts->time) || mbdUnts->time <= 0.0 ||
+        !std::isfinite(seconds) || (solverTime != 0.0 && seconds == 0.0))
+        throw SimulationStoppingError("ASMT output time cannot be represented in seconds.");
+    asmtTime->setValue(seconds);
+    return seconds;
+}
+
 void ASMTAssembly::updateFromMbD()
 {
+    const double seconds = synchronizeClock();
     auto data = dataFromMbD();
     dataSeries->push_back(data);
 
@@ -2024,9 +2261,7 @@ void ASMTAssembly::updateFromMbD()
     alpxs->push_back(0.0);
     alpys->push_back(0.0);
     alpzs->push_back(0.0);
-    auto time = asmtTime->getValue();
-    times->push_back(time);
-    // std::cout << "Time = " << time << std::endl;
+    times->push_back(seconds);
     for (auto part : *parts)
         part->updateFromMbD();
     for (auto joint : *joints)
@@ -2152,17 +2387,16 @@ std::string ASMTAssembly::reportComparisonWith(std::shared_ptr<ASMTItem> otherIt
 
 void ASMTAssembly::outputResults(AnalysisType type)
 {
-    // ASMTSpatialContainer::outputResults(type);
-    // for (auto part : *parts) part->outputResults(type);
-    // for (auto joint : *joints) joint->outputResults(type);
-    // for (auto motion : *motions) motion->outputResults(type);
-    // for (auto forceTorque : *forcesTorques) forceTorque->outputResults(type);
+    // Only scheduled initial output qualifies. Later steps and event restarts
+    // must retain the first solved state, even if integration subsequently stops.
+    if (lastSimulationState == SimulationState::Running && !assemblyInitial &&
+        (type == INITIALCONDITION || type == STATIC))
+        storeInitiallyAssembledState();
 }
 
 void ASMTAssembly::addTime(std::shared_ptr<ASMTTime> time)
 {
     asmtTime = time;
-    time->owner = this;
 }
 
 void ASMTAssembly::addPart(std::shared_ptr<ASMTPart> part)
@@ -2344,17 +2578,147 @@ void ASMTAssembly::setoutFileName(const std::string &str)
     outFileName = str;
 }
 
+struct ASMTAssembly::AssemblyState {
+    struct Connection {
+        std::string joint;
+        std::weak_ptr<ASMTMarker> i, j;
+    };
+    // Named motions and limits resolve their marker pointers during createMbD().
+    static Connection connection(const std::shared_ptr<ASMTItemIJ>& item)
+    {
+        if (auto motion = std::dynamic_pointer_cast<ASMTMotion>(item); motion && !motion->motionJoint.empty())
+            return {motion->motionJoint, {}, {}};
+        if (auto limit = std::dynamic_pointer_cast<ASMTLimit>(item); limit && !limit->motionJoint.empty())
+            return {limit->motionJoint, {}, {}};
+        return {{}, item->markerI, item->markerJ};
+    }
+
+    StateKind kind;
+    Snapshot frame;
+    double seconds;
+    std::weak_ptr<ASMTTime> clock;
+    std::map<std::weak_ptr<ASMTPart>, Snapshot, std::owner_less<>> bodies;
+    std::map<std::weak_ptr<ASMTItemIJ>, Connection, std::owner_less<>> connections;
+    std::map<std::weak_ptr<ASMTIntermittentCurveCurveContact>, bool, std::owner_less<>> contacts;
+};
+
+void ASMTAssembly::storeInputState()
+{
+    storeState(StateKind::Input);
+}
+
+void ASMTAssembly::storeInitiallyAssembledState()
+{
+    storeState(StateKind::InitiallyAssembled);
+}
+
+void ASMTAssembly::storeState(StateKind kind)
+{
+    if (!asmtTime || !std::isfinite(asmtTime->getValue()))
+        throw SimulationStoppingError("ASMT state requires a finite physical time.");
+    auto state = std::make_shared<AssemblyState>();
+    state->kind = kind;
+    state->clock = asmtTime;
+    state->seconds = asmtTime->getValue();
+    state->frame = captureState(kind);
+    for (const auto& part : *parts) {
+        if (!part || !state->bodies.emplace(part,part->captureState(kind)).second)
+            throw SimulationStoppingError("Missing or duplicate part in ASMT state.");
+    }
+    auto connectors = connectorList();
+    connectors->insert(connectors->end(), limits->begin(), limits->end());
+    for (const auto& item : *connectors) {
+        if (!item || !state->connections.emplace(item,AssemblyState::connection(item)).second)
+            throw SimulationStoppingError("Missing or duplicate connector in ASMT state.");
+        if (auto contact = std::dynamic_pointer_cast<ASMTIntermittentCurveCurveContact>(item)) {
+            bool engaged = contact->initiallyInContact();
+            if (kind == StateKind::InitiallyAssembled) {
+                const auto solved = std::dynamic_pointer_cast<IntermittentCVCVContact>(contact->mbdObject);
+                if (!solved || solved->isInCollision())
+                    throw SimulationStoppingError("Missing settled initial contact state.");
+                engaged = solved->isInContact();
+            }
+            state->contacts.emplace(contact,engaged);
+        }
+    }
+
+    // Publish only after all copies and checks have succeeded.
+    const bool input = kind == StateKind::Input;
+    (input ? inputState : initiallyAssembledState) = state->frame;
+    for (const auto& [part, snapshot] : state->bodies) {
+        auto body = part.lock();
+        (input ? body->inputState : body->initiallyAssembledState) = snapshot;
+    }
+    (input ? assemblyInput : assemblyInitial) = std::move(state);
+}
+
+bool ASMTAssembly::hasInputState() const
+{
+    return compatibleAssemblyState(assemblyInput);
+}
+
+bool ASMTAssembly::hasInitiallyAssembledState() const
+{
+    return compatibleAssemblyState(assemblyInitial);
+}
+
+bool ASMTAssembly::compatibleAssemblyState(const AssemblySnapshot& state) const
+{
+    if (!state || !asmtTime || state->clock.lock() != asmtTime ||
+        !compatibleState(state->frame) || state->bodies.size() != parts->size())
+        return false;
+    std::set<const ASMTItem*> seen;
+    for (const auto& part : *parts) {
+        const auto found = state->bodies.find(part);
+        if (!part || !seen.insert(part.get()).second || found == state->bodies.end()) return false;
+        const auto& snapshot = state->kind == StateKind::Input ? part->inputState : part->initiallyAssembledState;
+        if (snapshot != found->second || !part->compatibleState(snapshot)) return false;
+    }
+    auto connectors = connectorList();
+    connectors->insert(connectors->end(), limits->begin(), limits->end());
+    if (connectors->size() != state->connections.size()) return false;
+    for (const auto& item : *connectors) {
+        const auto found = state->connections.find(item);
+        if (!item || !seen.insert(item.get()).second || found == state->connections.end()) return false;
+        const auto current = AssemblyState::connection(item);
+        const auto& saved = found->second;
+        if (current.joint != saved.joint || current.i.owner_before(saved.i) || saved.i.owner_before(current.i) ||
+            current.j.owner_before(saved.j) || saved.j.owner_before(current.j)) return false;
+    }
+    return true;
+}
+
 void ASMTAssembly::updateFromInputState()
 {
-    ASMTSpatialContainer::updateFromInputState();
-    for (auto part : *parts)
-        part->updateFromInputState();
-    for (auto joint : *joints)
-        joint->updateFromInputState();
-    for (auto constraintSet : *constraintSets)
-        constraintSet->updateFromInputState();
-    for (auto motion : *motions)
-        motion->updateFromInputState();
+    restoreState(StateKind::Input);
+}
+
+void ASMTAssembly::updateFromInitiallyAssembledState()
+{
+    restoreState(StateKind::InitiallyAssembled);
+}
+
+void ASMTAssembly::restoreState(StateKind kind)
+{
+    const auto& state = kind == StateKind::Input ? assemblyInput : assemblyInitial;
+    if (!compatibleAssemblyState(state))
+        throw SimulationStoppingError(kind == StateKind::InitiallyAssembled
+            ? "Missing or incompatible initially assembled ASMT state."
+            : "Missing or incompatible previous ASMT input state.");
+    const auto frame = prepareRestore(state->frame);
+    std::vector<std::pair<Snapshot, std::shared_ptr<PosVelAccData>>> restored;
+    restored.reserve(parts->size());
+    for (const auto& part : *parts) {
+        const auto& snapshot = state->bodies.at(part);
+        restored.emplace_back(snapshot, part->prepareRestore(snapshot));
+    }
+
+    asmtTime->setValue(state->seconds);
+    applyRestore(state->frame, *frame);
+    for (size_t i = 0; i < parts->size(); ++i)
+        parts->at(i)->applyRestore(restored[i].first, *restored[i].second);
+    for (const auto& [contact, engaged] : state->contacts)
+        contact.lock()->initiallyInContact(engaged);
 }
 
 void MbD::ASMTAssembly::combineInputInitialConditionsWithCalculationResults()

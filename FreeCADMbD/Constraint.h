@@ -12,6 +12,7 @@
 
 #include "enum.h"
 #include "Item.h"
+#include "PositionAssemblyReport.h"
 
 namespace MbD {
     class Constraint : public Item
@@ -37,6 +38,7 @@ namespace MbD {
         void fillqsulam(FColDsptr col) override;
         void fillpqsumu(FColDsptr col) override;
         void fillpqsumudot(FColDsptr col) override;
+        virtual PositionResidual positionResidual() const { return {}; }
         virtual bool isRedundant();
         void postInput() override;
         void preAccIC() override;

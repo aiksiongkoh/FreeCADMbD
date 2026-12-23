@@ -10,6 +10,7 @@
 
 #include "Negative.h"
 #include "Constant.h"
+#include "SymbolicEvaluation.h"
 
 using namespace MbD;
 
@@ -32,20 +33,23 @@ Symsptr Negative::differentiateWRTx()
 
 Symsptr Negative::integrateWRTx()
 {
-    return Negative::With(xx);
+    return Symbolic::times(sptrConstant(-0.5), Symbolic::raisedTo(xx, sptrConstant(2.0)));
 }
 
-Symsptr Negative::expandUntil(Symsptr, std::shared_ptr<std::unordered_set<Symsptr>> set)
+Symsptr Negative::expandUntil(Symsptr sptr, std::shared_ptr<std::unordered_set<Symsptr>> set)
 {
+    if (set->count(sptr)) return sptr;
     auto expand = xx->expandUntil(xx, set);
     return Negative::With(expand);
 }
 
-Symsptr Negative::simplifyUntil(Symsptr, std::shared_ptr<std::unordered_set<Symsptr>> set)
+Symsptr Negative::simplifyUntil(Symsptr sptr, std::shared_ptr<std::unordered_set<Symsptr>> set)
 {
+    if (set->count(sptr)) return sptr;
     auto simple = xx->simplifyUntil(xx, set);
-    if (simple->isConstant()) {
-        return sptrConstant(-simple->getValue());
+    if (simple->isConstant() && !detail::containsProtected(simple, set)) {
+        const auto value = detail::CompensatedNumber() - detail::evaluateCompensated(simple);
+        if (value.canFold()) return sptrConstant(value.value());
     }
     return Negative::With(simple);
 }

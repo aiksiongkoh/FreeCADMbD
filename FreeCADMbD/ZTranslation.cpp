@@ -31,6 +31,11 @@ std::shared_ptr<ZTranslation> ZTranslation::With(const std::string& str)
     return inst;
 }
 
+std::optional<double> ZTranslation::characteristicAngularFrequency(const SymTime& clock) const
+{
+    return componentFrequency(clock, Component::Displacement, 2);
+}
+
 void ZTranslation::initializeGlobally()
 {
     if (constraints->empty()) {

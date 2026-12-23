@@ -10,9 +10,7 @@
 #include "ASMTAssembly.h"
 #include "ASMTMarker.h"
 #include "ForceTorqueInLine.h"
-#include "SymbolicParser.h"
-#include "BasicUserFunction.h"
-#include "Constant.h"
+#include "ForceFunctionParser.h"
 #include "ForceTorqueData.h"
 
 using namespace MbD;
@@ -79,31 +77,12 @@ void ASMTForceTorqueInLine::createMbD()
     auto mrkJ = std::static_pointer_cast<EndFrame>(markerJ->mbdObject);
     auto mbdForceTorqueInLine = ForceTorqueInLine::With(mrkI, mrkJ);
     mbdForceTorqueInLine->name = fullName("");
-    Symsptr tension, twist;
-
     auto parser = functionParser();
-    auto userFunc = std::make_shared<BasicUserFunction>(tensionFunc, 1.0);
-    parser->parseUserFunction(userFunc);
-    tension = parser->stack->top();
-    tension = Symbolic::times(tension, sptrConstant(asmtUnits()->force));
-    tension->createMbD();
-    //std::cout << *tension << std::endl;
-    auto simple = tension->simplified(tension);
-    //std::cout << *simple << std::endl;
-    mbdForceTorqueInLine->setTension(simple);
-
-    parser = functionParser();
-    userFunc = std::make_shared<BasicUserFunction>(twistFunc, 1.0);
-    parser->parseUserFunction(userFunc);
-    twist = parser->stack->top();
-    twist = Symbolic::times(twist, sptrConstant(asmtUnits()->torque));
-    twist->createMbD();
-    //std::cout << *twist << std::endl;
-    simple = twist->simplified(twist);
-    //std::cout << *simple << std::endl;
-    mbdForceTorqueInLine->setTwist(simple);
-    mbdObject = mbdForceTorqueInLine;
+    mbdForceTorqueInLine->setTension(parser->parseLoad(tensionFunc));
+    mbdForceTorqueInLine->setTwist(parser->parseLoad(twistFunc));
     mbdSys()->addForceTorque(mbdForceTorqueInLine);
+    mbdObject = mbdForceTorqueInLine;
+    adoptInputs(*parser);
 }
 
 std::string ASMTForceTorqueInLine::reportComparisonWith(std::shared_ptr<ASMTItem> other)

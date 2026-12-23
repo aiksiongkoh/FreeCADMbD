@@ -77,7 +77,6 @@ namespace MbD
             const std::string& label,
             const std::shared_ptr<std::vector<std::shared_ptr<T>>>& items,
             const std::shared_ptr<std::vector<std::shared_ptr<T>>>& otherItems);
-        std::shared_ptr<Units> asmtUnits();
         std::shared_ptr<Units> mbdUnits();
         std::shared_ptr<System> mbdSys();
         std::shared_ptr<Constant> sptrConstant(double value);
@@ -104,6 +103,8 @@ namespace MbD
         std::shared_ptr<std::vector<std::shared_ptr<StateData>>> dataSeriesIn = std::make_shared<std::vector<std::shared_ptr<StateData>>>();
 
     protected:
+        std::shared_ptr<StateData> savedResultFor(AnalysisType type);
+
         template <typename T>
         static std::vector<std::shared_ptr<T>> itemsByName(std::vector<std::shared_ptr<T>> items)
         {

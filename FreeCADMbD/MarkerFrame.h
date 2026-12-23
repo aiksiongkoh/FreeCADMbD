@@ -21,6 +21,7 @@ namespace MbD {
     class SpatialContainerFrame;
     class PartFrame;
     class EndFrame;
+    class Units;
 
     class MarkerFrame : public CartesianFrame
     {
@@ -30,6 +31,7 @@ namespace MbD {
         MarkerFrame(const std::string& str) : CartesianFrame(str) {}
         static MkrFrmsptr With(const std::string& str);
         void initialize() override;
+        void nondimensionalize(const std::shared_ptr<Units>& units);
         System* root() override;
         void addEndFrame(EndFrmsptr x);
         //void endFramesDo(const std::function <void(EndFrmsptr)>& f) const;
@@ -114,6 +116,15 @@ namespace MbD {
         FMatDsptr aAOm = FullMatrix<double>::identitysptr(3);
         std::shared_ptr<std::vector<EndFrmsptr>> endFrames;
 
+    protected:
+        // Local initialization starts deriving frame geometry from this offset.
+        bool offsetFinalized = false;
+
+    private:
+        friend class SpatialContainerFrame;
+        static double checkedLength(const std::shared_ptr<Units>& units);
+        FColDsptr scaledOffset(double length) const;
+        void installOffset(FColDsptr offset) noexcept;
     };
 }
 

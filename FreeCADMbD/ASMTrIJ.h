@@ -15,12 +15,14 @@ namespace MbD {
     class ASMTrIJ : public ASMTSymbolicFunctionIJ
     {
         //
+    protected:
+        double characteristicScale(const std::shared_ptr<Units>& units) const override { return units->length; }
+
     public:
         ASMTrIJ() {}
         static std::shared_ptr<ASMTrIJ> With();
         
         std::shared_ptr<KinematicScalarIeJe> mbdKineIeJeWith(EndFrmsptr frmi, EndFrmsptr frmj) override;
-        double asmtUnit() override;
 
     };
 }

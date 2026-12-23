@@ -49,7 +49,7 @@ void QuasiIntegrator::run()
                 preRun();
                 initializeLocally();
                 initializeGlobally();
-                if (hout > (4 * std::numeric_limits<double>::epsilon()) && (direction * tout < (direction * (tend + (0.1 * direction * hout))))) {
+                if (hasScheduledOutput()) {
                     integrator->run();
                 }
                 finalize();
@@ -65,7 +65,7 @@ void QuasiIntegrator::run()
                 ss << "MbD: Check to see if a curve-curve is about to have multiple contact points." << std::endl;
                 auto str = ss.str();
                 logString(str);
-                throw SimulationStoppingError("");
+                throw SimulationStoppingError(str);
             }
         }
         catch (TooSmallStepSizeError ex) {
@@ -76,7 +76,7 @@ void QuasiIntegrator::run()
             ss << "MbD: If they are not, lower the permitted minimum step size." << std::endl;
             auto str = ss.str();
             logString(str);
-            throw SimulationStoppingError("");
+            throw SimulationStoppingError(str);
         }
     }
     catch (TooManyTriesError ex) {
@@ -84,7 +84,7 @@ void QuasiIntegrator::run()
         ss << "MbD: Check to see if the error tolerance is too demanding." << std::endl;
         auto str = ss.str();
         logString(str);
-        throw SimulationStoppingError("");
+        throw SimulationStoppingError(str);
     }
 
 }
@@ -217,7 +217,7 @@ void QuasiIntegrator::checkForOutputThrough(double t)
     if (direction * t <= (direction * (tend + (0.1 * direction * hout)))) {
         if (std::abs(tout - t) < 1.0e-12) {
             system->output();
-            tout += direction * hout;
+            advanceOutputTime();
         }
     }
     else {

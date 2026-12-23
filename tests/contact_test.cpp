@@ -41,6 +41,9 @@
 #include "BasicDAEIntegrator.h"
 #include "ASMTAssembly.h"
 #include "ASMTRefCurve.h"
+#include "Units.h"
+#include "PhysicalTime.h"
+#include "AccuracySurvey.h"
 #include "ASMTCVCVContact.h"
 #include "ASMTIntermittentCurveCurveContact.h"
 #include "ASMTCurveMarker.h"
@@ -1632,6 +1635,33 @@ TEST(SystemContacts, RegistrationTraversalAndClear) {
     EXPECT_TRUE(r.system->contacts->empty());
 }
 
+TEST(SystemLimits, ClearRemovesLimitsFromSubsequentTraversals) {
+    Roller r;
+    auto limit = RotationLimitIJ::With();
+    auto moving = marker(r.part->partFrame, "limitMoving");
+    auto ground = marker(r.system->asmFrame, "limitGround");
+    limit->connectsItoJ(moving->endFrames->at(0), ground->endFrames->at(0));
+    r.system->addLimit(limit);
+    std::weak_ptr<RotationLimitIJ> oldLimit = limit;
+    limit.reset();
+    r.system->clear();
+    EXPECT_TRUE(r.system->limits->empty());
+    EXPECT_TRUE(oldLimit.expired());
+    EXPECT_TRUE(r.system->connectorList()->empty());
+    EXPECT_TRUE(r.system->limitsSatisfied());
+
+    // Reusing the System must visit only the new model's limits.
+    auto replacement = RotationLimitIJ::With();
+    r.system->addLimit(replacement);
+    size_t visits = 0;
+    r.system->jointsMotionsLimitsDo([&](auto item) { if (item == replacement) ++visits; });
+    r.system->partsJointsMotionsLimitsDo([&](auto item) { if (item == replacement) ++visits; });
+    r.system->partsJointsMotionsLimitsForcesTorquesDo([&](auto item) { if (item == replacement) ++visits; });
+    EXPECT_EQ(visits, 3u);
+    r.system->clear();
+    EXPECT_TRUE(r.system->limits->empty());
+}
+
 TEST(ContactParameterClassification, FactoriesCollectAllNineVariantsAsEssential) {
     DisplacementFixture f;
     auto ground = EndFrames::With(marker(f.system->asmFrame,"classification-ground"),
@@ -2091,6 +2121,232 @@ TEST(CVCVContact, RejectsInvalidConnectionsWithoutChangingEndpoints) {
     EXPECT_EQ(joint->geteFrmI(),r.roller); EXPECT_EQ(joint->geteFrmJ(),r.track);
 }
 
+namespace {
+    struct IntermittentRun {
+        Roller r;
+        CADSystem output;
+        std::shared_ptr<IntermittentCVCVContact> joint;
+
+        explicit IntermittentRun(bool separated) {
+            r.system->joints->clear();
+            r.system->contacts->clear();
+            joint = separated ? IntermittentCVCVContact::WithSeparated(r.roller,r.track)
+                              : IntermittentCVCVContact::With(r.roller,r.track);
+            r.system->addContact(joint);
+            output.mbdSystem = r.system;
+            r.system->externalSystem->cadSystem = &output;
+            r.system->externalSystem->asmtAssembly = nullptr;
+        }
+
+        void prepare(bool automatic, double start, double maximumStep, double integrationTolerance,
+                     bool unified = false) {
+            auto solver = r.system->systemSolver;
+            solver->tstart = start;
+            solver->tend = start + 0.5;
+            solver->hout = 0.05;
+            solver->hmax = maximumStep;
+            solver->hmin = 1.0e-9;
+            solver->corAbsTol = solver->corRelTol = 1.0e-9;
+            solver->intAbsTol = solver->intRelTol = integrationTolerance;
+            if (unified) {
+                solver->errorTol(integrationTolerance);
+                solver->hmin = integrationTolerance;
+            }
+            solver->iterMaxDyn = 10;
+            solver->orderMax = 5;
+            solver->translationLimit = 1.0e10;
+            solver->rotationLimit = 0.5;
+            r.system->externalSystem->preMbDrun(r.system);
+            if (automatic) {
+                r.system->nondimensionalize();
+                EXPECT_NE(1.0, r.system->mbdUnits->length);
+                EXPECT_NE(1.0, r.system->mbdUnits->time);
+                EXPECT_NE(1.0, r.system->mbdUnits->force);
+            } else r.system->nondimensionalize(Units());
+            r.initialize();
+            r.system->outputFor(INPUT);
+            solver->runAllIC();
+            r.system->outputFor(INITIALCONDITION);
+            EXPECT_NEAR(start, r.system->physicalTime()->getValue(), 1.0e-12);
+        }
+    };
+}
+
+TEST(IntermittentScaling, DISABLED_DigitSurvey) {
+    using Q = AccuracySurvey;
+    class Ramp : public ConstantGravity {
+    public:
+        void fillDynError(FColDsptr result) override {
+            gXYZ->at(1) = 10.0*(root()->physicalTime()->getValue()-0.213)/root()->mbdUnits->acceleration;
+            ConstantGravity::fillDynError(result);
+        }
+    };
+    for (bool falling : {false,true}) for (int digits=3; digits<=6; ++digits)
+    for (bool automatic : {false,true}) {
+        IntermittentRun run(falling);
+        auto& r = run.r;
+        if (falling) {
+            r.part->setqX(col({0.0,1.3,0.0}));
+            r.part->setomeOpO(col({0.0,0.0,3.0}));
+        } else {
+            auto field = std::make_shared<Ramp>();
+            field->initialize();
+            field->gXYZ = col({0.0,-2.13,0.0});
+            r.system->fields->clear();
+            r.system->addGravity(field);
+        }
+        // Same pre-conversion scales for both modes. Selection needs the SI time range.
+        r.system->systemSolver->tstart = falling ? 0.1 : 0.0;
+        r.system->systemSolver->tend = r.system->systemSolver->tstart + 0.5;
+        const auto ref = r.system->candidateDimensions();
+        Q q{falling ? "touchdown" : "liftOff",digits,automatic,ref.length(),ref.time(),ref.mass()};
+        q.run([&] {
+            const double target = std::pow(10.0,-digits);
+            run.prepare(automatic, falling ? 0.1 : 0.0, falling ? 0.04 : 0.025, target*target, true);
+            const auto u = r.system->mbdUnits;
+            const auto joint = run.joint;
+            q.observe(Q::Force,joint->contactForce()*u->force-(falling ? 0.0 : 4.26));
+            auto solver = r.system->systemSolver;
+            if (falling) {
+                try { solver->runBasicDynamic(); }
+                catch (const SimulationStoppingError& e) {
+                    if (std::string(e.what()).find("Impact response required") == std::string::npos) throw;
+                }
+                ASSERT_TRUE(joint->touchdown() && joint->touchdown()->impactRequired);
+                const double fall = std::sqrt(0.6/9.81);
+                q.observe(Q::EventTime,joint->touchdown()->time*u->time-(0.1+fall));
+                q.observe(Q::Position,joint->separation()*u->length);
+                q.observe(Q::Velocity,joint->touchdown()->normalVelocity*u->velocity+9.81*fall);
+                q.observe(Q::Spin,r.part->getomeOpO()->at(2)*u->omega-3.0);
+            } else {
+                solver->runBasicDynamic();
+                ASSERT_FALSE(joint->isInContact());
+                q.observe(Q::EventTime,joint->liftOffTime()*u->time-0.213);
+                const auto dynamics = std::dynamic_pointer_cast<DynIntegrator>(solver->basicIntegrator);
+                ASSERT_TRUE(dynamics);
+                dynamics->interpolateAt(r.system->physicalTime()->solverTimeFor(0.5));
+                const auto state = CurveCurveSeparation(r.roller,r.track).evaluate();
+                constexpr double dt = 0.5-0.213;
+                q.observe(Q::Position,state.gap*u->length-10.0*dt*dt*dt/6.0);
+                q.observe(Q::Velocity,state.normalVelocity*u->velocity-5.0*dt*dt);
+                q.observe(Q::Acceleration,r.part->getqXddot()->at(1)*u->acceleration-10.0*dt);
+            }
+            q.observe(Q::Force,joint->contactForce()*u->force);
+            ++q.samples;
+        });
+    }
+}
+
+TEST(IntermittentScaling, LiftOffReactionAndFreeMotionInSI) {
+    class RampedField : public ConstantGravity {
+    public:
+        void fillDynError(FColDsptr result) override {
+            const double seconds = root()->physicalTime()->getValue();
+            gXYZ->at(1) = 10.0*(seconds - 0.213)/root()->mbdUnits->acceleration;
+            ConstantGravity::fillDynError(result);
+        }
+    };
+    for (double h : {0.025,0.0125}) for (bool automatic : {false,true}) {
+        SCOPED_TRACE(testing::Message() << "automatic=" << automatic << " hmax=" << h);
+        IntermittentRun run(false);
+        auto& r = run.r;
+        auto field = std::make_shared<RampedField>();
+        field->initialize();
+        field->gXYZ = col({0.0,-2.13,0.0});
+        r.system->fields->clear();
+        r.system->addGravity(field);
+        run.prepare(automatic,0.0,h,1.0e-8);
+        const auto units = r.system->mbdUnits;
+        const auto joint = run.joint;
+        ASSERT_TRUE(joint->isInContact());
+        EXPECT_NEAR(2.0*2.13, joint->contactForce()*units->force, 1.0e-8);
+        EXPECT_DOUBLE_EQ(0.0, joint->separation());
+        auto solver = r.system->systemSolver;
+        solver->runBasicDynamic();
+        ASSERT_FALSE(joint->isInContact());
+        ASSERT_FALSE(joint->touchdown());
+        EXPECT_EQ(SIZE_MAX, r.roller->parameterIndex());
+        EXPECT_EQ(SIZE_MAX, r.track->parameterIndex());
+        EXPECT_TRUE(joint->constraints->empty());
+        ASSERT_EQ(1u, solver->tstartPasts->size());
+        const double release = joint->liftOffTime()*units->time;
+        EXPECT_NEAR(0.213, release, 2.0e-6);
+        auto dynamics = std::dynamic_pointer_cast<DynIntegrator>(solver->basicIntegrator);
+        ASSERT_TRUE(dynamics);
+        EXPECT_NEAR(0.55, dynamics->tout*units->time, 1.0e-12);
+        dynamics->interpolateAt(r.system->physicalTime()->solverTimeFor(0.5));
+        EXPECT_NEAR(0.5, r.system->physicalTime()->getValue(), 1.0e-12);
+        // Integrate the free acceleration from zero gap and zero opening speed.
+        constexpr double dt = 0.5 - 0.213;
+        constexpr double gap = 10.0*dt*dt*dt/6.0, speed = 5.0*dt*dt;
+        const auto state = CurveCurveSeparation(r.roller,r.track).evaluate();
+        EXPECT_NEAR(gap, state.gap*units->length, 3.0e-6);
+        EXPECT_NEAR(speed, state.normalVelocity*units->velocity, 3.0e-6);
+        EXPECT_NEAR(1.0 + gap, r.part->getqX()->at(1)*units->length, 3.0e-6);
+        EXPECT_NEAR(10.0*dt, r.part->getqXddot()->at(1)*units->acceleration, 3.0e-5);
+        EXPECT_DOUBLE_EQ(0.0, joint->contactForce());
+        std::cout << "LiftOffSI automatic=" << automatic << " hmax=" << h
+                  << " timeError=" << release-0.213 << " gapError=" << state.gap*units->length-gap
+                  << " speedError=" << state.normalVelocity*units->velocity-speed << '\n';
+        r.system->externalSystem->postMbDrun();
+    }
+}
+
+TEST(IntermittentScaling, SpinningCircleTouchdownUsesAbsolutePhysicalTime) {
+    constexpr double start = 0.1, height = 0.3, gravity = 9.81;
+    const double fall = std::sqrt(2.0*height/gravity);
+    for (double h : {0.04,0.02}) for (bool automatic : {false,true}) {
+        SCOPED_TRACE(testing::Message() << "automatic=" << automatic << " hmax=" << h);
+        IntermittentRun run(true);
+        auto& r = run.r;
+        r.part->setqX(col({0.0,1.0+height,0.0}));
+        r.part->setomeOpO(col({0.0,0.0,3.0}));
+        // Angular velocity uses the interpolated quaternion derivative at the event.
+        // At 1.0e-8 its peak error exceeded the 2.0e-6 rad/s budget on the coarse grid.
+        run.prepare(automatic,start,h,1.0e-10);
+        const auto units = r.system->mbdUnits;
+        const auto joint = run.joint;
+        EXPECT_NEAR(height, joint->separation()*units->length, 1.0e-12);
+        EXPECT_DOUBLE_EQ(0.0, joint->contactForce());
+        // Restitution is unset. Detection must stop before any impulse or projection.
+        std::string diagnostic;
+        try { r.system->systemSolver->runBasicDynamic(); }
+        catch (const SimulationStoppingError& error) { diagnostic = error.what(); }
+        ASSERT_NE(std::string::npos, diagnostic.find("Impact response required")) << diagnostic;
+        ASSERT_TRUE(joint->touchdown());
+        const auto event = joint->touchdownSI();
+        ASSERT_TRUE(event);
+        const double time = event->time, speed = event->normalVelocity;
+        EXPECT_TRUE(event->impactRequired);
+        EXPECT_FALSE(joint->collisionSI());
+        EXPECT_EQ(time, joint->touchdown()->time*units->time);
+        EXPECT_EQ(speed, joint->touchdown()->normalVelocity*units->velocity);
+        const std::string velocityLabel = " s, material normal velocity=";
+        const auto timePos = diagnostic.find("t=");
+        const auto velocityPos = diagnostic.find(velocityLabel);
+        ASSERT_NE(std::string::npos, timePos);
+        ASSERT_NE(std::string::npos, velocityPos);
+        EXPECT_NE(std::string::npos, diagnostic.find(" m/s."));
+        EXPECT_NE(std::string::npos, diagnostic.find("restitution is unset"));
+        EXPECT_NEAR(time, std::stod(diagnostic.substr(timePos+2)), 1.0e-14);
+        EXPECT_NEAR(speed, std::stod(diagnostic.substr(velocityPos+velocityLabel.size())), 1.0e-14);
+        EXPECT_NEAR(start+fall, time, 2.0e-6);
+        EXPECT_NEAR(time, r.system->physicalTime()->getValue(), 1.0e-12);
+        EXPECT_NEAR(-gravity*fall, speed, 2.0e-5);
+        EXPECT_NEAR(-gravity*fall, r.part->getqXdot()->at(1)*units->velocity, 2.0e-5);
+        EXPECT_NEAR(2.0*fall, r.part->getqX()->at(0)*units->length, 5.0e-6);
+        const double spin = r.part->getomeOpO()->at(2)*units->omega;
+        EXPECT_NEAR(3.0, spin, 2.0e-6);
+        EXPECT_NEAR(0.0, joint->separation()*units->length, 2.0e-8);
+        EXPECT_DOUBLE_EQ(0.0, joint->contactForce());
+        EXPECT_FALSE(joint->isInContact());
+        EXPECT_TRUE(joint->constraints->empty());
+        std::cout << "TouchdownSI automatic=" << automatic << " hmax=" << h
+                  << " timeError=" << time-(start+fall) << " speedError=" << speed+gravity*fall
+                  << " spinError=" << spin-3.0 << '\n';
+    }
+}
+
 TEST(IntermittentCVCVContact, TensileInitialReactionReleasesEquationsAndParameters) {
     Roller r;
     r.system->joints->clear(); r.system->contacts->clear();
@@ -2405,6 +2661,47 @@ namespace {
     }
 }
 
+TEST(Collision, SIEventCopiesPreserveSolverResults) {
+    OutputCapture capture;
+    IntermittentRun run(true);
+    auto& joint = run.joint;
+    EXPECT_FALSE(joint->touchdownSI());
+    EXPECT_FALSE(joint->collisionSI());
+    run.r.part->setqXdot(col({0.0,-3.0,0.0}));
+    joint->coefficientOfRestitution(0.5);
+    run.prepare(true,0.25,0.02,1.0e-9);
+    const auto units = run.r.system->mbdUnits;
+    ASSERT_NE(1.0, units->impulse);
+    ASSERT_NE(1.0, units->velocity);
+    ASSERT_TRUE(joint->collision());
+    ASSERT_TRUE(joint->touchdown());
+    const auto before = *joint->collision();
+    const auto event = joint->touchdownSI();
+    ASSERT_TRUE(event);
+    EXPECT_NEAR(0.25, event->time, 1.0e-12);
+    EXPECT_NEAR(-3.0, event->normalVelocity, 1.0e-10);
+    EXPECT_TRUE(event->impactRequired);
+    auto result = joint->collisionSI();
+    ASSERT_TRUE(result);
+    // A 2.0 kg roller loses 3.0 m/s at compression and rebounds at 1.5 m/s.
+    EXPECT_NEAR(6.0, result->compressionImpulse, 2.0e-7);
+    EXPECT_NEAR(9.0, result->normalImpulse, 3.0e-7);
+    EXPECT_NEAR(-3.0, result->incomingNormalVelocity, 1.0e-10);
+    EXPECT_NEAR(1.5, result->outgoingNormalVelocity, 2.0e-7);
+    EXPECT_EQ(before.acceptedSteps, result->acceptedSteps);
+    result->normalImpulse = 0.0;
+    EXPECT_NEAR(9.0, joint->collisionSI()->normalImpulse, 3.0e-7);
+    EXPECT_EQ(before.normalImpulse, joint->collision()->normalImpulse);
+    EXPECT_EQ(before.compressionImpulse, joint->collision()->compressionImpulse);
+    EXPECT_EQ(before.incomingNormalVelocity, joint->collision()->incomingNormalVelocity);
+    EXPECT_EQ(before.outgoingNormalVelocity, joint->collision()->outgoingNormalVelocity);
+    units->impulse *= 2.0;
+    EXPECT_THROW(joint->collisionSI(), SimulationStoppingError);
+    EXPECT_THROW(joint->touchdownSI(), SimulationStoppingError);
+    units->calc();
+    run.r.system->externalSystem->postMbDrun();
+}
+
 TEST(Collision, CirclePlaneRestitutionImpulseAndSticking) {
     OutputCapture capture;
     for (double restitution : {0.0,0.5,1.0}) for (double maxImpulse : {0.3,0.15}) {
@@ -2418,6 +2715,11 @@ TEST(Collision, CirclePlaneRestitutionImpulseAndSticking) {
         collisionSettings(r.system->systemSolver,maxImpulse);
         ASSERT_NO_THROW(r.system->systemSolver->runAllIC());
         ASSERT_TRUE(joint->collision());
+        // The latest position phase must reflect the topology after impact.
+        // One Euler equation always remains. Sticking adds four contact equations.
+        const auto& report = r.system->systemSolver->lastPositionAssemblyReport();
+        ASSERT_TRUE(report && report->withinTolerance());
+        EXPECT_EQ(report->equations.size(), restitution == 0.0 ? 5u : 1u);
         EXPECT_NEAR(joint->collision()->compressionImpulse,6,2e-7);
         EXPECT_NEAR(joint->collision()->normalImpulse,6*(1+restitution),3e-7);
         EXPECT_NEAR(joint->collision()->incomingNormalVelocity,-3,1e-10);
@@ -2530,6 +2832,277 @@ TEST(Collision, InvalidRestitutionIsRejected) {
     EXPECT_THROW(joint->coefficientOfRestitution(-0.1),SimulationStoppingError);
     EXPECT_THROW(joint->coefficientOfRestitution(1.1),SimulationStoppingError);
     EXPECT_THROW(joint->coefficientOfRestitution(std::numeric_limits<double>::quiet_NaN()),SimulationStoppingError);
+}
+
+namespace {
+    // Vary T, M and L independently before combining them. All references below are SI.
+    const std::vector<Units> prescribedImpactScales{
+        {0.5,1.0,1.0,1.0}, {1.0,4.0,1.0,1.0}, {1.0,1.0,2.0,1.0},
+        {0.5,4.0,2.0,1.0}, {1.5,0.75,0.6,1.0}
+    };
+
+    constexpr double impactStart = 0.25;
+
+    Units prepareImpact(IntermittentRun& run, const Units* prescribed,
+                        CharacteristicDimensions::Source expectedTime, double impulseStep=0.3) {
+        auto& r = run.r;
+        auto solver = r.system->systemSolver;
+        collisionSettings(solver,impulseStep);
+        solver->tstart = impactStart;
+        solver->tend = impactStart + std::sqrt(0.6/9.81) + 0.1;
+        solver->hout = 0.025;
+        solver->hmax = 0.01;
+        solver->hmin = 1.0e-9;
+        solver->translationLimit = 1.0e10;
+        solver->rotationLimit = 0.5;
+        r.system->externalSystem->preMbDrun(r.system);
+        if (prescribed) {
+            r.system->nondimensionalize(*prescribed);
+        } else {
+            r.system->nondimensionalize();
+            const auto& selected = r.system->selectedDimensions();
+            EXPECT_TRUE(selected);
+            if (selected) {
+                EXPECT_EQ(CharacteristicDimensions::Source::MovingMass,selected->massSource());
+                EXPECT_EQ(CharacteristicDimensions::Source::Radius,selected->lengthSource());
+                EXPECT_EQ(expectedTime,selected->timeSource());
+            }
+            // Each body has unit principal inertias, so its SI radius is sqrt(1.5/m).
+            // For two circles the mass and radius scales are geometric means.
+            const double mass = r.system->parts->size()==2 ? std::sqrt(6.0) : 2.0;
+            const double length = std::sqrt(1.5/mass);
+            const double time = expectedTime==CharacteristicDimensions::Source::InitialMotion
+                ? length/3.0 : std::sqrt(length/9.81);
+            EXPECT_NEAR(mass,r.system->mbdUnits->mass,1.0e-14);
+            EXPECT_NEAR(length,r.system->mbdUnits->length,1.0e-14);
+            EXPECT_NEAR(time,r.system->mbdUnits->time,1.0e-14);
+        }
+        const auto installed = r.system->mbdUnits;
+        const Units units = prescribed ? *prescribed : *installed;
+        r.initialize();
+        r.system->outputFor(INPUT);
+        solver->runAllIC();
+        r.system->outputFor(INITIALCONDITION);
+        EXPECT_EQ(installed,r.system->mbdUnits);
+        EXPECT_NO_THROW(r.system->requireUsablePreparation());
+        EXPECT_EQ(impulseStep, solver->collisionMaxStep);
+        EXPECT_NEAR(impactStart, r.system->physicalTime()->getValue(), 1.0e-12);
+        return units;
+    }
+
+    void checkInitialImpact(IntermittentRun& run, const Units& units,
+                            double compression, double incoming, double restitution) {
+        const auto event = run.joint->touchdownSI();
+        const auto result = run.joint->collisionSI();
+        ASSERT_TRUE(event && result);
+        EXPECT_TRUE(event->impactRequired);
+        EXPECT_NEAR(impactStart,event->time,1.0e-12);
+        EXPECT_NEAR(incoming,event->normalVelocity,1.0e-10);
+        EXPECT_NEAR(incoming,result->incomingNormalVelocity,1.0e-10);
+        EXPECT_NEAR(-restitution*incoming,result->outgoingNormalVelocity,3.0e-7);
+        EXPECT_NEAR(compression,result->compressionImpulse,3.0e-7);
+        const double impulse = compression*(1.0+restitution);
+        EXPECT_NEAR(impulse,result->normalImpulse,3.0e-7);
+        EXPECT_NEAR(impulse,run.joint->collision()->normalImpulse*units.impulse,3.0e-7);
+        EXPECT_NEAR(-restitution*incoming,run.joint->materialNormalVelocity()*units.velocity,3.0e-7);
+        EXPECT_GT(result->acceptedSteps,1u);
+    }
+
+    void verifyCirclePlaneRestitutionAndSticking(const Units* prescribed) {
+        for (double e : {0.0,0.5,1.0})
+            for (double step : {0.3,0.15}) {
+                SCOPED_TRACE(testing::Message() << "e " << e << " step " << step);
+                IntermittentRun run(true);
+                run.r.part->setqXdot(col({0.0,-3.0,0.0}));
+                run.joint->coefficientOfRestitution(e);
+                const auto u = prepareImpact(run,prescribed,CharacteristicDimensions::Source::InitialMotion,step);
+                checkInitialImpact(run,u,6.0,-3.0,e);
+                EXPECT_NEAR(3.0*e,run.r.part->getqXdot()->at(1)*u.velocity,2.0e-7);
+                EXPECT_NEAR(1.0,run.r.part->getqX()->at(1)*u.length,1.0e-12);
+                EXPECT_EQ(e==0.0,run.joint->isInContact());
+                EXPECT_NEAR(e==0.0 ? 19.62 : 0.0,run.joint->contactForce()*u.force,1.0e-7);
+                run.r.system->externalSystem->postMbDrun();
+            }
+    }
+
+    void verifyOffCenterAngularImpulseAndEnergyLoss(const Units* prescribed) {
+        IntermittentRun run(true);
+        run.r.roller->getMarkerFrame()->rpmp = col({0.4,0.0,0.0});
+        run.r.part->setqXdot(col({0.0,-3.0,0.0}));
+        run.joint->coefficientOfRestitution(0.5);
+        const auto u = prepareImpact(run,prescribed,CharacteristicDimensions::Source::InitialMotion);
+        const double mobility = 1.0/2.0 + 0.4*0.4/1.0;
+        const double impulse = 4.5/mobility;
+        checkInitialImpact(run,u,3.0/mobility,-3.0,0.5);
+        const double vy = run.r.part->getqXdot()->at(1)*u.velocity;
+        const double spin = run.r.part->getomeOpO()->at(2)*u.omega;
+        EXPECT_NEAR(-3.0+impulse/2.0,vy,3.0e-7);
+        EXPECT_NEAR(0.4*impulse,spin,3.0e-7);
+        ASSERT_TRUE(run.joint->collision());
+        const double arm = run.r.roller->getMarkerFrame()->rpmp->at(0);
+        EXPECT_NEAR(0.4*impulse,arm*run.joint->collision()->normalImpulse*u.angularImpulse,3.0e-7);
+        EXPECT_NEAR(9.0-0.75*9.0/(2.0*mobility),vy*vy+0.5*spin*spin,2.0e-6);
+        run.r.system->externalSystem->postMbDrun();
+    }
+
+    void verifyElasticCirclesConserveMomentumAndEnergy(const Units* prescribed) {
+        IntermittentRun run(true);
+        run.r.part->setqXdot(col({0.0,-3.0,0.0}));
+        auto second = Part::With();
+        second->m = 3.0;
+        second->aJ = DiagonalMatrix<double>::With({1.0,1.0,1.0});
+        second->setqX(col({0.0,-1.0,0.0}));
+        second->setqE(col({0.0,0.0,0.0,1.0}));
+        second->setqXdot(col({0.0,0.0,0.0}));
+        second->setomeOpO(col({0.0,0.0,0.0}));
+        run.r.system->addPart(second);
+        auto frame = EndFrames::With(marker(second->partFrame,"second-circle"),
+            std::make_shared<CircleContactGeometry>(1.0),{std::numbers::pi/2.0});
+        run.joint->connectsItoJ(run.r.roller,frame);
+        run.joint->coefficientOfRestitution(1.0);
+        const auto u = prepareImpact(run,prescribed,CharacteristicDimensions::Source::Gravity);
+        checkInitialImpact(run,u,3.6,-3.0,1.0);
+        const double vi = run.r.part->getqXdot()->at(1)*u.velocity;
+        const double vj = second->getqXdot()->at(1)*u.velocity;
+        EXPECT_NEAR(0.6,vi,3.0e-7);
+        EXPECT_NEAR(-2.4,vj,3.0e-7);
+        EXPECT_NEAR(-6.0,2.0*vi+3.0*vj,5.0e-7);
+        EXPECT_NEAR(9.0,vi*vi+1.5*vj*vj,2.0e-6);
+        run.r.system->externalSystem->postMbDrun();
+    }
+
+    void verifyRevoluteImpulsePreservesPivotVelocity(const Units* prescribed) {
+        IntermittentRun run(true);
+        auto& r = run.r;
+        r.roller->getMarkerFrame()->rpmp = col({0.4,0.0,0.0});
+        r.part->setqXdot(col({0.0,0.0,0.0}));
+        r.part->setomeOpO(col({0.0,0.0,-3.0}));
+        auto moving = marker(r.part->partFrame,"pivot");
+        auto ground = marker(r.system->asmFrame,"fixed-pivot");
+        ground->rpmp = col({0.0,1.0,0.0});
+        auto hinge = RevoluteJoint::With();
+        hinge->connectsItoJ(moving->endFrames->at(0),ground->endFrames->at(0));
+        r.system->addJoint(hinge);
+        run.joint->coefficientOfRestitution(0.5);
+        const auto u = prepareImpact(run,prescribed,CharacteristicDimensions::Source::Gravity);
+        checkInitialImpact(run,u,7.5,-1.2,0.5);
+        EXPECT_NEAR(1.5,r.part->getomeOpO()->at(2)*u.omega,3.0e-7);
+        EXPECT_NEAR(0.0,r.part->getqXdot()->length()*u.velocity,1.0e-10);
+        r.system->externalSystem->postMbDrun();
+    }
+
+    void verifyUnsetRestitutionStopsBeforeImpulse(const Units* prescribed) {
+        IntermittentRun run(true);
+        run.r.part->setqXdot(col({0.0,-3.0,0.0}));
+        std::string diagnostic;
+        try { prepareImpact(run,prescribed,CharacteristicDimensions::Source::InitialMotion); }
+        catch (const SimulationStoppingError& error) { diagnostic = error.what(); }
+        ASSERT_NE(std::string::npos,diagnostic.find("Impact response required")) << diagnostic;
+        const auto& u = *run.r.system->mbdUnits;
+        const auto event = run.joint->touchdownSI();
+        ASSERT_TRUE(event && event->impactRequired);
+        EXPECT_NEAR(impactStart,event->time,1.0e-12);
+        EXPECT_NEAR(-3.0,event->normalVelocity,1.0e-10);
+        EXPECT_FALSE(run.joint->collisionSI());
+        EXPECT_NEAR(-3.0,run.r.part->getqXdot()->at(1)*u.velocity,1.0e-10);
+        run.r.system->externalSystem->postMbDrun();
+    }
+
+    void verifyBounceRestartsAtAbsoluteEventTime(const Units* prescribed) {
+        IntermittentRun run(true);
+        run.r.part->setqX(col({0.0,1.3,0.0}));
+        run.joint->coefficientOfRestitution(0.5);
+        const auto u = prepareImpact(run,prescribed,CharacteristicDimensions::Source::Gravity);
+        auto solver = run.r.system->systemSolver;
+        const auto installed = run.r.system->mbdUnits;
+        solver->runBasicDynamic();
+        EXPECT_EQ(installed,run.r.system->mbdUnits);
+        EXPECT_NO_THROW(run.r.system->requireUsablePreparation());
+        EXPECT_EQ(u.time,installed->time);
+        EXPECT_EQ(u.mass,installed->mass);
+        EXPECT_EQ(u.length,installed->length);
+        ASSERT_EQ(1u,solver->tstartPasts->size());
+        EXPECT_NEAR(impactStart,solver->tstartPasts->front()*u.time,1.0e-12);
+        const auto event = run.joint->touchdownSI();
+        const auto result = run.joint->collisionSI();
+        ASSERT_TRUE(event && result);
+        const double fall = std::sqrt(0.6/9.81), speed = 9.81*fall;
+        EXPECT_NEAR(event->time,solver->tstart*u.time,1.0e-12);
+        EXPECT_NEAR(impactStart+fall,event->time,2.0e-6);
+        EXPECT_NEAR(-speed,result->incomingNormalVelocity,2.0e-5);
+        EXPECT_NEAR(0.5*speed,result->outgoingNormalVelocity,1.0e-5);
+        EXPECT_NEAR(3.0*speed,result->normalImpulse,6.0e-5);
+        auto dynamics = std::dynamic_pointer_cast<DynIntegrator>(solver->basicIntegrator);
+        ASSERT_TRUE(dynamics);
+        // The original 0.025 s output grid continues across the collision.
+        EXPECT_NEAR(0.6,dynamics->tout*u.time,1.0e-12);
+        dynamics->interpolateAt(solver->tend);
+        EXPECT_NEAR(impactStart+fall+0.1,run.r.system->physicalTime()->getValue(),1.0e-12);
+        EXPECT_NEAR(1.0+0.5*speed*0.1-0.5*9.81*0.01,run.r.part->getqX()->at(1)*u.length,4.0e-6);
+        EXPECT_NEAR(0.5*speed-9.81*0.1,run.r.part->getqXdot()->at(1)*u.velocity,4.0e-6);
+        run.r.system->externalSystem->postMbDrun();
+    }
+    void verifyPrescribedImpacts(void (*verify)(const Units*)) {
+        OutputCapture capture;
+        for (const auto& u : prescribedImpactScales) {
+            SCOPED_TRACE(testing::Message() << "T M L " << u.time << " " << u.mass << " " << u.length);
+            verify(&u);
+        }
+    }
+}
+
+TEST(Collision, PrescribedCirclePlaneRestitutionAndSticking) {
+    verifyPrescribedImpacts(verifyCirclePlaneRestitutionAndSticking);
+}
+
+TEST(Collision, AutomaticCirclePlaneRestitutionAndSticking) {
+    OutputCapture capture;
+    verifyCirclePlaneRestitutionAndSticking(nullptr);
+}
+
+TEST(Collision, PrescribedOffCenterAngularImpulseAndEnergyLoss) {
+    verifyPrescribedImpacts(verifyOffCenterAngularImpulseAndEnergyLoss);
+}
+
+TEST(Collision, AutomaticOffCenterAngularImpulseAndEnergyLoss) {
+    OutputCapture capture;
+    verifyOffCenterAngularImpulseAndEnergyLoss(nullptr);
+}
+
+TEST(Collision, PrescribedElasticCirclesConserveMomentumAndEnergy) {
+    verifyPrescribedImpacts(verifyElasticCirclesConserveMomentumAndEnergy);
+}
+
+TEST(Collision, AutomaticElasticCirclesConserveMomentumAndEnergy) {
+    OutputCapture capture;
+    verifyElasticCirclesConserveMomentumAndEnergy(nullptr);
+}
+
+TEST(Collision, PrescribedRevoluteImpulsePreservesPivotVelocity) {
+    verifyPrescribedImpacts(verifyRevoluteImpulsePreservesPivotVelocity);
+}
+
+TEST(Collision, AutomaticRevoluteImpulsePreservesPivotVelocity) {
+    OutputCapture capture;
+    verifyRevoluteImpulsePreservesPivotVelocity(nullptr);
+}
+
+TEST(Collision, PrescribedUnsetRestitutionStopsBeforeImpulse) {
+    verifyPrescribedImpacts(verifyUnsetRestitutionStopsBeforeImpulse);
+}
+
+TEST(Collision, AutomaticUnsetRestitutionStopsBeforeImpulse) {
+    OutputCapture capture;
+    verifyUnsetRestitutionStopsBeforeImpulse(nullptr);
+}
+
+TEST(Collision, PrescribedBounceRestartsAtAbsoluteEventTime) {
+    verifyPrescribedImpacts(verifyBounceRestartsAtAbsoluteEventTime);
+}
+
+TEST(Collision, AutomaticBounceRestartsAtAbsoluteEventTime) {
+    OutputCapture capture;
+    verifyBounceRestartsAtAbsoluteEventTime(nullptr);
 }
 
 TEST(SplineGeometry, OpenQuinticReproducesQuadraticAndAnalyticalDerivatives) {
@@ -2660,6 +3233,31 @@ TEST(SplineGeometry, ContactReactionUsesTheSmalltalkContactPointConvention) {
     EXPECT_NEAR(contact->cTIO->back()->at(2),0,1e-7);
 }
 
+TEST(ContactGeometry, TwoPointLinePreservesDimensionlessParameterAndScalesDerivatives) {
+    auto curve = ASMTRefCurve::With();
+    curve->profile = ASMTRefCurve::Profile::TwoPointLine;
+    curve->linePoints = {{1.0,2.0,0.0},{4.0,6.0,0.0}};
+    EXPECT_FALSE(curve->hasLengthParameter());
+    for (double scale : {1.0, 0.125, 8.0}) {
+        const auto geometry = curve->contactGeometry(scale);
+        for (double s : {-1.0, 0.0, 0.5, 1.0, 2.0}) {
+            const auto e = geometry->evaluate({s});
+            EXPECT_EQ(e.position, (ContactVector{(1.0 + 3.0*s)*scale, (2.0 + 4.0*s)*scale, 0.0}));
+            EXPECT_EQ(e.first[0], (ContactVector{3.0*scale, 4.0*scale, 0.0}));
+            EXPECT_EQ(e.second[0][0], ContactVector{});
+            EXPECT_EQ(e.third[0][0][0], ContactVector{});
+        }
+    }
+    EXPECT_EQ(curve->linePoints.first, (ContactVector{1.0,2.0,0.0}));
+    EXPECT_EQ(curve->linePoints.second, (ContactVector{4.0,6.0,0.0}));
+    curve->linePoints.second = curve->linePoints.first;
+    EXPECT_THROW(curve->contactGeometry(1.0), SimulationStoppingError);
+    curve->linePoints.second = {4.0,6.0,1.0};
+    EXPECT_THROW(curve->contactGeometry(1.0), SimulationStoppingError);
+    curve->linePoints.second = {std::numeric_limits<double>::infinity(),6.0,0.0};
+    EXPECT_THROW(curve->contactGeometry(1.0), SimulationStoppingError);
+}
+
 TEST(ContactGeometry, AnalyticCircleAndLine) {
     CircleContactGeometry circle(2);
     auto e = circle.evaluate({0});
@@ -2750,6 +3348,27 @@ TEST(CVCVPlanarAssembly, ParameterJacobianAndMasslessRows) {
     EXPECT_NEAR(entry(mat,8,9),-1,1e-12);
     EXPECT_DOUBLE_EQ(entry(mat,7,7),0);
     EXPECT_DOUBLE_EQ(entry(mat,8,8),0);
+}
+
+TEST(ContactFrames, CustomSurfaceRequiresExplicitScalingSupport) {
+    for (bool identity : {true, false}) {
+        auto system = System::With();
+        system->systemSolver->tstart = 0.0;
+        system->systemSolver->tend = 1.0;
+        system->systemSolver->hout = 0.1;
+        system->systemSolver->translationLimit = 5.0;
+        system->systemSolver->rotationLimit = 0.25;
+        const auto surface = std::make_shared<SaddleGeometry>();
+        auto frame = EndFrames::With(marker(system->asmFrame,"surface"), surface, {2.0,3.0});
+        if (identity) {
+            EXPECT_NO_THROW(system->nondimensionalize(Units()));
+        } else {
+            EXPECT_THROW(system->nondimensionalize(Units(0.5,1.0,4.0,1.0)), SimulationStoppingError);
+            EXPECT_EQ(System::PreparationState::Failed, system->preparationState());
+        }
+        EXPECT_EQ(surface, frame->contactGeometry());
+        EXPECT_DOUBLE_EQ(6.0, frame->rmem->at(2));
+    }
 }
 
 TEST(ContactFrames, TwoParameterGeometryAndMixedDerivatives) {
@@ -3001,10 +3620,37 @@ TEST(FrameHierarchy, InterpolatedOutputRestoresAccelerationsAtIntegratorTime) {
     }
 }
 
+TEST(ASMTContact, LineInputRequiresTwoCompletePointsOrLegacyDirection) {
+    const auto parse = [](std::vector<std::string> fields) {
+        std::vector<std::string> lines{"Position3D","0.0 0.0 0.0","RotationMatrix",
+            "1.0 0.0 0.0","0.0 1.0 0.0","0.0 0.0 1.0","AnalyticLine"};
+        lines.insert(lines.end(), fields.begin(), fields.end());
+        lines.push_back("CurveMarkers");
+        auto curve = ASMTRefCurve::With();
+        curve->parseASMT(lines);
+        return curve;
+    };
+    EXPECT_THROW(parse({"Point0","1.0 2.0 0.0"}), SimulationStoppingError);
+    EXPECT_THROW(parse({"Point0","1.0 2.0","Point1","4.0 6.0 0.0"}), SimulationStoppingError);
+    EXPECT_THROW(parse({"Point0","1.0 2.0 0.0","Point1","1.0 2.0 0.0"}), SimulationStoppingError);
+    const auto legacy = parse({"Direction3D","3.0 4.0 0.0"});
+    EXPECT_TRUE(legacy->hasLengthParameter());
+    EXPECT_EQ(legacy->contactGeometry(1.0)->evaluate({5.0}).position, (ContactVector{3.0,4.0,0.0}));
+}
+
 TEST(ASMTContact, MaintainedBindingAndMigratedResultFile) {
     for (const auto& filename : {"camfollower_contact.asmt","camfollower_contact_results.asmt"}) {
         SCOPED_TRACE(filename);
         auto assembly=ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH)+"/ASMT/"+filename);
+        const auto line = assembly->partNamed("/CamFollower/Follower")->refCurves->at(0);
+        const bool legacy = std::string(filename).find("results") != std::string::npos;
+        EXPECT_EQ(line->hasLengthParameter(), legacy);
+        const auto marker = std::dynamic_pointer_cast<ASMTCurveMarker>(line->markers->at(0));
+        ASSERT_TRUE(marker);
+        EXPECT_DOUBLE_EQ(marker->parameter, legacy ? 0.0 : 0.5);
+        const auto point = line->contactGeometry(1.0)->evaluate({marker->parameter});
+        EXPECT_EQ(point.position, ContactVector{});
+        EXPECT_DOUBLE_EQ(point.first[0][0], legacy ? 1.0 : 2.0);
         ASSERT_EQ(assembly->constraintSets->size(),1);
         auto contact=std::dynamic_pointer_cast<ASMTCVCVContact>(assembly->constraintSets->front());
         ASSERT_TRUE(contact);

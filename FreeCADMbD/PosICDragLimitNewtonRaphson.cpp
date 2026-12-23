@@ -11,7 +11,6 @@
 #include "SimulationStoppingError.h"
 #include "Part.h"
 #include "Constraint.h"
-#include <algorithm>
 
 using namespace MbD;
 
@@ -54,21 +53,25 @@ void PosICDragLimitNewtonRaphson::run()
         system->logString(str);
         return;
     }
-    auto limits = system->limits();
-    std::partition(limits->begin(), limits->end(), [](auto limit) { return !limit->satisfied(); });
-    //Violated limits are in front.
-    for (auto it = limits->begin(); it != limits->end(); it++) {
-        auto limit = *it;
+    const auto limits = system->limits();
+    for (const auto& limit : *limits) {
+        if (limit->satisfied()) continue;
         limit->activate();
-        preRun();
-        initializeLocally();
-        initializeGlobally();
-        iterate();
-        postRun();
-        system->deactivateLimits();
+        try {
+            preRun();
+            initializeLocally();
+            initializeGlobally();
+            iterate();
+            postRun();
+        }
+        catch (...) {
+            limit->deactivate();
+            throw;
+        }
+        limit->deactivate();
         if (system->limitsSatisfied()) return;
     }
-    throw SimulationStoppingError("Limits cannot be satisfiled.");
+    throw SimulationStoppingError("Limits cannot be satisfied.");
 }
 
 void PosICDragLimitNewtonRaphson::iterate()

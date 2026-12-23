@@ -7,6 +7,7 @@
  ***************************************************************************/
 
 #include <cassert>
+#include <cmath>
 #include <memory>
 
 #include "BasicDAEIntegrator.h"
@@ -211,9 +212,10 @@ void BasicDAEIntegrator::correctFirstStep()
 
 void BasicDAEIntegrator::changeTime()
 {
+    const double next = checkedStepTime(tpast->at(0));
     setorder(orderNew);
     h = hnew;
-    settnew(tpast->at(0) + (direction * h));
+    settnew(next);
     system->changeTime(tnew);
     calcOperatorMatrix();
 }
@@ -246,7 +248,10 @@ double BasicDAEIntegrator::selectBasicStepSize()
 
 double BasicDAEIntegrator::integErrorNormFromwrt(FColDsptr err, FColDsptr ref)
 {
-    return rmswrtrelativeTolabsoluteTol(err, ref, integRelTol, integAbsTol);
+    auto dae = static_cast<DAEIntegrator*>(system);
+    auto absolute = dae ? dae->effectiveIntegrationAbsoluteTolerance(
+        integAbsTol, integRelTol, ref, alp) : integAbsTol;
+    return rmswrtrelativeTolabsoluteTol(err, ref, integRelTol, absolute);
 }
 
 double BasicDAEIntegrator::rmswrtrelativeTolabsoluteTol(FColDsptr vector, FColDsptr baseVector, FColDsptr relativeTol, FColDsptr absoluteTol)
@@ -403,6 +408,12 @@ void BasicDAEIntegrator::calcTruncError()
     auto yndotNorm = integErrorNormFromwrt(yndot, y);
     auto hpower = std::pow(h, order + 1);
     truncError = factor * yndotNorm * hpower;
+    // Only a corrected trial can activate the allowance. Reuse its derivative
+    // and leave the ordinary rejection and step selection paths intact.
+    if (corOK && std::isfinite(truncError) && truncError > 1.0 && system &&
+        static_cast<DAEIntegrator*>(system)->activateIntegrationRoundoffAllowance()) {
+        truncError = factor * integErrorNormFromwrt(yndot, y) * hpower;
+    }
 }
 
 FColDsptr BasicDAEIntegrator::dyOrderPlusOnedt()

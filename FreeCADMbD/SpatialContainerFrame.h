@@ -36,6 +36,7 @@ namespace MbD {
         void initialize() override;
 
         void initializeLocally() override;
+        void nondimensionalizeMarkers(const std::shared_ptr<Units>& units);
         void initializeGlobally() override;
         void postInput() override;
 

@@ -6,6 +6,7 @@
  *   See LICENSE file for details about copyright.                         *
  ***************************************************************************/
 
+#include <cmath>
 #include "BasicIntegrator.h"
 #include "StableBackwardDifference.h"
 #include "IntegratorInterface.h"
@@ -77,8 +78,18 @@ void BasicIntegrator::calcOperatorMatrix()
     opBDF->calcOperatorMatrix();
 }
 
+double BasicIntegrator::checkedStepTime(double start) const
+{
+    const double next = start + direction * hnew;
+    if (!std::isfinite(next) || !(direction * (next - start) > 0.0))
+        throw SimulationStoppingError("Integration step cannot advance time in the requested direction.");
+    if (system) system->validatePhysicalTimeAdvance(start, next);
+    return next;
+}
+
 void BasicIntegrator::incrementTime()
 {
+    const double next = checkedStepTime(t);
     tpast->insert(tpast->begin(), t);
 
     if (tpast->size() > (orderMax + 1)) { tpast->pop_back(); }
@@ -86,7 +97,7 @@ void BasicIntegrator::incrementTime()
     iStep(istepNew);
     setorder(orderNew);
     h = hnew;
-    settnew(t + (direction * h));
+    settnew(next);
     calcOperatorMatrix();
     system->incrementTime(tnew);
 }

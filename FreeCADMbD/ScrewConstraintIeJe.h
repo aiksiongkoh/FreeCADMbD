@@ -17,6 +17,7 @@ namespace MbD {
     {
         //zIeJeIe thezIeJe pitch 
     public:
+        PositionResidual positionResidual() const override;
         ScrewConstraintIeJe(EndFrmsptr frmi, EndFrmsptr frmj) : ConstraintIeJe(frmi, frmj) {}
         static std::shared_ptr<ScrewConstraintIeJe> With(EndFrmsptr frmi, EndFrmsptr frmj);
         void initialize() override;

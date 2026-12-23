@@ -1,0 +1,9 @@
+case,reference,max_position_m,max_angle_rad
+automatic,identity,1.956979536e-1,1.306915352e+0
+mass_time,identity,1.410317919e-2,7.135028530e-2
+flip0_A,flip0_I,3.009785220e-3,1.490071330e-2
+flip0_C,flip0_I,2.237994987e-16,8.051043446e-16
+flip1_A,flip1_I,3.258015368e-3,1.612175275e-2
+flip1_C,flip1_I,2.414515761e-14,4.335494468e-14
+flip2_A,flip2_I,3.252600137e-3,1.609512799e-2
+flip2_C,flip2_I,2.409941712e-14,4.328177924e-14

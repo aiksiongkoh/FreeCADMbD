@@ -17,7 +17,6 @@
 #include "AssemblyFrame.h"
 #include "MarkerFrame.h"
 #include "MarkerFrameq.h"
-#include "Units.h"
 
 using namespace MbD;
 
@@ -106,7 +105,7 @@ void ASMTMarker::createMbD()
         efrm = EndFrame::With();
     }
     scfrm->addMarkerFrame(mkr);
-    mkr->rpmp = rpmp()->times(asmtUnits()->length);
+    mkr->rpmp = rpmp();
     mkr->aApm = aApm();
     mkr->addEndFrame(efrm);
     mbdObject = efrm;

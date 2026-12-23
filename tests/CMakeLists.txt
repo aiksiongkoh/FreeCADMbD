@@ -64,6 +64,17 @@ target_sources(test_run
 		${CMAKE_CURRENT_SOURCE_DIR}/vector_clone_test.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/contact_test.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/asmt_marker_test.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/characteristic_dimensions_test.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/position_assembly_report_test.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/position_correction_test.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/scheduled_reconstruction_test.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/position_retry_test.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/position_assembly_test.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/bdf_estimator_test.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/motion_frequency_test.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/physical_time_test.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/force_torque_test.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/symbolic_power_test.cpp
 )
 target_link_libraries(test_run
     gtest_main
@@ -77,4 +88,9 @@ include(GoogleTest)
 set(CMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE POST_BUILD)
 
 gtest_discover_tests(test_run)
+
+# Opt-in numerical experiment driven by tools/check-quaternion-matrix.mjs.
+add_executable(quaternion_audit EXCLUDE_FROM_ALL quaternion_audit.cpp)
+target_include_directories(quaternion_audit PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../FreeCADMbD)
+target_link_libraries(quaternion_audit PRIVATE FreeCADMbD)
 

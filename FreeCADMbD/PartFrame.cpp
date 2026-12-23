@@ -18,6 +18,9 @@
 #include "EulerParametersDDot.h"
 #include "RedundantConstraint.h"
 #include "System.h"
+#include "SystemSolver.h"
+#include "SimulationStoppingError.h"
+#include <cmath>
 
 using namespace MbD;
 
@@ -65,6 +68,48 @@ void PartFrame::initialize()
     aGeu = EulerConstraint::With();
     aGeu->owner = this;
     aGabs = std::make_shared<std::vector<std::shared_ptr<Constraint>>>();
+}
+
+void PartFrame::nondimensionalize(const Units& units)
+{
+    if (!qEState || qEState->size() != 4 || !qEdotState || qEdotState->qE != qEState)
+        throw SimulationStoppingError("Invalid orientation or Euler parameter rate binding.");
+    for (double component : *qEState)
+        if (!std::isfinite(component))
+            throw SimulationStoppingError("Nonfinite orientation in part frame.");
+
+    // Prepare replacements without mutating shared SI columns or publishing a partial conversion.
+    const auto scaled = [](const FColDsptr& source, size_t size, double scale, const char* quantity) {
+        if (!source || source->size() != size || !std::isfinite(scale) || scale <= 0.0)
+            throw SimulationStoppingError(std::string("Invalid part frame ") + quantity + " or scale.");
+        auto result = scale == 1.0 ? source : std::make_shared<FullColumn<double>>(size);
+        for (size_t i = 0; i < size; ++i) {
+            const double value = source->at(i);
+            const double converted = value / scale;
+            if (!std::isfinite(converted) || (value != 0.0 && converted == 0.0))
+                throw SimulationStoppingError(std::string("Unrepresentable part frame ") + quantity + ".");
+            if (result != source) result->at(i) = converted;
+        }
+        return result;
+    };
+    auto x = scaled(qXState, 3, units.length, "position");
+    auto v = scaled(qXdotState, 3, units.velocity, "velocity");
+    auto a = scaled(qXddotState, 3, units.acceleration, "acceleration");
+    auto edot = scaled(qEdotState, 4, units.omega, "Euler parameter rate");
+    auto eddot = scaled(qEddotState, 4, units.alpha, "Euler parameter acceleration");
+    // With a radian scale of 1.0 these rates acquire factors T and T squared.
+    auto rate = qEdotState;
+    if (units.time != 1.0) {
+        rate = EulerParametersDot<double>::With(4);
+        rate->qE = qEState;
+        rate->equalFullColumn(edot);
+        rate->calc();
+    }
+    qXState = x;
+    qXdotState = v;
+    qXddotState = a;
+    qEdotState = rate;
+    qEddotState = eddot;
 }
 
 bool PartFrame::has_qX() const
@@ -611,35 +656,22 @@ void PartFrame::fillPosKineJacob(SpMatDsptr mat)
 double PartFrame::suggestSmallerOrAcceptDynStepSize(double hnew)
 {
     auto hnew2 = hnew;
-    auto speed = qXdotState->length();
-    double htran;
-    if (speed < 1.0e-15)
-    {
-        htran = 1.0e99;
+    const auto system = root();
+    const double speed = qXdotState->length();
+    if (speed >= system->systemSolver->translationSpeedThreshold()) {
+        const double htran = system->translationLimit() / speed;
+        if (hnew2 > htran) {
+            logString("MbD: Time step limited by translation limit per step.");
+            hnew2 = htran;
+        }
     }
-    else
-    {
-        htran = root()->translationLimit() / speed;
-    }
-    if (hnew2 > htran)
-    {
-        logString("MbD: Time step limited by translation limit per step.");
-        hnew2 = htran;
-    }
-    auto omegaMagnitude = qEdotState->omeOpO()->length();
-    double hrot;
-    if (omegaMagnitude < 1.0e-15)
-    {
-        hrot = 1.0e99;
-    }
-    else
-    {
-        hrot = root()->rotationLimit() / omegaMagnitude;
-    }
-    if (hnew2 > hrot)
-    {
-        logString("MbD: Time step limited by rotation limit per step.");
-        hnew2 = hrot;
+    const double omegaMagnitude = qEdotState->omeOpO()->length();
+    if (omegaMagnitude >= system->systemSolver->rotationSpeedThreshold()) {
+        const double hrot = system->rotationLimit() / omegaMagnitude;
+        if (hnew2 > hrot) {
+            logString("MbD: Time step limited by rotation limit per step.");
+            hnew2 = hrot;
+        }
     }
     markerFramesDo([&](MkrFrmsptr markerFrame)
                    { hnew2 = markerFrame->suggestSmallerOrAcceptDynStepSize(hnew2); });

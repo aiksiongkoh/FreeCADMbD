@@ -72,11 +72,28 @@ void AnyPosICNewtonRaphson::passRootToSystem()
 
 void AnyPosICNewtonRaphson::assignEquationNumbers()
 {
-    //Subclasses must implement.
-    throw SimulationStoppingError("To be implemented.");
+    auto parts = system->parts();
+    auto constraints = system->allConstraints();
+    size_t eqnNo = 0;
+    for (auto part : *parts) {
+        part->iqX(eqnNo);
+        eqnNo = eqnNo + 3;
+        part->iqE(eqnNo);
+        eqnNo = eqnNo + 4;
+    }
+
+    eqnNo = system->numberContactParameters(eqnNo);
+    auto nEqns = eqnNo;    //C++ uses index 0.
+    nqsu = nEqns;
+    for (auto con : *constraints) {
+        con->iG = eqnNo;
+        eqnNo += 1;
+    }
+    nEqns = eqnNo;    //C++ uses index 0.
+    n = nEqns;
 }
 
 bool AnyPosICNewtonRaphson::isConverged()
 {
-    return false;
+    return dxNorms->at(iterNo) < dxTol || isConvergedToNumericalLimit();
 }

@@ -12,6 +12,7 @@
 
 namespace MbD {
     class ForceFunctionParser;
+    class ASMTSymbolicFunctionIJ;
 
     class ASMTForceTorque : public ASMTItemIJ
     {
@@ -27,9 +28,17 @@ namespace MbD {
         void storeOnLevel(std::ofstream& os, size_t level) override;
         void storeOnTimeSeries(std::ofstream& os) override;
         void createMbD() override;
+        void deleteMbD() override;
+        void nondimensionalizeInputs(const std::shared_ptr<Units>& units);
         std::shared_ptr<ForceFunctionParser> functionParser();
         bool isForceTorque() override;
 
+    protected:
+        void adoptInputs(ForceFunctionParser& parser);
+
+    private:
+        std::vector<std::weak_ptr<ASMTSymbolicFunctionIJ>> inputs;
+        bool inputsFinalized = false;
     };
 }
 

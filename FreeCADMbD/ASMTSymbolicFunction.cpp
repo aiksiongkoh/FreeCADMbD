@@ -14,11 +14,6 @@ std::shared_ptr<Units> ASMTSymbolicFunction::mbdUnits()
     return owner->mbdUnits();
 }
 
-std::shared_ptr<Units> ASMTSymbolicFunction::asmtUnits()
-{
-    return owner->asmtUnits();
-}
-
 std::shared_ptr<System> ASMTSymbolicFunction::mbdSys()
 {
     return owner->mbdSys();

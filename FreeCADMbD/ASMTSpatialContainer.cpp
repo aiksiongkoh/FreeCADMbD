@@ -14,6 +14,8 @@
 #include "ASMTRefCurve.h"
 #include "ASMTRefSurface.h"
 #include "ASMTMarker.h"
+#include "ASMTCurveMarker.h"
+#include "EndFrame.h"
 #include "ASMTPrincipalMassMarker.h"
 #include "Units.h"
 #include "Part.h"
@@ -22,6 +24,9 @@
 #include "SimulationStoppingError.h"
 #include "EulerAngles.h"
 
+#include <cmath>
+#include <map>
+#include <set>
 #include <sstream>
 
 using namespace MbD;
@@ -50,6 +55,15 @@ void ASMTSpatialContainer::initialize()
     alpxs = FullRow<double>::With();
     alpys = FullRow<double>::With();
     alpzs = FullRow<double>::With();
+}
+
+void ASMTSpatialContainer::clearSimulationResults()
+{
+    dataSeries->clear();
+    for (const auto& row : {xs, ys, zs, bryxs, bryys, bryzs,
+                            vxs, vys, vzs, omexs, omeys, omezs,
+                            axs, ays, azs, alpxs, alpys, alpzs})
+        if (row) row->clear();
 }
 
 std::string ASMTSpatialContainer::reportComparisonWith(std::shared_ptr<ASMTItem> otherItem)
@@ -361,7 +375,11 @@ void ASMTSpatialContainer::updateFromMbD()
 
 void ASMTSpatialContainer::compareResults2(AnalysisType type)
 {
-    if (dataSeries == nullptr || dataSeries->empty() || dataSeriesIn == nullptr || dataSeriesIn->empty())
+    auto dataIn = std::dynamic_pointer_cast<PosVelAccData>(savedResultFor(type));
+    if (!dataIn)
+        return;
+    auto data = std::dynamic_pointer_cast<PosVelAccData>(dataSeries->back());
+    if (!data)
         return;
     auto lambda = [&](std::string name, size_t i, FColDsptr col, FColDsptr incol, size_t nSig, double tol)
     {
@@ -392,11 +410,6 @@ void ASMTSpatialContainer::compareResults2(AnalysisType type)
     auto omegaTol = mbdUnts->omega * factor;
     auto accelerationTol = mbdUnts->acceleration * factor;
     auto alphaTol = mbdUnts->alpha * factor;
-    auto i = dataSeries->size() - 1;
-    auto data = std::dynamic_pointer_cast<PosVelAccData>(dataSeries->at(i));
-    auto dataIn = std::dynamic_pointer_cast<PosVelAccData>(dataSeriesIn->at(i));
-    if (data == nullptr || dataIn == nullptr)
-        return;
 
     // Pos
     lambda("x", 0, data->rFfF, dataIn->rFfF, nDigit, lengthTol);
@@ -632,17 +645,158 @@ FColDsptr ASMTSpatialContainer::getOmega3D(size_t i) const
     return vec3;
 }
 
+namespace {
+    FColDsptr copyStateVector(const FColDsptr& vector)
+    {
+        if (!vector || vector->size() != 3 ||
+            !std::all_of(vector->begin(), vector->end(), [](double x) { return std::isfinite(x); }))
+            throw SimulationStoppingError("ASMT input state requires finite three-component vectors.");
+        return vector->copy();
+    }
+
+    std::shared_ptr<PosVelAccData> copySpatialState(const PosVelAccData& source)
+    {
+        const auto& matrix = source.aAFf;
+        if (!matrix || matrix->size() != 3)
+            throw SimulationStoppingError("ASMT input state requires a 3 by 3 rotation matrix.");
+        for (const auto& row : *matrix)
+            if (!row || row->size() != 3 ||
+                !std::all_of(row->begin(), row->end(), [](double x) { return std::isfinite(x); }))
+                throw SimulationStoppingError("ASMT input state requires a finite 3 by 3 rotation matrix.");
+        auto data = PosVelAccData::With();
+        data->aAFf = matrix->copy();
+        data->rFfF = copyStateVector(source.rFfF);
+        data->vFfF = copyStateVector(source.vFfF);
+        data->omeFfF = copyStateVector(source.omeFfF);
+        data->aFfF = copyStateVector(source.aFfF);
+        data->alpFfF = copyStateVector(source.alpFfF);
+        return data;
+    }
+}
+
+std::shared_ptr<PosVelAccData> ASMTSpatialContainer::dataFromCurrentState() const
+{
+    PosVelAccData current;
+    current.rFfF = position3D;
+    current.aAFf = rotationMatrix;
+    current.vFfF = velocity3D;
+    current.omeFfF = omega3D;
+    current.aFfF = acceleration3D;
+    current.alpFfF = alpha3D;
+    return copySpatialState(current);
+}
+
+struct ASMTSpatialContainer::SpatialState {
+    std::shared_ptr<PosVelAccData> spatial;
+    // Weak identities keep removed geometry out of the snapshot's ownership.
+    using Markers = std::map<std::weak_ptr<ASMTMarker>, double, std::owner_less<>>;
+    std::map<std::weak_ptr<ASMTRefItem>, Markers, std::owner_less<>> references;
+};
+
+ASMTSpatialContainer::Snapshot ASMTSpatialContainer::captureState(StateKind kind) const
+{
+    if (!refPoints || !refCurves || !refSurfaces)
+        throw SimulationStoppingError("Initialize the ASMT container before capturing its input state.");
+    auto state = std::make_shared<SpatialState>();
+    if (kind == StateKind::Input) {
+        state->spatial = dataFromCurrentState();
+    } else {
+        // Initial output has already recovered the SI part frame and fixed assembly frame.
+        const auto solved = dataSeries && !dataSeries->empty()
+            ? std::dynamic_pointer_cast<PosVelAccData>(dataSeries->back()) : nullptr;
+        if (!solved) throw SimulationStoppingError("Missing initially assembled SI output.");
+        state->spatial = copySpatialState(*solved);
+    }
+    const auto capture = [&](const auto& items) {
+        for (const auto& item : *items) {
+            if (!item || !item->markers)
+                throw SimulationStoppingError("Missing reference geometry in ASMT input state.");
+            auto [entry, inserted] = state->references.try_emplace(item);
+            if (!inserted) throw SimulationStoppingError("Duplicate ASMT reference geometry.");
+            for (const auto& marker : *item->markers) {
+                auto curve = std::dynamic_pointer_cast<ASMTCurveMarker>(marker);
+                double parameter = curve ? curve->parameter : 0.0;
+                if (curve && kind == StateKind::InitiallyAssembled) {
+                    const auto frame = std::dynamic_pointer_cast<EndFrame>(curve->mbdObject);
+                    if (!frame || !frame->has_s() || frame->parameters().size() != 1)
+                        throw SimulationStoppingError("Missing initially assembled curve parameter.");
+                    parameter = frame->parameters().front(); // Dimensionless in both systems.
+                }
+                if (!marker || !std::isfinite(parameter) || !entry->second.emplace(marker,parameter).second)
+                    throw SimulationStoppingError("Invalid or duplicate marker in ASMT input state.");
+            }
+        }
+    };
+    capture(refPoints);
+    capture(refCurves);
+    capture(refSurfaces);
+    return state;
+}
+
+void ASMTSpatialContainer::storeInputState()
+{
+    inputState = captureState(StateKind::Input);
+}
+
+bool ASMTSpatialContainer::hasInputState() const
+{
+    return compatibleState(inputState);
+}
+
+bool ASMTSpatialContainer::hasInitiallyAssembledState() const
+{
+    return compatibleState(initiallyAssembledState);
+}
+
+bool ASMTSpatialContainer::compatibleState(const Snapshot& state) const
+{
+    if (!state || !refPoints || !refCurves || !refSurfaces ||
+        state->references.size() != refPoints->size()+refCurves->size()+refSurfaces->size())
+        return false;
+    std::set<const ASMTRefItem*> seen;
+    const auto compatible = [&](const auto& items) {
+        for (const auto& item : *items) {
+            const auto found = state->references.find(item);
+            if (!item || !seen.insert(item.get()).second || !item->markers || found == state->references.end() ||
+                found->second.size() != item->markers->size()) return false;
+            std::set<const ASMTMarker*> markers;
+            for (const auto& marker : *item->markers)
+                if (!marker || !markers.insert(marker.get()).second || !found->second.contains(marker)) return false;
+        }
+        return true;
+    };
+    return compatible(refPoints) && compatible(refCurves) && compatible(refSurfaces);
+}
+
+std::shared_ptr<PosVelAccData> ASMTSpatialContainer::prepareRestore(const Snapshot& state) const
+{
+    if (!compatibleState(state))
+        throw SimulationStoppingError("Missing or incompatible ASMT spatial state.");
+    return copySpatialState(*state->spatial);
+}
+
+void ASMTSpatialContainer::applyRestore(const Snapshot& state, const PosVelAccData& data) noexcept
+{
+    position3D = data.rFfF;
+    rotationMatrix = data.aAFf;
+    velocity3D = data.vFfF;
+    omega3D = data.omeFfF;
+    acceleration3D = data.aFfF;
+    alpha3D = data.alpFfF;
+    for (const auto& [item, markers] : state->references)
+        for (const auto& [marker, parameter] : markers)
+            if (auto curve = std::dynamic_pointer_cast<ASMTCurveMarker>(marker.lock()))
+                curve->parameter = parameter;
+}
+
 void ASMTSpatialContainer::updateFromInputState()
 {
-    setPosition3D(getPosition3D(0));
-    setRotationMatrix(getRotationMatrix(0));
-    setVelocity3D(getVelocity3D(0));
-    setOmega3D(getOmega3D(0));
-    for (auto refPoint : *refPoints)
-    {
-        refPoint->updateFromInputState();
-    }
-    for (auto curve : *refCurves) curve->updateFromInputState();
+    applyRestore(inputState, *prepareRestore(inputState));
+}
+
+void ASMTSpatialContainer::updateFromInitiallyAssembledState()
+{
+    applyRestore(initiallyAssembledState, *prepareRestore(initiallyAssembledState));
 }
 
 std::shared_ptr<StateData> ASMTSpatialContainer::dataFromMbD()

@@ -20,11 +20,15 @@ namespace MbD {
         static std::shared_ptr<GearJoint> With();
         static std::shared_ptr<GearJoint> With(const std::string& str);
         
+        void nondimensionalize(const std::shared_ptr<Units>& units) override;
         void initializeGlobally() override;
 
         double radiusI = std::numeric_limits<double>::min();
         double radiusJ = std::numeric_limits<double>::min();
         double aConstant = std::numeric_limits<double>::min();
+
+    private:
+        bool nondimensionalized = false;
     };
 }
 

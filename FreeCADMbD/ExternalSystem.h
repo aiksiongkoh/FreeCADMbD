@@ -30,6 +30,8 @@ namespace MbD {
         void initialize();
 
         void preMbDrun(std::shared_ptr<System> mbdSys);
+        void nondimensionalizeInputs(const System& model);
+        void discardFailedPreparation(const System& model);
         void updateFromMbD();
         void outputFor(AnalysisType type);
         void logString(const std::string& str);
@@ -37,11 +39,15 @@ namespace MbD {
         void runOndselPiston();
         void runPiston();
         void postMbDrun();
-        void useDynTrialStepStats(std::shared_ptr<SolverStatistics> stats);
-        void useKineTrialStepStats(std::shared_ptr<SolverStatistics> stats);
+        // The integrator retains solver coordinates. Only the progress text uses seconds.
+        void useDynTrialStepStats(std::shared_ptr<SolverStatistics> stats, double secondsPerUnit = 1.0);
+        void useKineTrialStepStats(std::shared_ptr<SolverStatistics> stats, double secondsPerUnit = 1.0);
 
-        CADSystem* cadSystem;
-        ASMTAssembly* asmtAssembly;
+        CADSystem* cadSystem = nullptr;
+        ASMTAssembly* asmtAssembly = nullptr;
+
+        // Direct createMbD() callers can build an input graph without an output target.
+        std::weak_ptr<ASMTAssembly> inputAssembly;
 
     };
 }

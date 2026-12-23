@@ -186,6 +186,30 @@ TEST(ArrayNaNContract, ValidMagnitudesAndInfinityBehaviorArePreserved)
     EXPECT_EQ(row.conditionedWithTol(1e-12)->at(1), infinity);
 }
 
+TEST(SparseElimination, RejectsEmptyDimensionsBeforeAndAfterValidSolves)
+{
+    const std::shared_ptr<MatrixSolver> solvers[] = {
+        GESpMatParPvMarko::With(), GESpMatParPvMarkoFast::With(), GESpMatParPvPrecise::With()
+    };
+    for (const auto& solver : solvers) {
+        SCOPED_TRACE(typeid(*solver).name());
+        for (bool save : {false, true}) {
+            for (auto shape : {std::pair{0u, 0u}, std::pair{0u, 1u}, std::pair{1u, 0u}}) {
+                auto empty = std::make_shared<SparseMatrix<double>>(shape.first, shape.second);
+                auto rhs = std::make_shared<FullColumn<double>>(shape.first);
+                EXPECT_THROW(solver->solvewithsaveOriginal(empty, rhs, save), SimulationStoppingError);
+            }
+            auto matrix = std::make_shared<SparseMatrix<double>>(1, 1);
+            matrix->atijput(0, 0, 2.0);
+            auto rhs = std::make_shared<FullColumn<double>>(ListD{6.0});
+            auto solution = solver->solvewithsaveOriginal(matrix, rhs, save);
+            ASSERT_NE(solution, nullptr);
+            ASSERT_EQ(solution->size(), 1u);
+            EXPECT_DOUBLE_EQ(solution->at(0), 3.0);
+        }
+    }
+}
+
 TEST(ArrayNaNContract, MarkowitzSolversReportNaNAndRecoverWithValidInput)
 {
     const std::shared_ptr<MatrixSolver> solvers[] = {

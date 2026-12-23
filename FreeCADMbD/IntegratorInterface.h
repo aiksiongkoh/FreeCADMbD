@@ -31,6 +31,9 @@ namespace MbD {
         void logString(const std::string& str) override;
         size_t orderMax() const;
         virtual void incrementTime(double tnew);
+        void advanceOutputTime();
+        virtual void validatePhysicalTimeAdvance(double start, double next) const;
+        bool hasScheduledOutput() const;
 
         void postFirstStep() override;
         virtual double suggestSmallerOrAcceptFirstStepSize(double hnew);

@@ -14,11 +14,13 @@ namespace MbD {
     class ASMTOmegaIJKi : public ASMTSymbolicFunctionIJKi
     {
         //
+    protected:
+        double characteristicScale(const std::shared_ptr<Units>& units) const override { return units->omega; }
+
     public:
         static std::shared_ptr<ASMTOmegaIJKi> With();
         std::shared_ptr<KinematicScalarIeJe> mbdClassNew() override;
         std::shared_ptr<KinematicScalarIeJe> kinematicWith(EndFrmsptr frmi, EndFrmsptr frmj, EndFrmsptr frmk, size_t axisk) override;
-        double asmtUnit() override;
 
 
     };

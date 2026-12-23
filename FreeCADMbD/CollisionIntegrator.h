@@ -19,6 +19,7 @@ namespace MbD {
         void preFirstStep() override {}
         void preStep() override {}
         void changeTime(double) override {} // Physical time is frozen.
+        void validatePhysicalTimeAdvance(double, double) const override {} // Steps advance normal impulse.
         void incrementTime(double) override {}
         void checkForOutputThrough(double) override {}
         void fillY(FColDsptr col) override;

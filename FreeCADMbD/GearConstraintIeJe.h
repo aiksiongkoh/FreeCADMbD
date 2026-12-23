@@ -16,6 +16,7 @@ namespace MbD {
     {
         //orbitIeJe orbitJeIe radiusI radiusJ 
     public:
+        PositionResidual positionResidual() const override;
         GearConstraintIeJe(EndFrmsptr frmi, EndFrmsptr frmj) : ConstraintIeJe(frmi, frmj) {}
         static std::shared_ptr<GearConstraintIeJe> With(EndFrmsptr frmi, EndFrmsptr frmj);
         void initialize() override;

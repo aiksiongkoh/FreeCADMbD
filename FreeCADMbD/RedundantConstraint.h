@@ -15,6 +15,8 @@ namespace MbD {
     {
         //
     public:
+        PositionResidual positionResidual() const override;
+        bool releasedAfterPosition = false;
         static std::shared_ptr<RedundantConstraint> With();
 
         void removeRedundantConstraints(std::shared_ptr<std::vector<size_t>> redundantEqnNos) override;

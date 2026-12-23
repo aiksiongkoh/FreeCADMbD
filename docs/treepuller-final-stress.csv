@@ -1,0 +1,17 @@
+benchmark,digits,mode,standardPeak,twoBasePeak,twoFinalPeak,checks,pass,acceptedViaCheck
+pointPendulumRevJt_XY,3,identity,4.15807139e-2,4.15807139e-2,4.15807139e-2,0,0,0
+pointPendulumRevJt_XY,3,automatic,3.96220951e-2,3.96220951e-2,3.96220951e-2,0,0,0
+pointPendulumRevJt_XY,4,identity,2.49932362e-3,2.49932362e-3,2.49932362e-3,0,0,0
+pointPendulumRevJt_XY,4,automatic,8.72622950e-4,8.72622950e-4,8.72622950e-4,0,0,0
+pointPendulumRevJt_XY,5,identity,9.63801454e-5,7.01309573e-5,7.01309573e-5,0,0,0
+pointPendulumRevJt_XY,5,automatic,3.90009122e-5,3.90009122e-5,3.90009122e-5,0,0,0
+pointPendulumRevJt_XY,6,identity,2.61093087e-6,2.85348985e-6,2.85348985e-6,0,0,0
+pointPendulumRevJt_XY,6,automatic,8.77428515e-7,stop,1.44567709e-6,11,10,10
+springdamper,3,identity,6.86301772e-4,6.86301772e-4,6.86301772e-4,0,0,0
+springdamper,3,automatic,2.54180647e-3,2.54180647e-3,2.54180647e-3,0,0,0
+springdamper,4,identity,4.19983824e-5,4.19983824e-5,4.19983824e-5,0,0,0
+springdamper,4,automatic,1.43034172e-4,1.43034172e-4,1.43034172e-4,0,0,0
+springdamper,5,identity,1.50699307e-5,6.73222319e-6,6.29695560e-6,1,1,1
+springdamper,5,automatic,6.07533073e-6,6.07533073e-6,6.07533073e-6,15,5,0
+springdamper,6,identity,stop,stop,stop,95,7,0
+springdamper,6,automatic,stop,stop,stop,89,5,0

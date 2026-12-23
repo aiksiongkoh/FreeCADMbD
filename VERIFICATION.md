@@ -389,6 +389,63 @@ quadratic Z rotation and its time derivatives.
 Verify the same typed derivative links and their reconstruction for `EndFrameqt`,
 while retaining its body-coordinate and mixed coordinate/time derivative checks.
 
+## Scalar material-rate magnitudes
+
+Verify `vIJ` and `omeIJ` through parsing, ASMT binding in m/s and rad/s, and
+force-expression dependency collection. Check analytical speed/spin magnitudes
+and first coordinate/rate derivatives by central differences, including marker
+offsets, non-normalized quaternion perturbations and shared I/J body supports.
+Check the explicit zero-magnitude derivative convention, subnormal component
+normalization, nonfinite update rejection and recovery.
+
+Instrument the owned vector at a force-expression consumer. The force-inclusive
+System traversal must update it once after endpoint caches. The shorter traversal
+excludes forces: refresh frames through that traversal, then dispatch the force
+consumer explicitly. Magnitudes must not register additional displacements;
+the force itself may already own a registered displacement.
+
+Verify absolute-value primitives at negative, zero and positive coordinates,
+including continuity, first derivatives at zero, affine live parameters,
+model time in seconds and extended arithmetic intermediates.
+
+## Arctangent integration
+
+Verify ordinary primitive values against independent numerical quadrature of
+`atan`, tiny values against its integrated Taylor expansion, and large values
+against the limiting linear coefficient. Check first/second derivatives, affine
+live parameters and mixed partials, integration constants, model time in seconds,
+piecewise boundary rebinding, and scaled arithmetic outside the scalar result
+range. Preserve finite argument checks and rejection of nonlinear substitutions.
+Check cancellation of the large leading `x*atan(x)` term against the logarithmic
+residue at exactly representable power-of-two arguments.
+
+## Arcsine and spline integration
+
+Compare arcsine areas with independent Simpson quadrature away from endpoints,
+analytic endpoint limits and the tiny-argument quadratic term. Check the finite
+first derivative at both domain endpoints and rejection outside the domain.
+For splines, use analytic linear and cubic segment areas with the actual fitted
+boundary conditions. Check knot continuity, extrapolation, signed cyclic area,
+exact endpoint distances, zero-mean periods, extreme cycle counts, and scaled
+coefficients and areas. Verify fit snapshots, affine live parameters, parser
+integration, model time in seconds and piecewise boundary copies for both functions.
+
+Check spline values near endpoints against barycentric linear references when
+interval widths or ordinate differences require a rounding residue. Include
+linear and cubic two-point fits, both signs, derivatives and primitives. Verify
+`exp(a)*exp(b)=exp(a+b)` and `b^m/b^(m-2)=b*b` with large cancelling arguments
+and exponents, including both signs and simplified expressions. Check that
+simplified unit powers still reject nonfinite live bases and retain arithmetic
+residues for finite bases.
+
+Verify large-power derivatives using the independent identity
+`f^(n)/f = m*(m-1)*...*(m-n+1)/x^n`, including orders whose subtraction from
+`m` is not representable in a double. Check spline value and derivative residues
+through surrounding arithmetic, including zero-order wrappers and both signs.
+Check natural-log derivative domains, recovery and scaled chain factors through
+several orders. Direct, wrapped and simplified reciprocals must agree at zero
+and preserve valid negative arguments and extended intermediate ranges.
+
 ## Array numerical contracts
 
 Exercise all three angle extraction entry points and quaternion extraction with

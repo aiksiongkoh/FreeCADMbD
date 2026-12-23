@@ -25,6 +25,11 @@ std::shared_ptr<Orientation> Orientation::With(const std::string& str)
     return inst;
 }
 
+std::optional<double> Orientation::characteristicAngularFrequency(const SymTime& clock) const
+{
+    return combinedFrequency(clock, {Component::Angle});
+}
+
 void Orientation::initializeGlobally()
 {
     if (constraints->empty()) {

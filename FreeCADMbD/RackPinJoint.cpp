@@ -27,6 +27,14 @@ std::shared_ptr<RackPinJoint> RackPinJoint::With(const std::string& str)
     return inst;
 }
 
+void RackPinJoint::nondimensionalize(const std::shared_ptr<Units>& units)
+{
+    if (nondimensionalized || !constraints || !constraints->empty())
+        throw SimulationStoppingError("Joint '" + name + "' must be converted once before constraint creation.");
+    pitchRadius = scaledLength(pitchRadius, units);
+    nondimensionalized = true;
+}
+
 void RackPinJoint::initializeGlobally()
 {
     if (constraints->empty())

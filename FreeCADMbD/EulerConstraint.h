@@ -19,6 +19,7 @@ namespace MbD {
     {
         //pGpE iqE 
     public:
+        PositionResidual positionResidual() const override;
         EulerConstraint() {}
         EulerConstraint(const std::string& str);
         static std::shared_ptr<EulerConstraint> With();

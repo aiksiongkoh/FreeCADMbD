@@ -10,7 +10,8 @@ collision detection, lift-off, impact, friction, or rolling-without-slip enforce
 - `ContactGeometry` is immutable and may be shared between contacts. Implement
   `dimension()` and `evaluate(parameters)` to supply positions and first through
   third parameter derivatives. Circle and ellipse profiles use unwrapped radians;
-  `LineContactGeometry` normalizes its direction and uses distance as its parameter.
+  `LineContactGeometry` accepts a pair of reference points for dimensionless
+  parameters. The legacy origin and direction constructor uses distance.
 - `EndFrames : EndFrame` represents stationary support and
   `EndFrameqs : EndFrameq` represents moving support. Each owns a
   `ContactFrameState` through `EndFrame`; that state contains geometry, parameters,
@@ -159,16 +160,40 @@ New-Item -ItemType Directory -Force build-vs/cam-contact-run | Out-Null
 Push-Location build-vs/cam-contact-run
 & "$repo/build-vs/FreeCADMbDMain/Release/FreeCADMbDMain.exe" `
   "$repo/testapp/ASMT/camfollower_contact.asmt" `
-  "$repo/testapp/ASMT/camfollower_contact_results.asmt"
+  "$repo/build-vs/cam-contact-run/camfollower_contact_results.asmt"
 Pop-Location
 ```
 
 Reference curves use the existing `RefCurve` pose and `CurveMarkers` structure.
 The geometry item is `AnalyticCircle` with `Radius`, `AnalyticEllipse` with
-`xRadius` and `yRadius`, or `AnalyticLine` with a three-component `Direction3D`.
-An analytic line passes through the reference-curve origin. Curve markers store
-`Name` and `s`; line parameters have model length units, while circle and ellipse
-parameters are radians.
+`xRadius` and `yRadius`, or `AnalyticLine` with two local reference points.
+Curve markers store `Name` and `s`. Circle and ellipse parameters are radians.
+The follower uses the following line in its reference curve's local XY plane.
+
+```text
+AnalyticLine
+	Point0
+		-1.0 0.0 0.0
+	Point1
+		1.0 0.0 0.0
+```
+
+Both points are distinct, finite positions in meters with zero local Z.
+The line is infinite. Its position is P₀ + s(P₁ − P₀), so s = 0.5 locates
+the midpoint and values outside [0.0, 1.0] extrapolate. Its derivative is
+P₁ − P₀. Only the tangent used to orient the contact frame is normalized.
+Scaling both points by 1.0/L preserves s and scales the position and
+derivative by 1.0/L. The [opt-in preparation path](MbDNondimensionalization.md#stage-83-contact-geometry-and-parameter-state)
+performs this conversion. Scheduled runs still use identity scales.
+
+In C++, select `ASMTRefCurve::Profile::TwoPointLine` and supply
+`linePoints`, or construct `LineContactGeometry` with its `Points` type.
+Existing `AnalyticLine` files with `Direction3D` retain their original
+representation on output. They use the local origin and a normalized
+direction with s in meters. The checked-in results file exercises this
+legacy format. To migrate a legacy line, choose P₀ at the local origin
+and P₁ a positive distance D along the unit direction. Divide every
+marker distance by D to obtain its dimensionless parameter.
 
 A `CVCVContact` item under `ConstraintSets/GeneralConstraintSets` stores `Name`,
 `MarkerI`, and `MarkerJ`. `ASMTCVCVContact` creates a `CVCVContact` and registers

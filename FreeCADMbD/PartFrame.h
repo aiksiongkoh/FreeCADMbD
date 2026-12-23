@@ -21,6 +21,7 @@
 
 namespace MbD {
     class Part;
+    class Units;
     class MarkerFrame;
     class EulerConstraint;
 
@@ -145,6 +146,10 @@ namespace MbD {
         FColDsptr qEddotState = std::make_shared<FullColumn<double>>(4);
         std::shared_ptr<Constraint> aGeu;
         std::shared_ptr<std::vector<std::shared_ptr<Constraint>>> aGabs;
+
+    private:
+        friend class Part;
+        void nondimensionalize(const Units& units);
     };
 }
 

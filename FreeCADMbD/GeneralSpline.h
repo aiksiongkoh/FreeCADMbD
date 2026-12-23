@@ -10,7 +10,10 @@
 
 #include "AnyGeneralSpline.h"
 #include "FullMatrix.h"
+#include "SymbolicEvaluation.h"
 #include <optional>
+
+namespace MbD::detail { class SplinePrimitive; }
 
 namespace MbD {
     class GeneralSpline : public AnyGeneralSpline
@@ -24,6 +27,7 @@ namespace MbD {
         
         double getValue() override;
         Symsptr differentiateWRTx() override;
+        Symsptr integrateWRTx() override;
         void arguments(Symsptr args) override;
         void initxdegreexsys(Symsptr arg, size_t order, std::shared_ptr<std::vector<double>> xarr, std::shared_ptr<std::vector<double>> yarr);
         void initxdegreexsys(Symsptr arg, size_t order, std::shared_ptr<std::vector<double>> xarr,
@@ -48,6 +52,17 @@ namespace MbD {
         size_t degree = SIZE_MAX, index = SIZE_MAX;
         double delta = std::numeric_limits<double>::min();
     private:
+        // Retain physical coefficient exponents and rounding residues.
+        // The public double matrix remains available for existing consumers.
+        std::vector<detail::CompensatedNumber> scaledDerivs_;
+        detail::ScaledNumber scaledDerivativeAt(size_t derivativeOrder, double arg);
+        detail::CompensatedNumber compensatedDerivativeAt(size_t derivativeOrder, double arg);
+        detail::CompensatedNumber segmentPrimitive(size_t segment, detail::CompensatedNumber displacement) const;
+        friend class detail::SplinePrimitive;
+        bool highestDerivativeIsConstant() const;
+        friend bool detail::splineDerivativeValue(const Symsptr&, detail::ScaledNumber&);
+        friend bool detail::splineValue(const Symsptr&, detail::CompensatedNumber&);
+        friend bool detail::mayJumpWith(const Symsptr&, const Symsptr&);
         std::optional<bool> cyclic_;
     };
 }

@@ -9,8 +9,14 @@
 #pragma once
 
 #include "SystemNewtonRaphson.h"
+#include "SimulationStoppingError.h"
 
 namespace MbD {
+    class PositionIterationLimit final : public SimulationStoppingError {
+    public:
+        using SimulationStoppingError::SimulationStoppingError;
+    };
+
     class PosNewtonRaphson : public SystemNewtonRaphson
     {
         //

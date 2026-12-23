@@ -27,6 +27,14 @@ std::shared_ptr<ScrewJoint> ScrewJoint::With(const std::string& str)
     return inst;
 }
 
+void ScrewJoint::nondimensionalize(const std::shared_ptr<Units>& units)
+{
+    if (nondimensionalized || !constraints || !constraints->empty())
+        throw SimulationStoppingError("Joint '" + name + "' must be converted once before constraint creation.");
+    pitch = scaledLength(pitch, units);
+    nondimensionalized = true;
+}
+
 void ScrewJoint::initializeGlobally()
 {
     if (constraints->empty())

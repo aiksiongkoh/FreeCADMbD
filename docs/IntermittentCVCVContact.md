@@ -101,7 +101,8 @@ With restitution unset, touchdown stops at the event state with a `SimulationSto
 `touchdown()` then contains the event time, relative material normal velocity
 (J minus I along I's normal), and `impactRequired`. Speeds with magnitude above
 1e-6 in solver velocity units require impact response. Near-zero speeds require
-an admissibility assessment. The diagnostic identifies which response is needed.
+an admissibility assessment. The diagnostic identifies which response is needed
+and reports the absolute event time in seconds and normal velocity in m/s.
 The velocity excludes curve-parameter rates, and no contact equations are
 reactivated or body velocities projected at the encounter.
 
@@ -127,6 +128,14 @@ through a direct constant-derivative update. This uses bracketed event location
 instead of Smalltalk's scalar Newton iteration. `collision()` reports incoming
 and outgoing normal velocities, compression and total impulses, and the number
 of accepted impulse steps.
+
+`touchdown()` and `collision()` retain solver units. For SI reporting, ask the
+contact for `touchdownSI()` or `collisionSI()` while its system is alive. Each
+returns an optional copy of the corresponding record, empty until that event
+has been recorded. Time is in seconds, signed normal velocities in m/s and
+both impulses in N·s. The impact flag and step count are unchanged. Reading
+these copies leaves the stored results and the post-impact velocities in
+solver units.
 
 Opening contact returns to the separated state. Near-zero outgoing velocity
 reactivates the four contact equations; the normal initial-condition loop checks
@@ -159,3 +168,49 @@ state restoration. Collision checks cover restitution zero through one at two
 maximum impulse steps, normal-impulse values, off-center rotation and energy
 loss, two-body momentum and elastic energy, revolute-joint impulse transmission,
 and resumed time integration following rebound.
+
+### Prescribed collision scales
+
+The `Collision.Prescribed*` tests prepare fresh SI models before initialization.
+The first three scale sets isolate time, mass and length. The last two exercise
+combined conversions above and below the identity impulse scale.
+
+| T (s) | M (kg) | L (m) | ML/T (N·s) | ML²/T (N·m·s) |
+|---:|---:|---:|---:|---:|
+| 0.5 | 1.0 | 1.0 | 2.0 | 2.0 |
+| 1.0 | 4.0 | 1.0 | 4.0 | 4.0 |
+| 1.0 | 1.0 | 2.0 | 2.0 | 4.0 |
+| 0.5 | 4.0 | 2.0 | 16.0 | 32.0 |
+| 1.5 | 0.75 | 0.6 | 0.3 | 0.18 |
+
+Each set covers six circle-plane combinations of restitution and impulse step,
+an off-center impact, two free circles, a hinged roller, detection with unset
+restitution and a falling roller that rebounds. The impulse step stays in
+solver units. Analytical references and absolute error limits stay in SI.
+The initial impacts use the existing impulse budget of 3.0e-7 N·s. For the
+falling roller the incoming speed budget of 2.0e-5 m/s propagates through
+the 2.0 kg mass and restitution of 0.5 to 6.0e-5 N·s for total impulse.
+The clock starts at 0.25 s. The rebound checks use absolute touchdown time
+and the free-flight position and velocity 0.1 s after the analytical impact.
+
+### Automatic collision scales
+
+The six `Collision.Automatic*` tests repeat the same eleven runs with
+`System::nondimensionalize()`. They use the same analytical SI references
+and acceptance limits as the prescribed tests. The expected dimensions below
+are rounded for display. The tests compute them from the SI body data.
+
+| Cases | M (kg) | L (m) | T (s) | Time source |
+|---|---:|---:|---:|---|
+| Direct, off-center and unset restitution | 2.0 | 0.866025 | 0.288675 | Initial motion |
+| Two free circles | 2.449490 | 0.782542 | 0.282436 | Gravity |
+| Hinged and falling rollers | 2.0 | 0.866025 | 0.297119 | Gravity |
+
+Each body has three principal inertias of 1.0 kg·m². Its mass distribution
+radius is the square root of half the inertia trace divided by mass. The two
+free circles use geometric means for mass and radius. Their RMS speed includes
+the initially stationary second circle, so gravity sets the shorter time scale.
+
+For both prescribed and automatic scales, the bounce must retain the installed
+units and restart exactly once at the recorded touchdown. The next output after
+the requested end time stays on the original 0.025 s grid at 0.6 s.

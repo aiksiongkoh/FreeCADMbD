@@ -16,6 +16,7 @@ namespace MbD {
     class DirectionCosineConstraintIeJe : public ConstraintIeJe
     {
     public:
+        PositionResidual positionResidual() const override;
         DirectionCosineConstraintIeJe(EndFrmsptr frmi, EndFrmsptr frmj, size_t axisi, size_t axisj) : axisI(axisi), axisJ(axisj), ConstraintIeJe(frmi, frmj) {}
         static std::shared_ptr<DirectionCosineConstraintIeJe> With(EndFrmsptr frmi, EndFrmsptr frmj, size_t axisi, size_t axisj);
 

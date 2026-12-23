@@ -19,8 +19,10 @@ namespace MbD {
         AngleJoint(const std::string& str) : JointIJ(str) {}
         static std::shared_ptr<AngleJoint> With();
         static std::shared_ptr<AngleJoint> With(const std::string& str);
+        static void validateAngle(double radians, const std::string& jointName);
 
         void initializeGlobally() override;
+        void postInput() override;
 
         double theIzJz = 0.0;
     };

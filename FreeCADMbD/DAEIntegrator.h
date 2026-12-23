@@ -40,6 +40,11 @@ namespace MbD {
         double suggestSmallerOrAcceptFirstStepSize(double hnew) override;
         virtual FColDsptr integrationRelativeTolerance();
         virtual FColDsptr integrationAbsoluteTolerance();
+        // Return true only on the transition that requires rescoring this trial.
+        virtual bool activateIntegrationRoundoffAllowance();
+        virtual FColDsptr effectiveIntegrationAbsoluteTolerance(
+            const FColDsptr& absolute, const FColDsptr& relative,
+            const FColDsptr& reference, double derivativeCoefficient) const;
         virtual FColDsptr correctorRelativeTolerance();
         virtual FColDsptr correctorAbsoluteTolerance();
         void y(FColDsptr col) override;

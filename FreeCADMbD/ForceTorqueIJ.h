@@ -17,6 +17,7 @@
 namespace MbD
 {
     class EndFrame;
+    class Units;
 
     class ForceTorqueIJ : public ForceTorqueItem
     {
@@ -26,6 +27,7 @@ namespace MbD
         ForceTorqueIJ(EndFrmsptr frmi, EndFrmsptr frmj) : eFrmI(frmi), eFrmJ(frmj), ForceTorqueItem() {}
         ForceTorqueIJ(EndFrmsptr frmi, EndFrmsptr frmj, EndFrmsptr frmk) : eFrmI(frmi), eFrmJ(frmj), ForceTorqueItem() {}
 
+        void nondimensionalize(const std::shared_ptr<Units>& units);
         void simUpdateAll() override;
         void fillAccICIterError(FColDsptr col) override;
         void fillAccICIterJacob(SpMatDsptr mat) override;

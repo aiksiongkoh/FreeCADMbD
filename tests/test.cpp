@@ -10,16 +10,27 @@
 #include <sstream>
 #include <CADSystem.h>
 #include <ASMTAssembly.h>
+#include <SimulationStoppingError.h>
+#include <functional>
 #include <ASMTPart.h>
 #include <ASMTMarker.h>
+#include <ASMTCurveMarker.h>
+#include <ASMTIntermittentCurveCurveContact.h>
 #include <ASMTPrincipalMassMarker.h>
 #include <ASMTConstantGravity.h>
 #include <ASMTTime.h>
 #include <ASMTRefPoint.h>
 #include <ASMTJoint.h>
+#include <ASMTAngleJoint.h>
+#include <ASMTParallelAxesJoint.h>
+#include <AngleJoint.h>
 #include <ASMTMotion.h>
 #include <ASMTRotationLimit.h>
 #include <ASMTTranslationLimit.h>
+#include <RotationLimitIJ.h>
+#include <TranslationLimitIJ.h>
+#include <Constraint.h>
+#include <System.h>
 #include <ASMTRevoluteJoint.h>
 #include <ASMTRotationalMotion.h>
 #include <ASMTForceTorqueInLine.h>
@@ -29,6 +40,7 @@
 #include <MBDynRodJoint.h>
 #include <ForceTorqueData.h>
 #include <PosVelAccData.h>
+#include <ASMTCVCVContact.h>
 #include <GESpMatParPvPrecise.h>
 #include <MomentOfInertiaSolver.h>
 #include <BasicUserFunction.h>
@@ -38,6 +50,7 @@
 #include <BasicDAEIntegrator.h>
 #include <DynIntegrator.h>
 #include <SystemSolver.h>
+#include <SolverStatistics.h>
 #include <ForceTorqueIJ.h>
 #include <JointIJ.h>
 #include <ASMTRefItem.h>
@@ -171,6 +184,8 @@ namespace
             ExactPendulum exact(theta0, pxy->omega3D->at(2), std::sqrt(-xy->constantGravity->g->at(1) / length));
             xy->runDYNAMIC();
             other->runDYNAMIC();
+            ASSERT_TRUE(xy->simulationSucceeded()) << xy->simulationErrorMessage();
+            ASSERT_TRUE(other->simulationSucceeded()) << other->simulationErrorMessage();
             const size_t n = static_cast<size_t>((xy->simulationParameters->tend - xy->simulationParameters->tstart) / xy->simulationParameters->hout) + 2;
             ASSERT_EQ(n, xy->times->size());
             ASSERT_EQ(n, other->times->size());
@@ -292,16 +307,929 @@ TEST(SymbolicSimplification, RetainedVariablesAreEvaluatedOnlyWhenRequested)
     EXPECT_DOUBLE_EQ(product->getValue(), 15);
 }
 
-TEST(FreeCADMbD, simplePendulumXY)
+TEST(StepSizeLimits, RejectsNonfiniteNegativeZeroMaximumAndReversedBounds)
 {
-    ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/simplePendulumXYa.asmt");
-    EXPECT_TRUE(true);
+    auto solver = SystemSolver::With();
+    const double inf = std::numeric_limits<double>::infinity();
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    for (double value : {-0.1, -inf, inf, nan})
+    {
+        solver->hmin = value;
+        solver->hmax = 1.0;
+        EXPECT_THROW(solver->validateStepSizeLimits(), SimulationStoppingError);
+        solver->hmin = 0.0;
+        solver->hmax = value;
+        EXPECT_THROW(solver->validateStepSizeLimits(), SimulationStoppingError);
+    }
+    solver->hmax = 0.0;
+    EXPECT_THROW(solver->validateStepSizeLimits(), SimulationStoppingError);
+    solver->hmax = 0.01;
+    solver->hmin = std::nextafter(solver->hmax, inf);
+    EXPECT_THROW(solver->validateStepSizeLimits(), SimulationStoppingError);
 }
 
-TEST(FreeCADMbD, comparePistonKineDynXY)
+TEST(StepSizeLimits, AllowsZeroMinimumEqualBoundsAndIndependentOutputSpacing)
 {
-    for (int idigit = 4; idigit <= 8; idigit++)
+    auto solver = SystemSolver::With();
+    solver->hmax = 0.01;
+    for (double end : {1.0, -1.0})
     {
+        solver->tend = end;
+        for (double interval : {0.005, 0.04})
+        {
+            solver->hout = interval;
+            solver->hmin = 0.0;
+            EXPECT_NO_THROW(solver->validateStepSizeLimits());
+            solver->hmin = solver->hmax;
+            EXPECT_NO_THROW(solver->validateStepSizeLimits());
+        }
+    }
+}
+
+TEST(ProgressSeconds, SignedTrialTimesUseTheClockScaleWithoutChangingStatistics)
+{
+    auto model = System::With();
+    auto solver = model->systemSolver;
+    solver->tstart = solver->tend = 2.0;
+    solver->translationLimit = 5.0;
+    solver->rotationLimit = 0.25;
+    model->nondimensionalize(Units(0.25, 4.0, 2.0, 1.0));
+    auto stats = SolverStatistics::With();
+    stats->istep = 7;
+    stats->t = 4.0; // The trial starts at 1.0 s, distinct from the live clock.
+    stats->h = -0.5;
+    stats->order = 3;
+    stats->corIterNo = 1;
+    stats->truncError = 0.125;
+    std::ostringstream output;
+    {
+        CoutRedirect capture(output);
+        solver->useDynTrialStepStats(stats);
+        solver->useKineTrialStepStats(stats);
+    }
+    EXPECT_EQ("7 t=1.0 s o=3 h=-0.125 s it=2 e=0.125\n"
+              "7 t=1.0 s h=-0.125 s\n", output.str());
+    EXPECT_EQ(4.0, stats->t);
+    EXPECT_EQ(-0.5, stats->h);
+    EXPECT_EQ(0.125, stats->truncError);
+    EXPECT_EQ(8.0, model->mbdTimeValue());
+}
+
+TEST(ProgressSeconds, ScheduledKinematicAndQuasiStaticStepsShowOnlyPhysicalTimes)
+{
+    for (auto analysis : {ScheduledAnalysis::Kinematic, ScheduledAnalysis::QuasiStatic})
+        for (auto mode : {ScalingMode::Identity, ScalingMode::Automatic}) {
+            SCOPED_TRACE(testing::Message() << "analysis " << static_cast<int>(analysis)
+                                            << " mode " << static_cast<int>(mode));
+            auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/pistonKineXY.asmt");
+            assembly->simulationParameters->tend = 0.12;
+            assembly->simulationParameters->seterrorTol(1.0e-12);
+            std::ostringstream output;
+            {
+                CoutRedirect capture(output);
+                assembly->runScheduled(analysis, mode);
+            }
+            ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+            std::istringstream lines(output.str());
+            std::string line;
+            size_t checked = 0;
+            while (std::getline(lines, line)) {
+                const auto time = line.find(" t=");
+                if (time == std::string::npos) continue;
+                const auto step = line.find(" s h=");
+                ASSERT_NE(std::string::npos, step) << line;
+                EXPECT_TRUE(line.ends_with(" s")) << line;
+                EXPECT_NEAR(0.04*checked, std::stod(line.substr(time+3)), 1.0e-14);
+                EXPECT_NEAR(0.04, std::stod(line.substr(step+5)), 1.0e-14);
+                ++checked;
+            }
+            EXPECT_GE(checked, 3u);
+        }
+}
+
+TEST(StepSizeLimits, RejectsBeforeOutputAndRecoversWithZeroMinimum)
+{
+    auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/piston.asmt");
+    auto parameters = assembly->simulationParameters;
+    parameters->hmin = 0.02;
+    parameters->hmax = 0.01;
+    for (auto run : {&ASMTAssembly::runDYNAMIC, &ASMTAssembly::runKINEMATIC,
+                     &ASMTAssembly::runQUASISTATIC})
+    {
+        std::invoke(run, assembly);
+        ASSERT_TRUE(assembly->simulationFailed());
+        EXPECT_NE(std::string::npos, assembly->simulationErrorMessage().find("hmin"));
+        EXPECT_NE(std::string::npos, assembly->simulationErrorMessage().find("hmax"));
+        EXPECT_TRUE(assembly->times->empty());
+    }
+    parameters->hmin = 0.0;
+    parameters->hout = 0.04;
+    parameters->tend = 0.08;
+    assembly->runDYNAMIC();
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    ASSERT_EQ(4u, assembly->times->size());
+    EXPECT_NEAR(0.08, assembly->times->back(), 1.0e-12);
+}
+
+TEST(StepSizeLimits, PreservesDynamicStartupPolicy)
+{
+    // Dynamic startup uses the domain suggestions without the regular step bounds.
+    auto system = System::With();
+    auto dynamics = DynIntegrator::With();
+    dynamics->setSystem(system->systemSolver.get());
+    dynamics->hmin = 0.01;
+    dynamics->hmax = 0.1;
+    EXPECT_DOUBLE_EQ(0.001, dynamics->suggestSmallerOrAcceptFirstStepSize(0.001));
+    EXPECT_DOUBLE_EQ(0.2, dynamics->suggestSmallerOrAcceptFirstStepSize(0.2));
+}
+
+TEST(StepSizeLimits, NoIntegrationBoundsRequiredForInitialConditionsOrDragging)
+{
+    auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/piston.asmt");
+    assembly->simulationParameters->tend = assembly->simulationParameters->tstart;
+    assembly->simulationParameters->hmax = 0.0;
+    assembly->runDYNAMIC();
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    EXPECT_EQ(2u, assembly->times->size());
+
+    auto drag = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/runPreDragBackhoe1.asmt");
+    drag->simulationParameters->hmax = 0.0;
+    drag->runPreDrag();
+    EXPECT_TRUE(drag->simulationSucceeded()) << drag->simulationErrorMessage();
+}
+
+TEST(SimulationTimes, RejectsInvalidSchedulesBeforeOutputAndAllowsInitialConditionsOnly)
+{
+    auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/piston.asmt");
+    auto parameters = assembly->simulationParameters;
+    parameters->hout = 0.0;
+    for (auto run : {&ASMTAssembly::runDYNAMIC, &ASMTAssembly::runKINEMATIC,
+                     &ASMTAssembly::runQUASISTATIC})
+    {
+        std::invoke(run, assembly);
+        ASSERT_TRUE(assembly->simulationFailed());
+        EXPECT_NE(std::string::npos, assembly->simulationErrorMessage().find("hout"));
+        EXPECT_TRUE(assembly->times->empty());
+    }
+    parameters->tend = parameters->tstart;
+    assembly->runDYNAMIC();
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    ASSERT_EQ(2u, assembly->times->size());
+    EXPECT_DOUBLE_EQ(parameters->tstart, assembly->times->back());
+
+    auto drag = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/runPreDragBackhoe1.asmt");
+    drag->simulationParameters->hout = 0.0;
+    drag->runPreDrag();
+    EXPECT_TRUE(drag->simulationSucceeded()) << drag->simulationErrorMessage();
+}
+
+TEST(SimulationTimes, RejectsNonfiniteTimesInvalidIntervalsAndUnrepresentableFirstOutput)
+{
+    auto solver = SystemSolver::With();
+    const double inf = std::numeric_limits<double>::infinity();
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double largest = std::numeric_limits<double>::max();
+    for (double value : {inf, -inf, nan})
+    {
+        solver->tstart = value;
+        EXPECT_THROW(solver->validateSimulationTimes(), SimulationStoppingError);
+        solver->tstart = 0.0;
+        solver->tend = value;
+        EXPECT_THROW(solver->validateSimulationTimes(), SimulationStoppingError);
+        solver->tend = 1.0;
+    }
+    for (double interval : {0.0, -0.1, inf, -inf, nan})
+    {
+        solver->hout = interval;
+        EXPECT_THROW(solver->validateSimulationTimes(), SimulationStoppingError);
+    }
+    for (double direction : {1.0, -1.0})
+    {
+        solver->tstart = direction * 1000.0;
+        solver->tend = direction * 1001.0;
+        solver->hout = 1.0e-14;
+        EXPECT_THROW(solver->validateSimulationTimes(), SimulationStoppingError);
+        solver->tstart = direction * (largest / 2.0);
+        solver->tend = direction * largest;
+        solver->hout = largest;
+        EXPECT_THROW(solver->validateSimulationTimes(), SimulationStoppingError);
+    }
+}
+
+TEST(SimulationTimes, OutputAdvancesInBothDirectionsUntilRoundingPreventsProgress)
+{
+    for (double direction : {1.0, -1.0})
+    {
+        auto solver = SystemSolver::With();
+        solver->tstart = 0.0;
+        solver->hout = 1.0e-17;
+        solver->tend = direction * solver->hout;
+        ASSERT_NO_THROW(solver->validateSimulationTimes());
+        solver->initializeLocally();
+        auto output = DynIntegrator::With();
+        output->setSystem(solver.get());
+        output->IntegratorInterface::initializeGlobally();
+        EXPECT_TRUE(output->hasScheduledOutput());
+        EXPECT_DOUBLE_EQ(solver->tend, output->tout);
+        output->advanceOutputTime();
+        EXPECT_DOUBLE_EQ(direction * 2.0e-17, output->tout);
+        EXPECT_FALSE(output->hasScheduledOutput());
+
+        output->tout = direction * 9007199254740991.0;
+        output->hout = 1.0;
+        output->advanceOutputTime();
+        EXPECT_EQ(direction * 9007199254740992.0, output->tout);
+        EXPECT_THROW(output->advanceOutputTime(), SimulationStoppingError);
+        EXPECT_EQ(direction * 9007199254740992.0, output->tout);
+        output->hout = 2.0;
+        output->advanceOutputTime();
+        EXPECT_EQ(direction * 9007199254740994.0, output->tout);
+        output->hout = std::numeric_limits<double>::max();
+        output->tout = direction * output->hout;
+        EXPECT_THROW(output->advanceOutputTime(), SimulationStoppingError);
+        EXPECT_EQ(direction * output->hout, output->tout);
+    }
+}
+
+TEST(SimulationTimes, RejectedStepsAndRetriesPreserveHistory)
+{
+    auto step = BasicDAEIntegrator::With();
+    step->t = 1000.0;
+    step->tnew = 1000.25;
+    step->h = 0.25;
+    step->order = 1;
+    step->orderNew = 2;
+    step->tpast->push_back(step->t);
+    const auto history = *step->tpast;
+    for (double h : {0.0, -0.25, 1.0e-14, std::numeric_limits<double>::infinity(),
+                     std::numeric_limits<double>::quiet_NaN()})
+    {
+        step->hnew = h;
+        EXPECT_THROW(step->incrementTime(), SimulationStoppingError);
+        EXPECT_THROW(step->changeTime(), SimulationStoppingError);
+        EXPECT_EQ(history, *step->tpast);
+        EXPECT_EQ(0u, step->istep);
+        EXPECT_EQ(1u, step->order);
+        EXPECT_DOUBLE_EQ(0.25, step->h);
+        EXPECT_DOUBLE_EQ(1000.25, step->tnew);
+        EXPECT_TRUE(step->ypast->empty());
+    }
+}
+
+TEST(SimulationTimes, KinematicsUsesPositiveIntervalsForwardAndBackward)
+{
+    for (double direction : {1.0, -1.0})
+    {
+        auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/piston.asmt");
+        assembly->simulationParameters->tstart = 0.0;
+        assembly->simulationParameters->tend = direction * 0.25;
+        assembly->simulationParameters->hout = 0.125;
+        assembly->runKINEMATIC();
+        ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+        ASSERT_EQ(4u, assembly->times->size());
+        EXPECT_DOUBLE_EQ(direction * 0.125, assembly->times->at(2));
+        EXPECT_DOUBLE_EQ(direction * 0.25, assembly->times->at(3));
+    }
+}
+
+TEST(ASMTInputState, ExactIndependentCopiesWithoutSolverOrHistories)
+{
+    auto assembly = ASMTAssembly::With();
+    auto part = ASMTPart::With();
+    assembly->addPart(part);
+    EXPECT_FALSE(assembly->hasInputState());
+    EXPECT_THROW(assembly->updateFromInputState(), SimulationStoppingError);
+    const auto clock = assembly->asmtTime;
+    clock->setValue(1.25);
+    assembly->setPosition3D(7.0, 8.0, 9.0);
+    part->setPosition3D(0.1, 0.2, 0.3);
+    part->setRotationMatrix(0.6, -0.8, 0.0, 0.8, 0.6, 0.0, 0.0, 0.0, 1.0);
+    part->setVelocity3D(4.0, -5.0, 6.0);
+    part->setOmega3D(0.5, 0.25, -0.125);
+    part->acceleration3D->at(1) = -9.81;
+    part->alpha3D->at(0) = -3.0;
+    assembly->storeInputState();
+    ASSERT_TRUE(assembly->hasInputState());
+    ASSERT_TRUE(part->hasInputState());
+    part->principalMassMarker->mass = 8.0;
+    assembly->simulationParameters->tstart = 2.5;
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        assembly->clearSimulationResults();
+        assembly->position3D->at(0) = 19.0;
+        clock->setValue(5.0);
+        part->position3D->at(1) = 7.0;
+        part->rotationMatrix->at(0)->at(1) = 0.0;
+        part->velocity3D->at(1) = 0.0;
+        part->omega3D->at(2) = 0.0;
+        part->acceleration3D->at(1) = 0.0;
+        part->alpha3D->at(0) = 0.0;
+        assembly->updateFromInputState();
+        EXPECT_EQ(clock, assembly->asmtTime);
+        EXPECT_EQ(1.25, clock->getValue());
+        EXPECT_EQ(7.0, assembly->position3D->at(0));
+        EXPECT_EQ(0.2, part->position3D->at(1));
+        EXPECT_EQ(-0.8, part->rotationMatrix->at(0)->at(1));
+        EXPECT_EQ(-5.0, part->velocity3D->at(1));
+        EXPECT_EQ(-0.125, part->omega3D->at(2));
+        EXPECT_EQ(-9.81, part->acceleration3D->at(1));
+        EXPECT_EQ(-3.0, part->alpha3D->at(0));
+        EXPECT_EQ(8.0, part->principalMassMarker->mass);
+        EXPECT_EQ(2.5, assembly->simulationParameters->tstart);
+        EXPECT_FALSE(assembly->mbdSystem);
+        EXPECT_TRUE(assembly->times->empty());
+    }
+}
+
+TEST(ASMTInputState, FailedCaptureAndIncompatibleRestoreAreAtomic)
+{
+    auto assembly = ASMTAssembly::With();
+    auto first = ASMTPart::With(), second = ASMTPart::With();
+    assembly->addPart(first);
+    assembly->addPart(second);
+    first->setPosition3D(1.0,0.0,0.0);
+    second->setPosition3D(2.0,0.0,0.0);
+    assembly->storeInputState();
+    first->position3D->at(0) = 4.0;
+    second->velocity3D->at(1) = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_THROW(assembly->storeInputState(), SimulationStoppingError);
+    assembly->parts->back() = ASMTPart::With();
+    assembly->asmtTime->setValue(8.0);
+    EXPECT_FALSE(assembly->hasInputState());
+    EXPECT_THROW(assembly->updateFromInputState(), SimulationStoppingError);
+    EXPECT_EQ(4.0, first->position3D->at(0));
+    EXPECT_EQ(8.0, assembly->asmtTime->getValue());
+    assembly->parts->back() = second;
+    std::swap(assembly->parts->front(),assembly->parts->back());
+    ASSERT_TRUE(assembly->hasInputState());
+    assembly->updateFromInputState();
+    EXPECT_EQ(1.0, first->position3D->at(0));
+    EXPECT_EQ(2.0, second->position3D->at(0));
+    EXPECT_EQ(0.0, second->velocity3D->at(1));
+    first->storeInputState();
+    EXPECT_FALSE(assembly->hasInputState());
+}
+
+TEST(ASMTInputState, RestoresCurveParametersAndEngagementButKeepsRestitutionEdits)
+{
+    auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH)+"/ASMT/camfollower_spline.asmt");
+    auto contact = std::dynamic_pointer_cast<ASMTIntermittentCurveCurveContact>(assembly->constraintSets->front());
+    ASSERT_TRUE(contact);
+    auto marker = std::dynamic_pointer_cast<ASMTCurveMarker>(contact->markerI);
+    ASSERT_TRUE(marker);
+    const double initial = marker->parameter;
+    assembly->storeInputState();
+    marker->parameter += 0.5;
+    contact->initiallyInContact(false);
+    contact->coefficientOfRestitution(0.75);
+    std::swap(contact->markerI,contact->markerJ);
+    EXPECT_THROW(assembly->updateFromInputState(), SimulationStoppingError);
+    EXPECT_FALSE(contact->initiallyInContact());
+    EXPECT_EQ(initial+0.5, marker->parameter);
+    std::swap(contact->markerI,contact->markerJ);
+    assembly->updateFromInputState();
+    EXPECT_TRUE(contact->initiallyInContact());
+    EXPECT_EQ(initial, marker->parameter);
+    EXPECT_EQ(0.75, contact->coefficientOfRestitution().value());
+}
+
+TEST(ASMTInputState, ExplicitRestoreReproducesSIInputAcrossScalingModes)
+{
+    auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH)+"/ASMT/springdamper.asmt");
+    const auto part = assembly->parts->front();
+    const auto saved = *assembly->itimes;
+    const double height = part->position3D->at(1), speed = part->velocity3D->at(1);
+    assembly->simulationParameters->tend = 0.12;
+    std::ostringstream log;
+    CoutRedirect capture(log);
+    for (auto mode : {ScalingMode::Automatic, ScalingMode::Identity}) {
+        assembly->runScheduled(ScheduledAnalysis::Dynamic, mode);
+        ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+        ASSERT_TRUE(assembly->hasInputState());
+        EXPECT_NE(height, part->position3D->at(1));
+        const auto times = *assembly->times;
+        const auto solution = *part->ys;
+        assembly->updateFromInputState();
+        EXPECT_EQ(height, part->position3D->at(1));
+        EXPECT_EQ(speed, part->velocity3D->at(1));
+        EXPECT_EQ(times, *assembly->times);
+        EXPECT_EQ(solution, *part->ys);
+        EXPECT_EQ(saved, *assembly->itimes);
+    }
+    part->velocity3D->at(1) = -2.0;
+    assembly->runDYNAMIC();
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    assembly->updateFromInputState();
+    EXPECT_EQ(-2.0, part->velocity3D->at(1));
+}
+
+TEST(ASMTInputState, FailedAutomaticPreparationLeavesInputAvailableWithoutMbD)
+{
+    auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH)+"/ASMT/pistonKineXY.asmt");
+    const auto part = assembly->parts->front();
+    const double x = part->position3D->at(0);
+    assembly->simulationParameters->translationLimit = 0.0;
+    assembly->runScheduled(ScheduledAnalysis::Kinematic, ScalingMode::Automatic);
+    ASSERT_TRUE(assembly->simulationFailed());
+    ASSERT_FALSE(assembly->mbdSystem);
+    ASSERT_TRUE(assembly->hasInputState());
+    part->position3D->at(0) = x + 1.0;
+    assembly->updateFromInputState();
+    EXPECT_EQ(x, part->position3D->at(0));
+    EXPECT_TRUE(assembly->simulationFailed());
+    EXPECT_TRUE(assembly->times->empty());
+}
+
+TEST(ASMTInitiallyAssembledState, DynamicSolutionIsIndependentOfInputHistoryAndSolver)
+{
+    std::ostringstream log;
+    CoutRedirect capture(log);
+    for (auto mode : {ScalingMode::Identity, ScalingMode::Automatic}) {
+        auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH)+"/ASMT/springdamper.asmt");
+        auto part = assembly->parts->front();
+        assembly->simulationParameters->tend = 0.12;
+        assembly->asmtTime->setValue(1.25);
+        part->acceleration3D->at(1) = 55.0;
+        EXPECT_FALSE(assembly->hasInitiallyAssembledState());
+        assembly->runScheduled(ScheduledAnalysis::Dynamic, mode);
+        ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+        ASSERT_TRUE(assembly->hasInitiallyAssembledState());
+        ASSERT_TRUE(part->hasInitiallyAssembledState());
+        constexpr double height = 0.72970303805189;
+        constexpr double acceleration = (100.0*(1.0-height) + 10.0*3.0)/2.7553207130286 - 9.81;
+        const auto times = *assembly->times;
+        const auto heights = *part->ys;
+        EXPECT_NE(height, heights.back());
+        std::dynamic_pointer_cast<PosVelAccData>(part->dataSeries->at(1))->rFfF->at(1) = 7.0;
+        assembly->updateFromInitiallyAssembledState();
+        EXPECT_EQ(times, *assembly->times);
+        EXPECT_EQ(heights, *part->ys);
+        assembly->clearSimulationResults();
+        assembly->deleteMbD();
+        assembly->mbdSystem.reset();
+        for (int i = 0; i < 2; ++i) {
+            assembly->updateFromInputState();
+            EXPECT_EQ(1.25, assembly->asmtTime->getValue());
+            EXPECT_EQ(55.0, part->acceleration3D->at(1));
+            assembly->updateFromInitiallyAssembledState();
+            EXPECT_EQ(0.0, assembly->asmtTime->getValue());
+            EXPECT_NEAR(height, part->position3D->at(1), 1.0e-10);
+            EXPECT_NEAR(-3.0, part->velocity3D->at(1), 1.0e-10);
+            EXPECT_NEAR(acceleration, part->acceleration3D->at(1), 1.0e-8);
+            part->position3D->at(1) = 8.0;
+        }
+    }
+}
+
+TEST(ASMTInitiallyAssembledState, QuasiStaticCapturesFirstEquilibrium)
+{
+    std::ostringstream log;
+    CoutRedirect capture(log);
+    auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH)+"/ASMT/springsStatic.asmt");
+    assembly->simulationParameters->tend = 0.0;
+    assembly->simulationParameters->seterrorTol(1.0e-12);
+    for (auto& part : *assembly->parts) part->position3D->at(1) += 0.05;
+    assembly->runScheduled(ScheduledAnalysis::QuasiStatic, ScalingMode::Automatic);
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    const auto slider = assembly->parts->front();
+    constexpr double equilibrium = 1.0 - 2.7553207130286*9.81/100.0;
+    assembly->updateFromInputState();
+    EXPECT_GT(std::abs(slider->position3D->at(1) - equilibrium), 1.0e-3);
+    assembly->updateFromInitiallyAssembledState();
+    EXPECT_NEAR(equilibrium, slider->position3D->at(1), 1.0e-9);
+}
+
+TEST(ASMTInitiallyAssembledState, LaterStopPreservesInitialSolutionAndFailedSetupClearsIt)
+{
+    class StoppingAssembly final : public ASMTAssembly
+    {
+    public:
+        void updateFromMbD() override
+        {
+            ASMTAssembly::updateFromMbD();
+            if (times->size() == 3) throw SimulationStoppingError("Stopped after first step");
+        }
+    };
+    std::ostringstream log;
+    CoutRedirect capture(log);
+    auto assembly = std::make_shared<StoppingAssembly>();
+    assembly->initialize();
+    auto lines = ASMTAssembly::linesFromFile(std::string(TEST_DATA_PATH)+"/ASMT/pistonKineXY.asmt");
+    assembly->readStringNoSpacesOffTopEqualOrThrow(lines, "Assembly");
+    assembly->parseASMT(lines);
+    assembly->simulationParameters->seterrorTol(1.0e-12);
+    assembly->runScheduled(ScheduledAnalysis::Kinematic, ScalingMode::Automatic);
+    ASSERT_EQ("Stopped after first step", assembly->simulationErrorMessage());
+    const auto slider = assembly->partNamed("/Assembly1/Part3");
+    ASSERT_TRUE(slider);
+    assembly->updateFromInitiallyAssembledState();
+    EXPECT_TRUE(assembly->simulationFailed());
+    EXPECT_NEAR(std::sqrt(1.3*1.3 - 0.8*0.8), slider->position3D->at(1), 1.0e-7);
+    EXPECT_NEAR(0.8*2.0*std::acos(-1.0), slider->velocity3D->at(1), 1.0e-6);
+    assembly->simulationParameters->translationLimit = 0.0;
+    assembly->runScheduled(ScheduledAnalysis::Kinematic, ScalingMode::Automatic);
+    ASSERT_TRUE(assembly->simulationFailed());
+    EXPECT_TRUE(assembly->hasInputState());
+    EXPECT_FALSE(assembly->hasInitiallyAssembledState());
+    EXPECT_FALSE(slider->hasInitiallyAssembledState());
+    EXPECT_THROW(assembly->updateFromInitiallyAssembledState(), SimulationStoppingError);
+}
+
+TEST(ASMTInitiallyAssembledState, InitialImpactRestoresSolvedEngagementAndCurveParameter)
+{
+    std::ostringstream log;
+    CoutRedirect capture(log);
+    auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH)+"/ASMT/camfollower_contact.asmt");
+    auto maintained = std::dynamic_pointer_cast<ASMTCVCVContact>(assembly->constraintSets->back());
+    ASSERT_TRUE(maintained);
+    auto contact = ASMTIntermittentCurveCurveContact::With();
+    contact->name = "IntermittentContact";
+    contact->owner = assembly.get();
+    contact->setMarkerI(maintained->markerI);
+    contact->setMarkerJ(maintained->markerJ);
+    contact->initiallyInContact(false);
+    contact->coefficientOfRestitution(0.0);
+    assembly->constraintSets->back() = contact;
+    auto marker = std::dynamic_pointer_cast<ASMTCurveMarker>(contact->markerI);
+    ASSERT_TRUE(marker);
+    marker->parameter += 0.001;
+    const double inputParameter = marker->parameter;
+    auto follower = assembly->partNamed("/CamFollower/Follower");
+    follower->setPosition3D(0.0, 0.5, 0.0);
+    follower->setVelocity3D(0.0, -3.0, 0.0);
+    assembly->simulationParameters->tend = 0.02;
+    assembly->simulationParameters->hout = 0.01;
+    assembly->runScheduled(ScheduledAnalysis::Dynamic, ScalingMode::Automatic);
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    assembly->updateFromInputState();
+    EXPECT_FALSE(contact->initiallyInContact());
+    EXPECT_EQ(inputParameter, marker->parameter);
+    EXPECT_EQ(-3.0, follower->velocity3D->at(1));
+    assembly->updateFromInitiallyAssembledState();
+    EXPECT_TRUE(contact->initiallyInContact());
+    EXPECT_NEAR(0.5*std::acos(-1.0), marker->parameter, 1.0e-7);
+    EXPECT_NEAR(0.0, follower->velocity3D->at(1), 1.0e-7);
+}
+
+TEST(ASMTScheduledStart, PreviousInputReplaysAcrossModesAndDoesNotBecomeTheDefault)
+{
+    using Start = ASMTAssembly::StartState;
+    std::ostringstream log;
+    CoutRedirect capture(log);
+    auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH)+"/ASMT/springdamper.asmt");
+    auto part = assembly->parts->front();
+    assembly->simulationParameters->tend = 0.12;
+    assembly->runScheduled(ScheduledAnalysis::Dynamic, ScalingMode::Identity, Start::Current);
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    const auto first = assembly->mbdSystem;
+    part->velocity3D->at(1) = -2.0;
+    assembly->simulationParameters->tend = 0.06;
+    assembly->runScheduled(ScheduledAnalysis::Dynamic, ScalingMode::Automatic, Start::PreviousInput);
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    EXPECT_NE(first, assembly->mbdSystem);
+    EXPECT_NEAR(0.06, assembly->times->back(), 1.0e-12);
+    EXPECT_NEAR(0.72970303805189, part->ys->at(1), 1.0e-10);
+    EXPECT_NEAR(-3.0, part->vys->at(1), 1.0e-10);
+    part->velocity3D->at(1) = -2.0;
+    assembly->runScheduled(ScheduledAnalysis::Dynamic, ScalingMode::Identity);
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    EXPECT_NEAR(-2.0, part->vys->at(1), 1.0e-10);
+}
+
+TEST(ASMTScheduledStart, InitiallyAssembledEquilibriumBecomesTheNewInput)
+{
+    using Start = ASMTAssembly::StartState;
+    std::ostringstream log;
+    CoutRedirect capture(log);
+    auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH)+"/ASMT/springsStatic.asmt");
+    assembly->simulationParameters->tend = 0.0;
+    assembly->simulationParameters->seterrorTol(1.0e-12);
+    for (auto& part : *assembly->parts) part->position3D->at(1) += 0.05;
+    assembly->runQUASISTATIC();
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    auto slider = assembly->parts->front();
+    constexpr double equilibrium = 1.0 - 2.7553207130286*9.81/100.0;
+    assembly->updateFromInputState();
+    EXPECT_GT(std::abs(slider->position3D->at(1) - equilibrium), 1.0e-3);
+    assembly->runScheduled(ScheduledAnalysis::QuasiStatic, ScalingMode::Automatic, Start::InitiallyAssembled);
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    EXPECT_NEAR(equilibrium, slider->ys->at(0), 1.0e-9);
+    slider->position3D->at(1) = 8.0;
+    assembly->updateFromInputState();
+    EXPECT_NEAR(equilibrium, slider->position3D->at(1), 1.0e-9);
+}
+
+TEST(ASMTScheduledStart, RejectedSelectionPreservesStateResultsAndGraphForRetry)
+{
+    using Start = ASMTAssembly::StartState;
+    std::ostringstream log;
+    CoutRedirect capture(log);
+    auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH)+"/ASMT/pistonKineXY.asmt");
+    const auto run = [&](Start start) {
+        assembly->runScheduled(ScheduledAnalysis::Kinematic, ScalingMode::Automatic, start);
+    };
+    for (auto start : {Start::PreviousInput, Start::InitiallyAssembled}) {
+        run(start);
+        ASSERT_TRUE(assembly->simulationFailed());
+        EXPECT_FALSE(assembly->simulationErrorMessage().empty());
+        EXPECT_FALSE(assembly->mbdSystem);
+        EXPECT_FALSE(assembly->hasInputState());
+    }
+    assembly->simulationParameters->seterrorTol(1.0e-12);
+    run(Start::Current);
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    const auto graph = assembly->mbdSystem;
+    const auto times = *assembly->times;
+    auto original = assembly->parts->back();
+    auto first = assembly->parts->front();
+    const auto heights = *first->ys;
+    first->position3D->at(1) = 8.0;
+    assembly->asmtTime->setValue(2.0);
+    assembly->parts->back() = ASMTPart::With();
+    for (auto start : {Start::PreviousInput, Start::InitiallyAssembled}) {
+        run(start);
+        EXPECT_TRUE(assembly->simulationFailed());
+        EXPECT_EQ(graph, assembly->mbdSystem);
+        EXPECT_EQ(times, *assembly->times);
+        EXPECT_EQ(heights, *first->ys);
+        EXPECT_EQ(8.0, first->position3D->at(1));
+        EXPECT_EQ(2.0, assembly->asmtTime->getValue());
+    }
+    assembly->parts->back() = original;
+    ASSERT_TRUE(assembly->hasInputState());
+    ASSERT_TRUE(assembly->hasInitiallyAssembledState());
+    run(Start::InitiallyAssembled);
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    EXPECT_TRUE(assembly->simulationErrorMessage().empty());
+    EXPECT_NE(graph, assembly->mbdSystem);
+}
+
+TEST(SimulationStatus, StopsAreRecordedAndRetryClearsTheDiagnostic)
+{
+    using State = ASMTAssembly::SimulationState;
+    class StoppingAssembly final : public ASMTAssembly
+    {
+    public:
+        bool stop = true;
+        void updateFromMbD() override
+        {
+            EXPECT_EQ(State::Running, simulationState());
+            EXPECT_TRUE(simulationErrorMessage().empty());
+            ASMTAssembly::updateFromMbD();
+            if (stop) throw SimulationStoppingError("Stopped after output");
+        }
+    };
+    auto assembly = std::make_shared<StoppingAssembly>();
+    assembly->initialize();
+    auto lines = ASMTAssembly::linesFromFile(std::string(TEST_DATA_PATH) + "/ASMT/pointPendulumRevJt_XY.asmt");
+    assembly->readStringNoSpacesOffTopEqualOrThrow(lines, "Assembly");
+    assembly->parseASMT(lines);
+    EXPECT_EQ(State::NotStarted, assembly->simulationState());
+    EXPECT_FALSE(assembly->simulationSucceeded());
+    EXPECT_FALSE(assembly->simulationFailed());
+    const auto part = assembly->parts->front();
+    const double initialX = part->position3D->at(0);
+    assembly->runDYNAMIC();
+    EXPECT_EQ(State::Failed, assembly->simulationState());
+    EXPECT_TRUE(assembly->simulationFailed());
+    EXPECT_FALSE(assembly->simulationSucceeded());
+    EXPECT_EQ("Stopped after output", assembly->simulationErrorMessage());
+    ASSERT_EQ(1u, assembly->times->size());
+    EXPECT_DOUBLE_EQ(assembly->simulationParameters->tstart, assembly->times->front());
+
+    ASSERT_TRUE(assembly->hasInputState());
+    part->position3D->at(0) = initialX + 1.0;
+    assembly->updateFromInputState();
+    EXPECT_EQ(initialX, part->position3D->at(0));
+    EXPECT_EQ(1u, assembly->times->size());
+    EXPECT_EQ("Stopped after output", assembly->simulationErrorMessage());
+
+    assembly->stop = false;
+    const auto referenceCount = assembly->itimes->size();
+    assembly->runDYNAMIC();
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    EXPECT_EQ(102u, assembly->times->size());
+    EXPECT_EQ(referenceCount, assembly->itimes->size());
+    EXPECT_EQ(102u, assembly->parts->front()->xs->size());
+    EXPECT_EQ(102u, assembly->joints->front()->cFIO->size());
+    EXPECT_NEAR(2.0, assembly->times->back(), 1.0e-12);
+    EXPECT_EQ(State::Completed, assembly->simulationState());
+    EXPECT_FALSE(assembly->simulationFailed());
+    EXPECT_TRUE(assembly->simulationErrorMessage().empty());
+
+    // A stop following a complete run exposes only the new, partial history.
+    assembly->stop = true;
+    assembly->runDYNAMIC();
+    ASSERT_TRUE(assembly->simulationFailed());
+    EXPECT_EQ("Stopped after output", assembly->simulationErrorMessage());
+    ASSERT_EQ(1u, assembly->times->size());
+    EXPECT_DOUBLE_EQ(assembly->simulationParameters->tstart, assembly->times->front());
+    EXPECT_EQ(1u, assembly->dataSeries->size());
+    EXPECT_EQ(1u, assembly->parts->front()->xs->size());
+    EXPECT_EQ(1u, assembly->joints->front()->cTIO->size());
+}
+
+TEST(SavedResults, MatchesPhaseAndPhysicalTimeInEitherDirection)
+{
+    struct ReferenceAssembly : ASMTAssembly {
+        using ASMTItem::savedResultFor;
+    };
+    ReferenceAssembly assembly;
+    auto& saved = *assembly.dataSeriesIn;
+    auto& times = *assembly.times;
+    *assembly.itimes = {0.0, 0.0, 0.02, 0.04};
+    for (size_t i = 0; i < 4; ++i)
+        saved.push_back(PosVelAccData::With());
+    auto append = [&](double t) {
+        times.push_back(t);
+        assembly.dataSeries->push_back(PosVelAccData::With());
+    };
+    EXPECT_FALSE(assembly.savedResultFor(INPUT));
+    append(0.0);
+    EXPECT_EQ(saved[0], assembly.savedResultFor(INPUT));
+    append(0.0);
+    EXPECT_EQ(saved[1], assembly.savedResultFor(INITIALCONDITION));
+    EXPECT_EQ(saved[1], assembly.savedResultFor(STATIC));
+    EXPECT_FALSE(assembly.savedResultFor(DYNAMIC));
+    append(0.01);
+    EXPECT_FALSE(assembly.savedResultFor(DYNAMIC));
+    append(std::nextafter(0.02, 0.0));
+    EXPECT_EQ(saved[2], assembly.savedResultFor(DYNAMIC));
+    append(std::nextafter(0.04, 1.0));
+    EXPECT_EQ(saved[3], assembly.savedResultFor(DYNAMIC));
+    append(0.05);
+    EXPECT_FALSE(assembly.savedResultFor(DYNAMIC));
+
+    *assembly.itimes = {1.0, 1.0, 0.9, 0.8};
+    times.back() = 0.85;
+    EXPECT_FALSE(assembly.savedResultFor(DYNAMIC));
+    times.back() = 0.8;
+    EXPECT_EQ(saved[3], assembly.savedResultFor(DYNAMIC));
+    EXPECT_FALSE(assembly.savedResultFor(INITIALCONDITION));
+    saved.pop_back();
+    EXPECT_FALSE(assembly.savedResultFor(DYNAMIC));
+    assembly.itimes->clear();
+    EXPECT_FALSE(assembly.savedResultFor(DYNAMIC));
+}
+
+TEST(SavedResults, AppliedForceReportsDifferencesOnlyAtSharedTimes)
+{
+    auto assembly = ASMTAssembly::With();
+    assembly->mbdSystem = System::With();
+    auto force = ASMTForceTorqueInLine::With();
+    force->owner = assembly.get();
+    auto sample = [](double x) {
+        auto data = ForceTorqueData::With();
+        data->aFIO = FullColumn<double>::With(3, 0.0);
+        data->aFIO->at(0) = x;
+        data->aTIO = FullColumn<double>::With(3, 0.0);
+        return data;
+    };
+    *assembly->itimes = {0.0, 0.0, 0.02, 0.04};
+    *force->dataSeriesIn = {sample(0.0), sample(0.0), sample(2.0), sample(4.0)};
+    *assembly->times = {0.0, 0.0, 0.01};
+    *force->dataSeries = {sample(0.0), sample(0.0), sample(1.0)};
+    std::ostringstream diagnostics;
+    CoutRedirect redirect(diagnostics);
+    force->compareResults2(DYNAMIC);
+    EXPECT_TRUE(diagnostics.str().empty());
+    assembly->times->push_back(0.02);
+    force->dataSeries->push_back(sample(2.0));
+    force->compareResults2(DYNAMIC);
+    EXPECT_TRUE(diagnostics.str().empty());
+    force->dataSeries->back() = sample(3.0);
+    force->compareResults2(DYNAMIC);
+    EXPECT_NE(std::string::npos, diagnostics.str().find("FIOx"));
+}
+
+TEST(SavedResults, FilePendulumRetainsReferencesAcrossDenserAndCoarserRuns)
+{
+    auto assembly = ASMTAssembly::assemblyFromFile(
+        std::string(TEST_DATA_PATH) + "/ASMT/pointPendulumRevJt_XY.asmt");
+    const auto savedTimes = *assembly->itimes;
+    const auto part = assembly->parts->at(0);
+    const auto joint = assembly->joints->at(0);
+    const auto savedPart = *part->dataSeriesIn;
+    const auto savedJoint = *joint->dataSeriesIn;
+    ASSERT_EQ(102u, savedTimes.size());
+    for (size_t intervals : {200u, 50u}) {
+        const double interval = 2.0 / intervals;
+        assembly->simulationParameters->hout = interval;
+        assembly->runDYNAMIC();
+        ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+        ASSERT_EQ(intervals + 2, assembly->times->size());
+        EXPECT_EQ(intervals + 2, part->dataSeries->size());
+        EXPECT_EQ(intervals + 2, joint->dataSeries->size());
+        for (size_t i = 0; i <= intervals; ++i)
+            EXPECT_NEAR(i * interval, assembly->times->at(i + 1), 1.0e-12);
+        EXPECT_EQ(savedTimes, *assembly->itimes);
+        EXPECT_EQ(savedPart, *part->dataSeriesIn);
+        EXPECT_EQ(savedJoint, *joint->dataSeriesIn);
+    }
+}
+
+TEST(SimulationStatus, ConsecutiveRunsReplaceCalculatedHistoryAndKeepReferenceData)
+{
+    auto assembly = ASMTAssembly::assemblyFromFile(
+        std::string(TEST_DATA_PATH) + "/ASMT/pointPendulumRevJt_XY.asmt");
+    auto part = assembly->parts->at(0);
+    auto joint = assembly->joints->at(0);
+    const auto referenceTimes = *assembly->itimes;
+    const auto referencePart = *part->dataSeriesIn;
+    const auto referenceJoint = *joint->dataSeriesIn;
+    ASSERT_FALSE(referenceTimes.empty());
+    ASSERT_FALSE(referencePart.empty());
+    ASSERT_FALSE(referenceJoint.empty());
+    const auto times = assembly->times;
+    const auto positions = part->xs;
+    const auto forces = joint->cFIO;
+
+    assembly->runDYNAMIC();
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    ASSERT_EQ(102u, times->size());
+    assembly->simulationParameters->tend = 1.0;
+    assembly->runDYNAMIC();
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    // Input state plus 51 samples at 0.02 second intervals, including both ends.
+    ASSERT_EQ(52u, times->size());
+    for (size_t i = 1; i < times->size(); ++i)
+        EXPECT_NEAR(0.02 * (i - 1), times->at(i), 1.0e-12);
+    EXPECT_EQ(52u, assembly->dataSeries->size());
+    EXPECT_EQ(52u, part->dataSeries->size());
+    EXPECT_EQ(52u, positions->size());
+    EXPECT_EQ(52u, joint->dataSeries->size());
+    EXPECT_EQ(52u, forces->size());
+    EXPECT_EQ(52u, joint->cTIO->size());
+
+    const auto pose = part->position3D;
+    ASMTSpatialContainer& container = *assembly;
+    container.clearSimulationResults();
+    container.clearSimulationResults();
+    EXPECT_TRUE(times->empty());
+    EXPECT_TRUE(assembly->dataSeries->empty());
+    EXPECT_TRUE(part->dataSeries->empty());
+    EXPECT_TRUE(positions->empty());
+    EXPECT_TRUE(joint->dataSeries->empty());
+    EXPECT_TRUE(forces->empty());
+    EXPECT_TRUE(joint->cTIO->empty());
+    EXPECT_EQ(pose, part->position3D);
+    EXPECT_EQ(referenceTimes, *assembly->itimes);
+    EXPECT_EQ(referencePart, *part->dataSeriesIn);
+    EXPECT_EQ(referenceJoint, *joint->dataSeriesIn);
+}
+
+TEST(SimulationStatus, AllEntryPointsRecordStopsAndPropagateUnexpectedErrors)
+{
+    class FailingAssembly final : public ASMTAssembly
+    {
+    public:
+        bool unexpected = false;
+        void createMbD() override
+        {
+            EXPECT_EQ(SimulationState::Running, simulationState());
+            EXPECT_TRUE(simulationErrorMessage().empty());
+            if (unexpected) throw std::logic_error("Unexpected error");
+            throw SimulationStoppingError("Setup failed");
+        }
+    };
+    auto assembly = std::make_shared<FailingAssembly>();
+    assembly->initialize();
+    for (auto run : {&ASMTAssembly::runDYNAMIC, &ASMTAssembly::runKINEMATIC,
+                     &ASMTAssembly::runQUASISTATIC, &ASMTAssembly::runPreDrag})
+    {
+        std::invoke(run, assembly);
+        EXPECT_TRUE(assembly->simulationFailed());
+        EXPECT_EQ("Setup failed", assembly->simulationErrorMessage());
+    }
+    assembly->unexpected = true;
+    EXPECT_THROW(assembly->runDYNAMIC(), std::logic_error);
+    EXPECT_TRUE(assembly->simulationFailed());
+    EXPECT_EQ("Unexpected error", assembly->simulationErrorMessage());
+}
+
+TEST(FreeCADMbD, simplePendulumXY)
+{
+    auto assembly = ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/simplePendulumXYa.asmt");
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+}
+
+namespace
+{
+    // Upper slider branch: 0.8 cos(w t) + 1.3 cos(theta) = 0, with lengths in metres.
+    // Differentiate twice for the connecting rod's z angular acceleration in rad/s^2.
+    double pistonRodAlphaZ(double seconds)
+    {
+        constexpr double k = 0.8 / 1.3;
+        constexpr double w = 2.0 * std::numbers::pi;
+        const double c = std::cos(w * seconds);
+        const double s = std::sqrt(1.0 - k * k * c * c);
+        return -k * w * w * c * (1.0 - k * k) / (s * s * s);
+    }
+
+    enum class PistonCheck { Regression, UnrestrictedDiagnostic };
+
+    void comparePistonAtDigits(int idigit, PistonCheck check)
+    {
+        SCOPED_TRACE(::testing::Message() << "digits=" << idigit);
         auto pistonKineXY = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/pistonKineXY.asmt");
         auto pistonDynXY = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/pistonDynXY.asmt");
         auto report = pistonKineXY->reportComparisonWith(pistonDynXY);
@@ -312,28 +1240,68 @@ TEST(FreeCADMbD, comparePistonKineDynXY)
         auto conrodKine = pistonKineXY->partNamed("/Assembly1/Part2");
 
         pistonDynXY->simulationParameters->setAllTolForNDigit(idigit);
+        const bool diagnostic = check == PistonCheck::UnrestrictedDiagnostic;
+        // Limit second-derivative interpolation error to meet the four-digit output budget.
+        if (idigit == 4 && !diagnostic)
+            pistonDynXY->simulationParameters->hmax = 0.008; // seconds
         pistonDynXY->runDYNAMIC();
         auto conrodDyn = pistonDynXY->partNamed("/Assembly1/Part2");
+        ASSERT_NE(conrodKine, nullptr);
+        ASSERT_NE(conrodDyn, nullptr);
 
         double tol = std::pow(10.0, -idigit);
-        auto compareRows = [](const std::string &label, FRowDsptr row, FRowDsptr otherRow, double tol)
+        auto compareRows = [diagnostic](const std::string &label, FRowDsptr row, FRowDsptr otherRow, double tol)
         {
             SCOPED_TRACE(label);
             ASSERT_NE(row, nullptr);
             ASSERT_NE(otherRow, nullptr);
-            ASSERT_EQ(row->size(), otherRow->size());
+            ASSERT_EQ(row->size(), 27u);
+            ASSERT_EQ(otherRow->size(), 27u);
             auto diffRow = row->minusFullRow(otherRow);
             auto maxDiff = diffRow->maxMagnitude();
-            if (maxDiff > tol)
-            {
-                __debugbreak();
+            ASSERT_TRUE(std::isfinite(maxDiff));
+            size_t worst = 0;
+            for (size_t i = 1; i < diffRow->size(); ++i)
+                if (std::abs(diffRow->at(i)) > std::abs(diffRow->at(worst))) worst = i;
+            if (diagnostic) {
+                std::cout << "Piston " << label << " sample=" << worst
+                          << " maxDiff=" << maxDiff << " limit=" << tol << '\n';
+                return;
             }
-            EXPECT_LE(maxDiff, tol);
+            EXPECT_LE(maxDiff, tol) << "sample=" << worst
+                << " kinematic=" << row->at(worst) << " dynamic=" << otherRow->at(worst);
         };
 
         switch (idigit)
         {
         case 4:
+        {
+            ASSERT_TRUE(pistonKineXY->simulationSucceeded()) << pistonKineXY->simulationErrorMessage();
+            ASSERT_TRUE(pistonDynXY->simulationSucceeded()) << pistonDynXY->simulationErrorMessage();
+            ASSERT_EQ(pistonKineXY->times->size(), 27u);
+            ASSERT_EQ(pistonDynXY->times->size(), 27u);
+            ASSERT_NE(conrodKine->alpzs, nullptr);
+            ASSERT_NE(conrodDyn->alpzs, nullptr);
+            ASSERT_EQ(conrodKine->alpzs->size(), 27u);
+            ASSERT_EQ(conrodDyn->alpzs->size(), 27u);
+            // Row zero is the unsolved input. Check the 26 scheduled SI samples independently.
+            double peakDynError = 0.0;
+            for (size_t i = 1; i < 27; ++i) {
+                const double seconds = 0.04 * (i - 1);
+                SCOPED_TRACE(::testing::Message() << "sample=" << i << " t=" << seconds);
+                EXPECT_NEAR(pistonKineXY->times->at(i), seconds, 1.0e-13);
+                EXPECT_NEAR(pistonDynXY->times->at(i), seconds, 1.0e-13);
+                const double exact = pistonRodAlphaZ(seconds);
+                EXPECT_NEAR(conrodKine->alpzs->at(i), exact, 100 * tol);
+                const double error = std::abs(conrodDyn->alpzs->at(i) - exact);
+                ASSERT_TRUE(std::isfinite(error));
+                peakDynError = std::max(peakDynError, error);
+                if (!diagnostic) {
+                    EXPECT_LE(error, 100 * tol);
+                }
+            }
+            if (diagnostic)
+                std::cout << "Piston unrestricted peak dynamic alpha_z error=" << peakDynError << " rad/s^2\n";
             compareRows("xs", conrodKine->xs, conrodDyn->xs, 1 * tol);
             compareRows("ys", conrodKine->ys, conrodDyn->ys, 1 * tol);
             compareRows("zs", conrodKine->zs, conrodDyn->zs, 1 * tol);
@@ -353,6 +1321,7 @@ TEST(FreeCADMbD, comparePistonKineDynXY)
             compareRows("alpys", conrodKine->alpys, conrodDyn->alpys, 100 * tol);
             compareRows("alpzs", conrodKine->alpzs, conrodDyn->alpzs, 100 * tol);
             break;
+        }
         case 5:
         case 6:
         case 7:
@@ -364,6 +1333,17 @@ TEST(FreeCADMbD, comparePistonKineDynXY)
             break;
         }
     }
+}
+
+TEST(FreeCADMbD, comparePistonKineDynXY)
+{
+    for (int idigit = 4; idigit <= 8; ++idigit)
+        comparePistonAtDigits(idigit, PistonCheck::Regression);
+}
+
+TEST(FreeCADMbD, DISABLED_PistonUnrestrictedStepDiagnostic)
+{
+    comparePistonAtDigits(4, PistonCheck::UnrestrictedDiagnostic);
 }
 
 TEST(FreeCADMbD, comparePointPendulumRevJt_XY)
@@ -902,6 +1882,7 @@ TEST(FreeCADMbD, linePendulumRevJtXZRegression)
         const auto tol = std::pow(10.0, -idigit);
         std::array<double, 4> errors{};
         assembly->runDYNAMIC(); // This catches solver errors internally; completion must be checked.
+        ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
         ASSERT_EQ(102u, assembly->times->size());
         EXPECT_NEAR(2.0, assembly->times->back(), 1.0e-12);
         ASSERT_EQ(assembly->times->size(), pendulum->omeys->size());
@@ -959,8 +1940,8 @@ TEST(FreeCADMbD, blockPendulumRevJtXYRegression)
 
 TEST(FreeCADMbD, 00compoundPendulum)
 {
-    ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/CompoundPendulumX.asmt");
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/CompoundPendulumX.asmt");
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, runCADSystemSinglePendulum)
@@ -976,93 +1957,206 @@ TEST(FreeCADMbD, runPreDragBackhoe1)
 {
     auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/runPreDragBackhoe1.asmt");
     assembly->runDraggingLog(std::string(TEST_DATA_PATH) + "/ASMT/draggingBackhoe1.log");
-    EXPECT_TRUE(true);
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, runPreDragBackhoe2)
 {
     auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/runPreDragBackhoe2.asmt");
     assembly->runDraggingLog(std::string(TEST_DATA_PATH) + "/ASMT/draggingBackhoe2.log");
-    EXPECT_TRUE(true);
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, runPreDragBackhoe3)
 {
     auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/runPreDragBackhoe3.asmt");
     assembly->runDraggingLog(std::string(TEST_DATA_PATH) + "/ASMT/draggingBackhoe3.log");
-    EXPECT_TRUE(true);
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, pistonAllowZRotation)
 {
-    ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/pistonAllowZRotation.asmt");
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/pistonAllowZRotation.asmt");
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, RevRevJt)
 {
-    ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/RevRevJt.asmt");
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/RevRevJt.asmt");
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, RevCylJt)
 {
-    ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/RevCylJt.asmt");
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/RevCylJt.asmt");
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, CylSphJt)
 {
-    ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/CylSphJt.asmt");
-    EXPECT_TRUE(true);
+    const auto file = std::string(TEST_DATA_PATH) + "/ASMT/CylSphJt.asmt";
+    // The default file runner recovers the original widely separated starting positions.
+    auto original = ASMTAssembly::runDynFile(file);
+    ASSERT_TRUE(original->simulationSucceeded()) << original->simulationErrorMessage();
+    ASSERT_EQ(2u, original->positionAttempts().size());
+    EXPECT_TRUE(original->positionAttempts().back().safeguarded);
+    EXPECT_EQ(original->positionAttempts().back().outcome, PositionAssemblyAttempt::Outcome::Accepted);
+
+    auto legacy = ASMTAssembly::assemblyFromFile(file);
+    legacy->runScheduled(ScheduledAnalysis::Dynamic, ScalingMode::Identity);
+    ASSERT_TRUE(legacy->simulationFailed());
+    EXPECT_NE(std::string::npos, legacy->simulationErrorMessage().find("No convergence"));
+
+    // Identity frames: place marker J two units along marker I's X axis.
+    auto assembly = ASMTAssembly::assemblyFromFile(file);
+    auto fixed = assembly->partNamed("/OndselAssembly/part32#Body001");
+    auto moving = assembly->partNamed("/OndselAssembly/part32#Body002");
+    const auto joint = assembly->joints->at(1);
+    const auto i = joint->markerI->position3D;
+    const auto j = joint->markerJ->position3D;
+    moving->setPosition3D(fixed->position3D->at(0) + i->at(0) + 2.0 - j->at(0),
+                          fixed->position3D->at(1) + i->at(1) - j->at(1),
+                          moving->position3D->at(2));
+    assembly->runDYNAMIC();
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    ASSERT_FALSE(assembly->times->empty());
+    EXPECT_NEAR(1.0, assembly->times->back(), 1.0e-12);
 }
 
 TEST(FreeCADMbD, SphSphJt)
 {
-    ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/SphSphJt.asmt");
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/SphSphJt.asmt");
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, Gears)
 {
-    ASMTAssembly::readWriteDynFile(std::string(TEST_DATA_PATH) + "/ASMT/Gears.asmt");
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::readWriteDynFile(std::string(TEST_DATA_PATH) + "/ASMT/Gears.asmt");
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, anglejoint)
 {
-    ASMTAssembly::readWriteDynFile(std::string(TEST_DATA_PATH) + "/ASMT/anglejoint.asmt");
-    EXPECT_TRUE(true);
+    for (const auto prefix : {"/ASMT/", "/ASMT/converted/"}) {
+        for (const auto file : {"anglejoint.asmt", "__cubes.asmt"}) {
+            const auto path = std::string(TEST_DATA_PATH) + prefix + file;
+            SCOPED_TRACE(path);
+            for (auto mode : {ScalingMode::Identity, ScalingMode::Automatic}) {
+                auto assembly = ASMTAssembly::assemblyFromFile(path);
+                ASSERT_EQ(assembly->joints->size(), 2u);
+                // The converted file can list the fixed joint in a different position.
+                size_t matched = 0;
+                for (const auto& joint : *assembly->joints) {
+                    if (std::string(file) == "anglejoint.asmt") {
+                        if (std::dynamic_pointer_cast<ASMTParallelAxesJoint>(joint)) ++matched;
+                    } else if (auto angle = std::dynamic_pointer_cast<ASMTAngleJoint>(joint)) {
+                        EXPECT_DOUBLE_EQ(angle->theIzJz, std::numbers::pi / 18.0);
+                        ++matched;
+                    }
+                }
+                ASSERT_EQ(matched, 1u);
+                assembly->runScheduledWithPositionRetry(ScheduledAnalysis::Dynamic, mode);
+                ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+                ASSERT_EQ(assembly->positionAttempts().size(), 1u);
+                const auto& attempt = assembly->positionAttempts().front();
+                ASSERT_TRUE(attempt.report);
+                EXPECT_TRUE(attempt.report->withinTolerance());
+                EXPECT_EQ(attempt.removed, 0u);
+            }
+        }
+    }
+}
+
+TEST(FreeCADMbD, AngleJointStopsBeforePositionAssemblyAtEitherEndpoint)
+{
+    auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/__cubes.asmt");
+    auto joint = std::dynamic_pointer_cast<ASMTAngleJoint>(assembly->joints->back());
+    ASSERT_TRUE(joint);
+    joint->theIzJz = 0.0;
+    assembly->runScheduled(ScheduledAnalysis::Dynamic, ScalingMode::Identity);
+    ASSERT_TRUE(assembly->simulationFailed());
+    EXPECT_NE(assembly->simulationErrorMessage().find("ParallelAxesJoint"), std::string::npos);
+
+    joint->theIzJz = std::numbers::pi;
+    assembly->runScheduledWithPositionRetry(ScheduledAnalysis::Dynamic, ScalingMode::Automatic);
+    ASSERT_TRUE(assembly->simulationFailed());
+    EXPECT_NE(assembly->simulationErrorMessage().find("ParallelAxesJoint"), std::string::npos);
+    ASSERT_EQ(assembly->positionAttempts().size(), 1u);
+    EXPECT_EQ(assembly->positionAttempts().front().outcome, PositionAssemblyAttempt::Outcome::NotStarted);
+}
+
+TEST(FreeCADMbD, AngleJointRejectsOnlyExactEndpointsAndNonfiniteTargets)
+{
+    constexpr double pi = std::numbers::pi;
+    auto joint = AngleJoint::With("test");
+    for (double angle : {0.0, -0.0, pi, -pi, 2.0 * pi, std::numeric_limits<double>::infinity(),
+                         std::numeric_limits<double>::quiet_NaN()}) {
+        joint->theIzJz = angle;
+        EXPECT_THROW(joint->initializeGlobally(), SimulationStoppingError);
+        EXPECT_TRUE(joint->constraints->empty());
+    }
+    for (double angle : {1.0e-10, pi / 2.0, std::nextafter(pi, 0.0), std::nextafter(pi, 4.0)})
+        EXPECT_NO_THROW(AngleJoint::validateAngle(angle, "test"));
 }
 
 TEST(FreeCADMbD, constvel)
 {
-    ASMTAssembly::readWriteDynFile(std::string(TEST_DATA_PATH) + "/ASMT/constvel.asmt");
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::readWriteDynFile(std::string(TEST_DATA_PATH) + "/ASMT/constvel.asmt");
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, rackscrew)
 {
-    ASMTAssembly::readWriteDynFile(std::string(TEST_DATA_PATH) + "/ASMT/rackscrew.asmt");
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::readWriteDynFile(std::string(TEST_DATA_PATH) + "/ASMT/rackscrew.asmt");
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, planarbug)
 {
-    ASMTAssembly::readWriteDynFile(std::string(TEST_DATA_PATH) + "/ASMT/planarbug.asmt");
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::readWriteDynFile(std::string(TEST_DATA_PATH) + "/ASMT/planarbug.asmt");
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, cirpendu2)
 {
-    ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/cirpendu2.asmt"); // Under constrained. Testing ICKine.
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/cirpendu2.asmt"); // Under constrained. Testing ICKine.
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, quasikine)
 {
-    ASMTAssembly::runKineFile(std::string(TEST_DATA_PATH) + "/ASMT/quasikine.asmt"); // Under constrained. Testing ICKine.
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::runKineFile(std::string(TEST_DATA_PATH) + "/ASMT/quasikine.asmt"); // Under constrained. Testing ICKine.
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+}
+
+TEST(FreeCADMbD, asmtLegacyTreePullerMatchesCanonicalModel)
+{
+    const std::string root = TEST_DATA_PATH;
+    const auto legacy = ASMTAssembly::assemblyFromFile(root + "/legacy/TreePuller2.asmt");
+    const auto canonical = ASMTAssembly::assemblyFromFile(root + "/ASMT/TreePuller2.asmt");
+    ASSERT_EQ(6u, legacy->parts->size());
+    ASSERT_EQ(8u, legacy->joints->size());
+    ASSERT_EQ(1u, legacy->motions->size());
+
+    const auto checkTolerances = [](const ASMTSimulationParameters& parameters, double expected) {
+        EXPECT_EQ(parameters.errorTol, expected);
+        EXPECT_EQ(parameters.errorTolPosKine, expected);
+        EXPECT_EQ(parameters.errorTolAccKine, expected);
+        EXPECT_EQ(parameters.corAbsTol, expected);
+        EXPECT_EQ(parameters.corRelTol, expected);
+        EXPECT_EQ(parameters.intAbsTol, expected);
+        EXPECT_EQ(parameters.intRelTol, expected);
+    };
+    ASSERT_NE(legacy->simulationParameters, nullptr);
+    ASSERT_NE(canonical->simulationParameters, nullptr);
+    checkTolerances(*legacy->simulationParameters, 1.0e-8);
+    checkTolerances(*canonical->simulationParameters, 1.0e-6);
+
+    // The legacy export predates the active models' tolerance change.
+    // Align only this setting in memory for the full model comparison.
+    legacy->simulationParameters->seterrorTol(canonical->simulationParameters->errorTol);
+    const auto differences = legacy->reportComparisonWith(canonical);
+    EXPECT_TRUE(differences.empty()) << differences;
 }
 
 TEST(FreeCADMbD, asmtStrictIndentationRejectsBeforeParsing)
@@ -1071,7 +2165,7 @@ TEST(FreeCADMbD, asmtStrictIndentationRejectsBeforeParsing)
     EXPECT_THROW(ASMTAssembly::With()->parseASMT(empty), std::invalid_argument);
     std::vector<std::string> truncated{"\tPosition3D"};
     EXPECT_THROW(ASMTAssembly::With()->parseASMT(truncated), std::invalid_argument);
-    auto valid = ASMTAssembly::linesFromFile(std::string(TEST_DATA_PATH) + "/ASMT/converted/TreePuller2.asmt");
+    auto valid = ASMTAssembly::linesFromFile(std::string(TEST_DATA_PATH) + "/ASMT/TreePuller2.asmt");
     valid.erase(valid.begin()); // Assembly was consumed by the caller.
     const std::vector<std::pair<std::string, int>> cases{
         {"\tName", -1},
@@ -1199,6 +2293,9 @@ TEST(FreeCADMbD, mbdynRodForceResultExport)
         const auto expectedCount = static_cast<size_t>(std::llround(
             (end - assembly->simulationParameters->tstart) / assembly->simulationParameters->hout)) + 2;
         assembly->runDYNAMIC();
+        ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+        ASSERT_TRUE(assembly->mbdSystem && assembly->mbdSystem->selectedDimensions());
+        ASSERT_EQ(assembly->positionAttempts().size(), 1u);
         ASSERT_EQ(expectedCount, assembly->times->size());
         EXPECT_NEAR(end, assembly->times->back(), 1.0e-12);
         size_t rodCount = 0;
@@ -1306,6 +2403,81 @@ TEST(FreeCADMbD, asmtLimitsResolveMarkersDuringRead)
     EXPECT_EQ("=>", rotation->type);
     EXPECT_EQ("1.2", translation->limit);
     EXPECT_EQ("=<", translation->type);
+}
+
+TEST(FreeCADMbD, asmtLimitsRegisterOnceAndStayOutOfInactiveEquations)
+{
+    for (const auto* file : {"/ASMT/pistonWithLimits.asmt", "/ASMT/converted/pistonWithLimits.asmt",
+                             "/ASMT/runPreDrag.asmt", "/ASMT/converted/runPreDrag.asmt",
+                             "/../FreeCADMbD/runPreDrag.asmt", "/../FreeCADMbD/runDragStep.asmt"}) {
+        SCOPED_TRACE(file);
+        auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + file);
+        assembly->runPreDrag();
+        ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+        const auto system = assembly->mbdSystem;
+        EXPECT_FALSE(system->selectedDimensions());
+        EXPECT_TRUE(assembly->positionAttempts().empty());
+        ASSERT_EQ(2u, system->limits->size());
+        const auto count = system->allConstraints()->size();
+        for (const auto& source : *assembly->limits) {
+            auto limit = std::dynamic_pointer_cast<LimitIJ>(source->mbdObject);
+            ASSERT_NE(nullptr, limit);
+            EXPECT_EQ(system.get(), limit->owner);
+            EXPECT_EQ(1, std::count(system->limits->begin(), system->limits->end(), limit));
+            EXPECT_FALSE(limit->active);
+            ASSERT_EQ(1u, limit->constraints->size());
+            EXPECT_DOUBLE_EQ(1.0e-9, limit->tol);
+            if (std::dynamic_pointer_cast<ASMTRotationLimit>(source)) {
+                EXPECT_NE(nullptr, std::dynamic_pointer_cast<RotationLimitIJ>(limit));
+                EXPECT_EQ("=>", limit->type);
+                const bool piston = std::string(file).find("piston") != std::string::npos;
+                EXPECT_NEAR(piston ? 0.0 : std::acos(-1.0) / 6.0, limit->limit, 1.0e-14);
+            }
+            else {
+                EXPECT_NE(nullptr, std::dynamic_pointer_cast<TranslationLimitIJ>(limit));
+                EXPECT_EQ("=<", limit->type);
+                EXPECT_DOUBLE_EQ(1.2, limit->limit);
+            }
+            limit->activate();
+            EXPECT_EQ(count + 1u, system->allConstraints()->size());
+            limit->deactivate();
+            EXPECT_EQ(count, system->allConstraints()->size());
+        }
+    }
+}
+
+TEST(FreeCADMbD, asmtDragEnforcesRotationAndTranslationLimits)
+{
+    for (const bool rotation : {true, false}) {
+        SCOPED_TRACE(rotation);
+        auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH)
+            + (rotation ? "/ASMT/runPreDrag.asmt" : "/ASMT/pistonWithLimits.asmt"));
+        ASSERT_EQ(2u, assembly->limits->size());
+        if (!rotation) assembly->limits->at(1)->setlimit("0.9");
+        assembly->runPreDrag();
+        ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+        const auto system = assembly->mbdSystem;
+        const auto limit = std::dynamic_pointer_cast<LimitIJ>(assembly->limits->at(rotation ? 0 : 1)->mbdObject);
+        ASSERT_NE(nullptr, limit);
+        ASSERT_FALSE(limit->satisfied());
+        const auto count = system->allConstraints()->size();
+        auto parts = std::make_shared<std::vector<std::shared_ptr<ASMTPart>>>();
+        parts->push_back(assembly->parts->front());
+        assembly->runDragStep(parts);
+        EXPECT_NEAR(0.0, limit->constraints->front()->aG, 1.0e-9);
+        EXPECT_TRUE(system->limitsSatisfied());
+        EXPECT_FALSE(limit->active);
+        EXPECT_EQ(count, system->allConstraints()->size());
+    }
+}
+
+TEST(FreeCADMbD, asmtInactiveLimitsAllowDynamicInitialization)
+{
+    auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/pistonWithLimits.asmt");
+    assembly->runDYNAMIC();
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    ASSERT_EQ(2u, assembly->mbdSystem->limits->size());
+    for (const auto& limit : *assembly->mbdSystem->limits) EXPECT_FALSE(limit->active);
 }
 
 TEST(FreeCADMbD, asmtFloatingPointOutput)
@@ -1428,8 +2600,8 @@ TEST(FreeCADMbD, asmtCombinedOutputOrdersOriginalText)
 
 TEST(FreeCADMbD, piston)
 {
-    ASMTAssembly::readWriteDynFile(std::string(TEST_DATA_PATH) + "/ASMT/piston.asmt");
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::readWriteDynFile(std::string(TEST_DATA_PATH) + "/ASMT/piston.asmt");
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, pistonDynRegression)
@@ -1471,27 +2643,27 @@ TEST(FreeCADMbD, pistonKineRegression)
 TEST(FreeCADMbD, SliderCrankCompressor)
 {
     auto assembly = ASMTAssembly::readWriteDynFile(std::string(TEST_DATA_PATH) + "/ASMT/sliderCrankCompressor.asmt");
-    // runDYNAMIC catches SimulationStoppingError, so check that it actually finished.
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
     ASSERT_FALSE(assembly->times->empty());
     EXPECT_NEAR(1.0, assembly->times->back(), 1.0e-12);
 }
 
 TEST(FreeCADMbD, Springs)
 {
-    ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/springs.asmt");
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/springs.asmt");
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, SpringsQuasiStatic)
 {
-    ASMTAssembly::runQuasiStaticFile(std::string(TEST_DATA_PATH) + "/ASMT/springsStatic.asmt");
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::runQuasiStaticFile(std::string(TEST_DATA_PATH) + "/ASMT/springsStatic.asmt");
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, Torsion)
 {
-    ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/torsion.asmt");
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/torsion.asmt");
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, runSinglePendulumSuperSimplified)
@@ -1520,38 +2692,38 @@ TEST(FreeCADMbD, runSinglePendulum)
 
 TEST(FreeCADMbD, piston2)
 {
-    ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/piston.asmt");
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/piston.asmt");
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, 00backhoeDyn)
 {
-    ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/00backhoe.asmt");
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/00backhoe.asmt");
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, 00backhoeKine)
 {
-    ASMTAssembly::runKineFile(std::string(TEST_DATA_PATH) + "/ASMT/00backhoe.asmt");
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::runKineFile(std::string(TEST_DATA_PATH) + "/ASMT/00backhoe.asmt");
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, circular)
 {
-    ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/circular.asmt"); // Needs checking
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/circular.asmt"); // Needs checking
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, engine1)
 {
-    ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/engine1.asmt"); // Needs checking
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/engine1.asmt"); // Needs checking
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, fourbar)
 {
-    ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/fourbar.asmt");
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/fourbar.asmt");
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 // TEST(FreeCADMbD, fourbot) {
 //     ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/fourbot.asmt");    //Very large but works
@@ -1560,8 +2732,8 @@ TEST(FreeCADMbD, fourbar)
 
 TEST(FreeCADMbD, wobpump)
 {
-    ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/wobpump.asmt");
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/wobpump.asmt");
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, mcphersonX)
@@ -1604,6 +2776,7 @@ TEST(FreeCADMbD, mcphersonConstraintAndDamperJacobians)
     auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/mcpherson.asmt");
     assembly->simulationParameters->tend = 0.0; // initialize without integration
     assembly->runDYNAMIC();
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
     ASSERT_FALSE(assembly->times->empty());
     auto system = assembly->mbdSystem->systemSolver;
     auto dynamics = DynIntegrator::With();
@@ -1629,6 +2802,9 @@ TEST(FreeCADMbD, mcphersonConstraintAndDamperJacobians)
     // Independently differentiate F(q, qdot), with dqdot/dq = alpha as in a BDF corrector.
     // These checks exercise every matrix entry for the affected joint and spring/damper.
     constexpr auto alpha = 10.0;
+    // Balance central-difference truncation and roundoff at unit scale for small
+    // nondimensional coordinates. Tiny absolute steps lose the residual difference.
+    const double relativeStep = std::cbrt(std::numeric_limits<double>::epsilon());
     for (auto item : targets) {
         SCOPED_TRACE(item->name);
         auto jacobian = std::make_shared<SparseMatrix<double>>(n, n);
@@ -1639,7 +2815,7 @@ TEST(FreeCADMbD, mcphersonConstraintAndDamperJacobians)
         jacobian = jacobian->plusSparseMatrix(rateJacobian);
         double maxScaledError = 0.0;
         for (size_t j = 0; j < n; ++j) {
-            const auto step = 1.0e-6 * std::max(std::abs(state->at(j)), 1.0e-3);
+            const auto step = relativeStep * std::max(std::abs(state->at(j)), 1.0);
             auto plusState = state->copy(), minusState = state->copy();
             auto plusRate = rate->copy(), minusRate = rate->copy();
             plusState->at(j) += step; minusState->at(j) -= step;
@@ -1664,14 +2840,14 @@ TEST(FreeCADMbD, mcphersonConstraintAndDamperJacobians)
 
 TEST(FreeCADMbD, torsionSprDmpTol8)
 {
-    ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/torsionSprDmpTol8.asmt");
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/torsionSprDmpTol8.asmt");
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, springdamper2)
 {
-    ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/springdamper2.asmt");
-    EXPECT_TRUE(true);
+    auto assembly = ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/springdamper2.asmt");
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
 TEST(FreeCADMbD, runOndselDoublePendulum)

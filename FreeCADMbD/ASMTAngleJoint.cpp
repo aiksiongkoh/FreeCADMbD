@@ -51,6 +51,7 @@ void ASMTAngleJoint::readTheIzJz(std::vector<std::string>& lines)
 
 void ASMTAngleJoint::createMbD()
 {
+    AngleJoint::validateAngle(theIzJz, name);
     ASMTJoint::createMbD();
     auto angleJoint = std::static_pointer_cast<AngleJoint>(mbdObject);
     angleJoint->theIzJz = theIzJz;

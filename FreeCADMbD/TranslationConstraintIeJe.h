@@ -16,6 +16,7 @@ namespace MbD {
     class TranslationConstraintIeJe : public ConstraintIeJe
     {
     public:
+        PositionResidual positionResidual() const override;
         TranslationConstraintIeJe(EndFrmsptr frmi, EndFrmsptr frmj, size_t axisi) : ConstraintIeJe(frmi, frmj), axisI(axisi) {}
         static std::shared_ptr<TranslationConstraintIeJe> With(EndFrmsptr frmi, EndFrmsptr frmj, size_t axisi);
         void initialize() override;

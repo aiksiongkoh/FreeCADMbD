@@ -16,6 +16,9 @@
 #include "GESpMatParPvPrecise.h"
 #include "GESpMatFullPvPosIC.h"
 #include "SimulationStoppingError.h"
+#include "ScaledSumOfSquares.h"
+#include <algorithm>
+#include <cmath>
 
 using namespace MbD;
 
@@ -26,8 +29,17 @@ std::shared_ptr<PosICNewtonRaphson> PosICNewtonRaphson::With()
     return inst;
 }
 
+std::shared_ptr<PosICNewtonRaphson> PosICNewtonRaphson::WithSafeguard()
+{
+    auto inst = With();
+    inst->safeguarded = true;
+    return inst;
+}
+
 void PosICNewtonRaphson::run()
 {
+    updates.clear();
+    completedUpdates = 0;
     while (true)
     {
         try
@@ -68,6 +80,7 @@ void PosICNewtonRaphson::iterate()
         //outputSpreadsheet();
         solveEquations();
         calcDXNormImproveRootCalcYNorm();
+        ++completedUpdates;
         if (isConverged())
         {
             // std::cout << "iterNo = " << iterNo << std::endl;
@@ -130,9 +143,60 @@ void PosICNewtonRaphson::assignEquationNumbers()
     pivotRowLimits = std::make_shared<std::vector<size_t>>(rangelimits);
 }
 
+bool PosICNewtonRaphson::finiteIterate() const
+{
+    const auto finite = [](const auto& column) {
+        return column && std::ranges::all_of(*column, [](double v) { return std::isfinite(v); });
+    };
+    return finite(x) && finite(dx) && finite(y) && std::isfinite(dxNorm) && std::isfinite(yNorm);
+}
+
+double PosICNewtonRaphson::correctionScale() const
+{
+    if (!std::ranges::all_of(*dx, [](double v) { return std::isfinite(v); }))
+        throw SimulationStoppingError("Nonfinite position correction.");
+
+    // Four-component RMS is half the quaternion increment norm. This keeps
+    // even the norm of four maximum finite components representable here.
+    constexpr double halfLimit = 0.25 / 2.0;
+    double largest = 0.0;
+    const auto parts = system->parts();
+    for (const auto& part : *parts) {
+        const size_t first = part->iqE();
+        if (first > nqsu || nqsu - first < 4 || nqsu > dx->size())
+            throw SimulationStoppingError("Invalid quaternion indices in position correction.");
+        detail::ScaledSumOfSquares sum;
+        for (size_t k = 0; k < 4; ++k) sum.add(dx->at(first + k));
+        largest = std::max(largest, sum.rootMeanSquare(4));
+    }
+    return largest > halfLimit ? halfLimit / largest : 1.0;
+}
+
+void PosICNewtonRaphson::xEqualxoldPlusdx()
+{
+    if (!safeguarded) {
+        VectorNewtonRaphson::xEqualxoldPlusdx();
+        return;
+    }
+
+    // Keep dx and its convergence history intact. Apply one common fraction
+    // to every coordinate, contact parameter and Lagrange multiplier.
+    const double scale = correctionScale();
+    const auto applied = scale == 1.0 ? dx : dx->times(scale);
+    const auto candidate = xold->plusFullColumn(applied);
+    for (size_t i = 0; i < dx->size(); ++i) {
+        if (!std::isfinite(candidate->at(i)) || (dx->at(i) != 0.0 && applied->at(i) == 0.0))
+            throw SimulationStoppingError("Unrepresentable position correction.");
+    }
+    updates.push_back({scale, dxNorm, scale == 1.0 ? dxNorm : applied->rootMeanSquare()});
+    x = candidate;
+}
+
 bool PosICNewtonRaphson::isConverged()
 {
-    return isConvergedToNumericalLimit();
+    // This check updates nDivergence even when a shortened step must continue.
+    const bool converged = isConvergedToNumericalLimit();
+    return converged && (!safeguarded || (!updates.empty() && updates.back().scale == 1.0));
 }
 
 void PosICNewtonRaphson::handleSingularMatrix()

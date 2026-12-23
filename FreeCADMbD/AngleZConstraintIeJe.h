@@ -16,6 +16,7 @@ namespace MbD {
     {
         //thezIeJe 
     public:
+        PositionResidual positionResidual() const override;
         AngleZConstraintIeJe(EndFrmsptr frmi, EndFrmsptr frmj) : ConstraintIeJe(frmi, frmj) {}
 
         static std::shared_ptr<AngleZConstraintIeJe> With(EndFrmsptr frmi, EndFrmsptr frmj);

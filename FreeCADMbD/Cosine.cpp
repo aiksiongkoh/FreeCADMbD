@@ -50,9 +50,7 @@ Symsptr Cosine::clonesptr()
 
 Symsptr Cosine::integrateWRTx()
 {
-    auto sine = std::make_shared<Sine>(xx);
-    return Negative::With(sine);
-
+    return Sine::With(xx);
 }
 
 std::ostream& Cosine::printOn(std::ostream& s) const

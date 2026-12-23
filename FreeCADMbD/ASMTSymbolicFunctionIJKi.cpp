@@ -1,6 +1,4 @@
 #include "ASMTSymbolicFunctionIJKi.h"
-#include "MbDSymbolicFunction.h"
-#include "Constant.h"
 #include "SimulationStoppingError.h"
 #include "EndFrame.h"
 
@@ -15,18 +13,18 @@ std::shared_ptr<ASMTSymbolicFunctionIJKi> ASMTSymbolicFunctionIJKi::With()
 
 void ASMTSymbolicFunctionIJKi::createMbD()
 {
-    auto eFrmI = std::static_pointer_cast<EndFrame>(geoIJ->markerI->mbdObject);
-    auto eFrmJ = std::static_pointer_cast<EndFrame>(geoIJ->markerJ->mbdObject);
-    assert(eFrmJ->has_qX());
-    if (markerKSign == "O") {
-        throw SimulationStoppingError("To be implemented.");
-    }
+    if (!owner || !geoIJ || !geoIJ->markerI || !geoIJ->markerJ)
+        throw SimulationStoppingError("ASMT component binding requires an owner and both markers.");
+    auto eFrmI = std::dynamic_pointer_cast<EndFrame>(geoIJ->markerI->mbdObject);
+    auto eFrmJ = std::dynamic_pointer_cast<EndFrame>(geoIJ->markerJ->mbdObject);
+    if (!eFrmI || !eFrmJ) throw SimulationStoppingError("ASMT component binding requires bound endpoint frames.");
+    if ((markerKSign != "I" && markerKSign != "J") || axisK >= 3)
+        throw SimulationStoppingError("ASMT component binding requires frame I or J and an axis from 0 to 2.");
 
     auto eFrmK = markerKSign == "J" ? eFrmJ : eFrmI;
     auto kineIJ = kinematicWith(eFrmI, eFrmJ, eFrmK, axisK);
-    auto distIeJe = MbDSymbolicFunction::With(kineIJ);
-    expression = Symbolic::times(distIeJe, sptrConstant(asmtUnit()));
-    xx = distIeJe;
+    if (!kineIJ) throw SimulationStoppingError("ASMT component factory did not provide a kinematic quantity.");
+    bindQuantity(kineIJ);
 }
 
 std::shared_ptr<KinematicScalarIeJe> ASMTSymbolicFunctionIJKi::kinematicWith(EndFrmsptr frmi, EndFrmsptr frmj, EndFrmsptr frmk, size_t axisk)

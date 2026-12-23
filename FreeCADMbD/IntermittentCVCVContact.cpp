@@ -12,6 +12,39 @@
 
 using namespace MbD;
 
+namespace {
+    double eventValueSI(double value, double scale) {
+        const double physical = value * scale;
+        if (!std::isfinite(physical) || (physical == 0.0 && value != 0.0))
+            throw SimulationStoppingError("Contact event value cannot be represented in SI units.");
+        return physical;
+    }
+}
+
+std::optional<CVCVTouchdown> IntermittentCVCVContact::touchdownSI() {
+    if (!touchdown_) return std::nullopt;
+    auto system = root();
+    system->requireUsablePreparation();
+    const auto& units = *system->mbdUnits;
+    auto event = *touchdown_;
+    event.time = eventValueSI(event.time, units.time);
+    event.normalVelocity = eventValueSI(event.normalVelocity, units.velocity);
+    return event;
+}
+
+std::optional<CollisionResult> IntermittentCVCVContact::collisionSI() {
+    if (!collision_) return std::nullopt;
+    auto system = root();
+    system->requireUsablePreparation();
+    const auto& units = *system->mbdUnits;
+    auto result = *collision_;
+    result.compressionImpulse = eventValueSI(result.compressionImpulse, units.impulse);
+    result.normalImpulse = eventValueSI(result.normalImpulse, units.impulse);
+    result.incomingNormalVelocity = eventValueSI(result.incomingNormalVelocity, units.velocity);
+    result.outgoingNormalVelocity = eventValueSI(result.outgoingNormalVelocity, units.velocity);
+    return result;
+}
+
 std::shared_ptr<IntermittentCVCVContact> IntermittentCVCVContact::With(EndFrmsptr i, EndFrmsptr j) {
     auto joint = std::make_shared<IntermittentCVCVContact>();
     joint->initialize();
@@ -192,11 +225,13 @@ void IntermittentCVCVContact::reportTouchdown(std::shared_ptr<std::vector<Discon
         }
         return;
     }
+    const auto event = touchdownSI().value();
     std::ostringstream message;
-    message << std::setprecision(16) << "Curve-curve touchdown at t=" << touchdown_->time
-        << "; material normal velocity=" << touchdown_->normalVelocity << ". ";
-    if (touchdown_->impactRequired) message << "Impact response required; collision response is not implemented.";
-    else message << "Contact admissibility assessment required; automatic reactivation is not implemented.";
+    message << std::showpoint << std::setprecision(16) << "Curve-curve touchdown at t=" << event.time
+        << " s, material normal velocity=" << event.normalVelocity << " m/s. ";
+    if (event.impactRequired) message << "Impact response required. ";
+    else message << "Contact admissibility assessment required. ";
+    message << "The coefficient of restitution is unset.";
     throw SimulationStoppingError(message.str());
 }
 

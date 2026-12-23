@@ -45,7 +45,8 @@ void ForceTorqueGeneral::simUpdateAll()
     for (const auto func : *torqueFunctions) func->simUpdateAll();
     calcaFIeKe();
     calcaTIeKe();
-    aAOKe = eFrmK->aAOe;
+    // A missing K frame denotes components expressed in the world frame.
+    aAOKe = eFrmK ? eFrmK->aAOe : FullMatrix<double>::identitysptr(3);
     ForceTorqueIJ::simUpdateAll();
     calcpFIeOpEK();
     calcpFJeOpEK();
@@ -190,9 +191,7 @@ void ForceTorqueGeneral::settorqueFunctions(FColsptr<Symsptr> col)
 void ForceTorqueGeneral::useEquationNumbers()
 {
     ForceTorqueIJ::useEquationNumbers();
-    if (eFrmK->has_qX()) {
-        iqEK = eFrmK->iqE();
-    }
+    iqEK = eFrmK && eFrmK->has_qX() ? eFrmK->iqE() : SIZE_MAX;
 }
 
 void ForceTorqueGeneral::calcaFIeKe()
@@ -312,7 +311,7 @@ void ForceTorqueGeneral::calcpFIeOpEdot(SpatialContainerFrame* partFrame)
 void ForceTorqueGeneral::calcpFIeOpEK()
 {
     //aFIeO = aAOKe * aFIeKe;
-    pFIeOpEK = eFrmK->pAOepEtimesFullColumn(aFIeKe);
+    pFIeOpEK = eFrmK ? eFrmK->pAOepEtimesFullColumn(aFIeKe) : FMatDsptr{};
 }
 
 void ForceTorqueGeneral::calcpFJeOpEK()
@@ -321,7 +320,7 @@ void ForceTorqueGeneral::calcpFJeOpEK()
         pFJeOpEK = pFIeOpEK->negated();
     }
     else {
-        assert(!pFJeOpEK);
+        pFJeOpEK.reset();
     }
 }
 
@@ -426,7 +425,7 @@ void ForceTorqueGeneral::calcpTIeOpEdot(SpatialContainerFrame* partFrame)
 void ForceTorqueGeneral::calcpTIeOpEK()
 {
     //aTIeO = aAOKe * aTIeKe;
-    pTIeOpEK = eFrmK->pAOepEtimesFullColumn(aTIeKe);
+    pTIeOpEK = eFrmK ? eFrmK->pAOepEtimesFullColumn(aTIeKe) : FMatDsptr{};
 }
 
 void ForceTorqueGeneral::calcpTJeOpEK()
@@ -437,7 +436,7 @@ void ForceTorqueGeneral::calcpTJeOpEK()
     }
     else
     {
-        assert(!pTJeOpEK);
+        pTJeOpEK.reset();
     }
 }
 

@@ -8,10 +8,14 @@
 
 #include <string>
 #include <cassert>
+#include <algorithm>
+#include <cmath>
+#include <limits>
 
 #include "DynIntegrator.h"
 #include "BasicIntegrator.h"
 #include "SystemSolver.h"
+#include "System.h"
 #include "Solver.h"
 #include "Item.h"
 #include "SingularMatrixError.h"
@@ -83,6 +87,49 @@ FColDsptr DynIntegrator::integrationAbsoluteTolerance()
         for (size_t i = 0; i < frame->sSize(); ++i)
             result->atiput(frame->parameterIndex()+i,std::numeric_limits<double>::min());
     return result;
+}
+
+bool DynIntegrator::activateIntegrationRoundoffAllowance()
+{
+    if (translationalMomentumRoundoffActive || !system || !system->system)
+        return false;
+    const auto& model = *system->system;
+    if (model.preparationState() != System::PreparationState::Prepared ||
+        !model.selectedDimensions())
+        return false;
+    translationalMomentumRoundoffActive = true;
+    return true;
+}
+
+FColDsptr DynIntegrator::effectiveIntegrationAbsoluteTolerance(
+    const FColDsptr& absolute, const FColDsptr& relative,
+    const FColDsptr& reference, double derivativeCoefficient) const
+{
+    if (!translationalMomentumRoundoffActive || derivativeCoefficient == 0.0)
+        return absolute;
+
+    // With BDF history fixed, delta pX = m * a0 * delta qX. One solver
+    // length accounts for cancellation near the coordinate origin.
+    constexpr double unitRoundoff = std::numeric_limits<double>::epsilon() / 2.0;
+    auto effective = absolute;
+    for (const auto& part : *system->parts()) {
+        const double scale = part->m * std::abs(derivativeCoefficient) * unitRoundoff;
+        for (size_t i = 0; i < 3; ++i) {
+            const auto j = part->ipX + i;
+            if (relative->at(j) == std::numeric_limits<double>::min()) continue;
+            const double position = reference->at(part->iqX() + i);
+            const double allowance = scale * std::max(1.0, std::abs(position));
+            const double rel = relative->at(j) * std::abs(reference->at(j));
+            if (!std::isfinite(position) || !std::isfinite(allowance))
+                throw SimulationStoppingError("Nonfinite translational momentum roundoff estimate.");
+            if (allowance > absolute->at(j) + rel) {
+                if (effective == absolute) effective = absolute->copyComponents();
+                // The RMS calculation adds the relative contribution itself.
+                effective->at(j) = allowance - rel;
+            }
+        }
+    }
+    return effective;
 }
 
 FColDsptr DynIntegrator::correctorRelativeTolerance()
@@ -157,7 +204,7 @@ void DynIntegrator::checkForOutputThrough(double t)
             });
         preDAEOutput();
         system->output();
-        tout = tout + (direction * hout);
+        advanceOutputTime();
     }
     if (thereIsOutput) {
         //"Reset system to integrator time."
@@ -198,6 +245,7 @@ void DynIntegrator::fillpFpydot(SpMatDsptr mat)
 
 void DynIntegrator::preRun()
 {
+    translationalMomentumRoundoffActive = false;
     const std::string& str("MbD: Starting dynamic analysis.");
     system->logString(str);
     system->partsJointsMotionsLimitsForcesTorquesDo([&](std::shared_ptr<Item> item) { 
@@ -221,7 +269,7 @@ void DynIntegrator::run()
                 ss << "MbD: Check to see if a curve-curve is about to have multiple contact points." << std::endl;
                 auto str = ss.str();
                 logString(str);
-                throw SimulationStoppingError("");
+                throw SimulationStoppingError(str);
             }
         }
         catch (TooSmallStepSizeError ex) {
@@ -232,7 +280,7 @@ void DynIntegrator::run()
             ss << "MbD: If they are not, lower the permitted minimum step size." << std::endl;
             auto str = ss.str();
             logString(str);
-            throw SimulationStoppingError("");
+            throw SimulationStoppingError(str);
         }
     }
     catch (TooManyTriesError ex) {
@@ -240,7 +288,7 @@ void DynIntegrator::run()
         ss << "MbD: Check to see if the error tolerance is too demanding." << std::endl;
         auto str = ss.str();
         logString(str);
-        throw SimulationStoppingError("");
+        throw SimulationStoppingError(str);
     }
 }
 

@@ -7,6 +7,7 @@
  ***************************************************************************/
 
 #include <assert.h>
+#include <cmath>
 #include <memory>
 
 #include "EndFrame.h"
@@ -56,6 +57,17 @@ void EndFrame::setMarkerFrame(MarkerFrame *markerFrm)
 MarkerFrame *EndFrame::getMarkerFrame() const
 {
     return markerFrame;
+}
+
+std::optional<double> EndFrame::inputMarkerOffset() const
+{
+    // The marker origin is available before the end-frame world caches are populated.
+    const auto* marker = getMarkerFrame();
+    if (!marker || !marker->rpmp) return std::nullopt;
+    const auto& offset = *marker->rpmp;
+    if (offset.size() != 3)
+        throw SimulationStoppingError("Marker '" + marker->name + "' requires a three-component offset.");
+    return std::hypot(offset.at(0), offset.at(1), offset.at(2));
 }
 
 void EndFrame::initEndFrameqt()
@@ -322,6 +334,17 @@ FColDsptr EndFrame::omeOeO()
                   (spin->at(1)->at(0)-spin->at(0)->at(1))/2}));
     }
     return result;
+}
+
+std::unique_ptr<ContactFrameState> EndFrame::scaledContactState(const Units& units) const
+{
+    return contactState().nondimensionalized(units);
+}
+
+void EndFrame::installContactState(std::unique_ptr<ContactFrameState> state)
+{
+    contactState_ = std::move(state);
+    contactState_->updateLocalFrame();
 }
 
 ContactFrameState& EndFrame::contactState() const

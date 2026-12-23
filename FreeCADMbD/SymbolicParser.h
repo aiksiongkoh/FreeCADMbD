@@ -62,7 +62,7 @@ namespace MbD {
         std::shared_ptr<std::map<std::string, Symsptr>> variables;
         std::shared_ptr<Units> units;
         int mark = -1, prevEnd = -1;
-        char hereChar = '\0';
+        int hereChar = '\0';
         std::string token, tokenType;
         double tokenNum = -1.0e100;
         std::shared_ptr<std::istringstream> source;

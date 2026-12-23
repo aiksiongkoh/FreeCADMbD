@@ -35,11 +35,21 @@ void ASMTRefCurve::parseASMT(std::vector<std::string>& lines)
         }
     }
     else if (type == "AnalyticLine") {
-        profile = Profile::Line;
-        readStringNoSpacesOffTopEqualOrThrow(lines,"Direction3D");
-        auto row = readRowOfDoublesOffTop(lines);
-        if (row->size() != 3) throw SimulationStoppingError("AnalyticLine requires three direction components.");
-        direction = {row->at(0),row->at(1),row->at(2)};
+        const auto readVector = [&]() -> ContactVector {
+            auto row = readRowOfDoublesOffTop(lines);
+            if (row->size() != 3) throw SimulationStoppingError("AnalyticLine requires three components per vector.");
+            return {row->at(0),row->at(1),row->at(2)};
+        };
+        const auto label = readStringNoSpacesOffTop(lines);
+        if (label == "Point0") {
+            profile = Profile::TwoPointLine;
+            linePoints.first = readVector();
+            readStringNoSpacesOffTopEqualOrThrow(lines,"Point1");
+            linePoints.second = readVector();
+        } else if (label == "Direction3D") {
+            profile = Profile::Line;
+            direction = readVector();
+        } else throw SimulationStoppingError("AnalyticLine requires Point0 and Point1 or legacy Direction3D.");
     }
     else if (type == "GeneralSpline") {
         profile=Profile::Spline;
@@ -94,6 +104,13 @@ void ASMTRefCurve::storeOnLevel(std::ofstream& os, size_t level)
         storeOnLevelString(os,level+2,"yRadius");
         storeOnLevelDouble(os,level+3,yRadius);
     }
+    else if (profile == Profile::TwoPointLine) {
+        storeOnLevelString(os,level+1,"AnalyticLine");
+        storeOnLevelString(os,level+2,"Point0");
+        storeOnLevelArray(os,level+3,std::vector<double>(linePoints.first.begin(),linePoints.first.end()));
+        storeOnLevelString(os,level+2,"Point1");
+        storeOnLevelArray(os,level+3,std::vector<double>(linePoints.second.begin(),linePoints.second.end()));
+    }
     else if (profile == Profile::Line) {
         storeOnLevelString(os,level+1,"AnalyticLine");
         storeOnLevelString(os,level+2,"Direction3D");
@@ -126,6 +143,12 @@ std::shared_ptr<const ContactGeometry> ASMTRefCurve::contactGeometry(double scal
     if (!std::isfinite(scale) || scale <= 0) throw SimulationStoppingError("Reference curve length scale must be positive.");
     if (profile == Profile::Circle) return std::make_shared<CircleContactGeometry>(xRadius*scale);
     if (profile == Profile::Ellipse) return std::make_shared<EllipseContactGeometry>(xRadius*scale,yRadius*scale);
+    if (profile == Profile::TwoPointLine) {
+        auto points = linePoints;
+        for (auto& value : points.first) value *= scale;
+        for (auto& value : points.second) value *= scale;
+        return std::make_shared<LineContactGeometry>(points);
+    }
     if (profile == Profile::Spline) {
         auto points=splinePoints;
         for (auto& point : points) for (auto& value : point) value*=scale;
@@ -143,6 +166,8 @@ std::string ASMTRefCurve::reportComparisonWith(std::shared_ptr<ASMTItem> otherIt
     if ((profile == Profile::Circle && xRadius != other->xRadius)
         || (profile == Profile::Ellipse && (xRadius != other->xRadius || yRadius != other->yRadius))
         || (profile == Profile::Line && direction != other->direction)
+        || (profile == Profile::TwoPointLine && (linePoints.first != other->linePoints.first ||
+                                                linePoints.second != other->linePoints.second))
         || (profile == Profile::Spline && (splineDegree!=other->splineDegree ||
             splineParameters!=other->splineParameters || splinePoints!=other->splinePoints)))
         return fullName("")+" reference curve geometry differs.\n";

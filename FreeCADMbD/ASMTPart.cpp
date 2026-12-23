@@ -222,17 +222,16 @@ ASMTPart *ASMTPart::part()
 void ASMTPart::createMbD()
 {
     // Create MbD in SI units
-    auto asmtUnts = asmtUnits();
     auto mbdPart = Part::With();
     mbdObject = mbdPart;
     mbdPart->name = fullName("");
     principalMassMarker->createMbD();
-    mbdPart->m = principalMassMarker->mass * asmtUnts->mass;
-    mbdPart->aJ = principalMassMarker->momentOfInertias->times(asmtUnts->aJ);
-    mbdPart->qX(rOcmO()->times(asmtUnts->length));
+    mbdPart->m = principalMassMarker->mass;
+    mbdPart->aJ = std::make_shared<DiagonalMatrix<double>>(*principalMassMarker->momentOfInertias);
+    mbdPart->qX(rOcmO());
     mbdPart->qE(qEp());
-    mbdPart->qXdot(vOcmO()->times(asmtUnts->velocity));
-    mbdPart->omeOpO(omeOpO()->times(asmtUnts->omega));
+    mbdPart->qXdot(vOcmO());
+    mbdPart->omeOpO(omeOpO());
     mbdPart->qXddot(std::make_shared<FullColumn<double>>(3, 0));
     mbdPart->qEddot(std::make_shared<FullColumn<double>>(4, 0));
     mbdSys()->addPart(mbdPart);
@@ -328,7 +327,7 @@ void ASMTPart::updateMbDFromPosition3D(FColDsptr vec)
 {
     position3D = vec;
     auto mbdPart = std::static_pointer_cast<Part>(mbdObject);
-    mbdPart->qX(rOcmO()->times(asmtUnits()->length));
+    mbdPart->qX(rOcmO());
 }
 
 void ASMTPart::storeOnLevel(std::ofstream &os, size_t level)

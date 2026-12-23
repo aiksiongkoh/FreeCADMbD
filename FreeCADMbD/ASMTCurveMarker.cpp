@@ -1,7 +1,6 @@
 #include "ASMTCurveMarker.h"
 #include "ASMTRefCurve.h"
 #include "EndFrames.h"
-#include "Units.h"
 #include <cmath>
 
 using namespace MbD;
@@ -23,8 +22,7 @@ void ASMTCurveMarker::createMbD() {
     ASMTMarker::createMbD();
     auto ordinary = std::static_pointer_cast<EndFrame>(mbdObject);
     auto marker = std::static_pointer_cast<MarkerFrame>(ordinary->getMarkerFrame()->shared_from_this());
-    const auto scale = asmtUnits()->length;
-    mbdObject = EndFrames::With(marker,curve->contactGeometry(scale),{parameter*(curve->hasLengthParameter() ? scale : 1)});
+    mbdObject = EndFrames::With(marker,curve->contactGeometry(1.0),{parameter});
 }
 void ASMTCurveMarker::storeOnLevel(std::ofstream& os, size_t level) {
     storeOnLevelString(os,level,"CurveMarker");

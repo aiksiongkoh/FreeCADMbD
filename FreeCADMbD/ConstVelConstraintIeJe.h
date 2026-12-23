@@ -17,6 +17,7 @@ namespace MbD {
     {
         // Constrains A01 + A10 using two owned direction-cosine quantities.
     public:
+        PositionResidual positionResidual() const override;
         ConstVelConstraintIeJe(EndFrmsptr frmi, EndFrmsptr frmj) : ConstraintIeJe(frmi, frmj) {}
         static std::shared_ptr<ConstVelConstraintIeJe> With(EndFrmsptr frmi, EndFrmsptr frmj);
         void initialize() override;

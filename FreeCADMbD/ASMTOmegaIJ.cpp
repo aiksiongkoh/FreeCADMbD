@@ -1,6 +1,7 @@
 #include "ASMTOmegaIJ.h"
-#include "Units.h"
 #include "SimulationStoppingError.h"
+#include "KinematicMagnitudeRateIeJe.h"
+#include "OmeIeJeO.h"
 
 using namespace MbD;
 
@@ -18,10 +19,10 @@ std::shared_ptr<KinematicScalarIeJe> ASMTOmegaIJ::mbdClassNew()
 
 void ASMTOmegaIJ::createMbD()
 {
-    throw SimulationStoppingError("To be implemented.");
+    ASMTSymbolicFunctionIJ::createMbD();
 }
 
-double ASMTOmegaIJ::asmtUnit()
+std::shared_ptr<KinematicScalarIeJe> ASMTOmegaIJ::mbdKineIeJeWith(EndFrmsptr frmi, EndFrmsptr frmj)
 {
-    return asmtUnits()->omega;
+    return KinematicMagnitudeRateIeJe::With(OmeIeJeO::With(frmi, frmj));
 }

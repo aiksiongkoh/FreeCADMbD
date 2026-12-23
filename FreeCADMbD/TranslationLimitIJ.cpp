@@ -9,6 +9,7 @@
 #include "TranslationLimitIJ.h"
 #include "TranslationConstraintIeJe.h"
 #include "System.h"
+#include "Units.h"
 
 using namespace MbD;
 
@@ -17,6 +18,11 @@ std::shared_ptr<TranslationLimitIJ> TranslationLimitIJ::With()
     auto translationLimit = std::make_shared<TranslationLimitIJ>();
     translationLimit->initialize();
     return translationLimit;
+}
+
+double TranslationLimitIJ::characteristicScale(const std::shared_ptr<Units>& units) const
+{
+    return units->length;
 }
 
 void TranslationLimitIJ::initializeGlobally()

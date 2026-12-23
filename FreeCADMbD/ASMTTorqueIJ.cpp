@@ -1,5 +1,4 @@
 #include "ASMTTorqueIJ.h"
-#include "Units.h"
 #include "SimulationStoppingError.h"
 
 using namespace MbD;
@@ -14,9 +13,4 @@ std::shared_ptr<ASMTTorqueIJ> ASMTTorqueIJ::With()
 void ASMTTorqueIJ::createMbD()
 {
     throw SimulationStoppingError("To be implemented.");
-}
-
-double ASMTTorqueIJ::asmtUnit()
-{
-    return asmtUnits()->torque;
 }

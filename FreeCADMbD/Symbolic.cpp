@@ -12,6 +12,7 @@
 #include <sstream>
 
 #include "Symbolic.h"
+#include "SymTime.h"
 #include "System.h"
 #include "Units.h"
 #include "Constant.h"
@@ -23,6 +24,11 @@
 #include "SimulationStoppingError.h"
 
 using namespace MbD;
+
+bool Symbolic::isClock(const SymTime& clock) const
+{
+    return this == &clock;
+}
 
 std::shared_ptr<Symbolic> Symbolic::With()
 {
@@ -48,56 +54,14 @@ void MbD::Symbolic::useUniqueDispIeJeKe()
 
 Symsptr Symbolic::times(Symsptr arg, Symsptr arg1)
 {
-    if (arg->isProduct()) {
-        if (arg1->isProduct()) {
-            auto newTerms = arg->getTerms();
-            auto arg1Terms = arg1->getTerms();
-            newTerms->insert(newTerms->end(), arg1Terms->begin(), arg1Terms->end());
-            return std::make_shared<Product>(newTerms);
-        }
-        else {
-            auto newTerms = arg->getTerms();
-            newTerms->insert(newTerms->end(), arg1);
-            return std::make_shared<Product>(newTerms);
-        }
-    }
-    else {
-        if (arg1->isProduct()) {
-            auto newTerms = arg1->getTerms();
-            newTerms->insert(newTerms->begin(), arg);
-            return std::make_shared<Product>(newTerms);
-        }
-        else {
-            return std::make_shared<Product>(arg, arg1);
-        }
-    }
+    // Construction retains operand identity. Expansion can flatten unprotected
+    // products later, once the caller has declared which nodes must survive.
+    return std::make_shared<Product>(arg, arg1);
 }
 
 Symsptr Symbolic::sum(Symsptr arg, Symsptr arg1)
 {
-    if (arg->isSum()) {
-        if (arg1->isSum()) {
-            auto newTerms = arg->getTerms();
-            auto arg1Terms = arg1->getTerms();
-            newTerms->insert(newTerms->end(), arg1Terms->begin(), arg1Terms->end());
-            return std::make_shared<Sum>(newTerms);
-        }
-        else {
-            auto newTerms = arg->getTerms();
-            newTerms->insert(newTerms->end(), arg1);
-            return std::make_shared<Sum>(newTerms);
-        }
-    }
-    else {
-        if (arg1->isSum()) {
-            auto newTerms = arg1->getTerms();
-            newTerms->insert(newTerms->begin(), arg);
-            return std::make_shared<Sum>(newTerms);
-        }
-        else {
-            return std::make_shared<Sum>(arg, arg1);
-        }
-    }
+    return std::make_shared<Sum>(arg, arg1);
 }
 
 Symsptr Symbolic::differentiateWRT(Symsptr)
@@ -141,6 +105,17 @@ Symsptr Symbolic::expandUntil(std::shared_ptr<std::unordered_set<Symsptr>> set)
     auto owner = weak_from_this().lock();
     auto self = owner ? std::static_pointer_cast<Symbolic>(owner) : clonesptr();
     return expandUntil(self, set);
+}
+
+Symsptr Symbolic::simplifyPreserving(Symsptr expression, Symsptr variable, vecSymsptr operands)
+{
+    // Keep supplied coordinates available to subsequent partial derivatives,
+    // including mixed derivatives with respect to another composite operand.
+    auto stop = std::make_shared<std::unordered_set<Symsptr>>();
+    stop->insert(variable);
+    if (operands) stop->insert(operands->begin(), operands->end());
+    auto expanded = expression->expandUntil(expression, stop);
+    return expanded->simplifyUntil(expanded, stop);
 }
 
 Symsptr Symbolic::expandUntil(Symsptr sptr, std::shared_ptr<std::unordered_set<Symsptr>>)

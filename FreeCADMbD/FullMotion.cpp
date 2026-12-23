@@ -33,6 +33,11 @@ std::shared_ptr<FullMotion> FullMotion::With(const std::string& str)
     return inst;
 }
 
+std::optional<double> FullMotion::characteristicAngularFrequency(const SymTime& clock) const
+{
+    return combinedFrequency(clock, {Component::Displacement, Component::Angle});
+}
+
 void FullMotion::initializeGlobally()
 {
     if (constraints->empty()) {

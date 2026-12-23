@@ -14,6 +14,10 @@
 #include "FullColumn.h"
 #include "FullMatrix.h"
 #include "DiagonalMatrix.h"
+#include "SimulationStoppingError.h"
+
+#include <algorithm>
+#include <cmath>
 
 using namespace MbD;
 
@@ -44,6 +48,67 @@ void Part::initialize()
     pTpE = std::make_shared<FullColumn<double>>(4);
     ppTpEpE = FullMatrix<double>::With(4, 4);
     ppTpEpEdot = FullMatrix<double>::With(4, 4);
+}
+
+void Part::nondimensionalize(const std::shared_ptr<Units>& units)
+{
+    if (nondimensionalized || mX || mE)
+        throw SimulationStoppingError("Part '" + name + "' must be converted once before initialization.");
+    if (!partFrame || !units)
+        throw SimulationStoppingError("Part '" + name + "' requires a frame and valid characteristic units.");
+    units->validate();
+
+    const auto convert = [&](double value, double scale, const char* quantity) {
+        if (!std::isfinite(value) || value < 0.0 || !std::isfinite(scale) || scale <= 0.0)
+            throw SimulationStoppingError("Part '" + name + "' has invalid " + quantity + " or scale.");
+        const double result = value / scale;
+        if (!std::isfinite(result) || (value != 0.0 && result == 0.0))
+            throw SimulationStoppingError("Part '" + name + "' has unrepresentable scaled " + quantity + ".");
+        return result;
+    };
+    const double mass = convert(m, units->mass, "mass");
+    if (!aJ || aJ->size() != 3)
+        throw SimulationStoppingError("Part '" + name + "' requires three principal moments of inertia.");
+    auto inertia = units->aJ == 1.0 ? aJ : DiagonalMatrix<double>::With(3);
+    for (size_t i = 0; i < 3; ++i) {
+        const double moment = convert(aJ->at(i), units->aJ, "principal inertia");
+        if (inertia != aJ) inertia->at(i) = moment;
+    }
+
+    // All remaining assignments are nonthrowing once the frame conversion succeeds.
+    partFrame->nondimensionalize(*units);
+    m = mass;
+    aJ = inertia;
+    nondimensionalized = true;
+}
+
+std::optional<double> Part::massDistributionRadius() const
+{
+    if (!std::isfinite(m) || m < 0.0)
+        throw SimulationStoppingError("Part '" + name + "' requires finite, nonnegative mass.");
+    if (m == 0.0) return std::nullopt;
+    if (!aJ || aJ->size() != 3)
+        throw SimulationStoppingError("Part '" + name + "' requires three principal moments of inertia.");
+
+    double largest = 0.0;
+    for (double moment : *aJ) {
+        if (!std::isfinite(moment) || moment < 0.0)
+            throw SimulationStoppingError("Part '" + name + "' requires finite, nonnegative principal moments of inertia.");
+        largest = std::max(largest, moment);
+    }
+    if (largest == 0.0) return std::nullopt;
+
+    // Normalize the trace before testing the principal-moment triangle inequality.
+    const double trace = aJ->at(0) / largest + aJ->at(1) / largest + aJ->at(2) / largest;
+    constexpr double triangleTolerance = 1.0e-10;
+    if (2.0 > (1.0 + triangleTolerance) * trace)
+        throw SimulationStoppingError("Part '" + name + "' violates the principal-moment triangle inequality.");
+
+    // trace(J) = 2 m r^2. Taking roots first avoids forming an unrepresentable r^2.
+    const double radius = std::sqrt(largest) * std::sqrt(0.5 * trace) / std::sqrt(m);
+    if (!std::isfinite(radius) || radius <= 0.0)
+        throw SimulationStoppingError("Part '" + name + "' mass distribution radius is outside the positive finite range.");
+    return radius;
 }
 
 System *Part::root()

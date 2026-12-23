@@ -16,6 +16,7 @@ namespace MbD {
     {
         //distIeJe
     public:
+        PositionResidual positionResidual() const override;
         DistanceConstraintIeJe(EndFrmsptr frmi, EndFrmsptr frmj) : ConstraintIeJe(frmi, frmj) {}
         static std::shared_ptr<DistanceConstraintIeJe> With(EndFrmsptr frmi, EndFrmsptr frmj);
         void initialize() override;

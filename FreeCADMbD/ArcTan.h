@@ -22,6 +22,9 @@ namespace MbD {
 
         double getValue() override;
         Symsptr copyWith(Symsptr arg) override;
+        Symsptr clonesptr() override;
+        Symsptr differentiateWRTx() override;
+        Symsptr integrateWRTx() override;
 
         std::ostream& printOn(std::ostream& s) const override;
 

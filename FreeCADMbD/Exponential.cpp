@@ -15,7 +15,7 @@ using namespace MbD;
 
 Exponential::Exponential(Symsptr arg) : FunctionX(arg)
 {
-    throw SimulationStoppingError("To be implemented.");
+    if (!xx) throw SimulationStoppingError("Exponential requires an argument.");
 }
 
 std::shared_ptr<Exponential> Exponential::With()
@@ -34,7 +34,21 @@ std::shared_ptr<Exponential> Exponential::With(Symsptr arg)
 
 double Exponential::getValue()
 {
-    return std::log(xx->getValue());
+    const double argument = xx->getValue();
+    if (!std::isfinite(argument)) throw SimulationStoppingError("Exponential requires a finite argument.");
+    const double value = std::exp(argument);
+    if (!std::isfinite(value)) throw SimulationStoppingError("Exponential produced a nonfinite value.");
+    return value;
+}
+
+Symsptr Exponential::clonesptr()
+{
+    return std::make_shared<Exponential>(*this);
+}
+
+Symsptr Exponential::differentiateWRTx()
+{
+    return clonesptr();
 }
 
 Symsptr Exponential::copyWith(Symsptr arg)

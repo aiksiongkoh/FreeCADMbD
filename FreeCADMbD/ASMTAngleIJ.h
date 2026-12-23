@@ -14,9 +14,11 @@ namespace MbD {
     class ASMTAngleIJ : public ASMTSymbolicFunctionIJ
     {
         //
+    protected:
+        double characteristicScale(const std::shared_ptr<Units>& units) const override { return units->angle; }
+
     public:
         static std::shared_ptr<ASMTAngleIJ> With();
-        double asmtUnit() override;
 
     };
 }

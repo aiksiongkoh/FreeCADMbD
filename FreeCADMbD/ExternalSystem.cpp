@@ -12,6 +12,9 @@
 #include "System.h"
 #include "SolverStatistics.h"
 #include "SimulationStoppingError.h"
+#include <charconv>
+#include <cmath>
+#include <sstream>
 
 using namespace MbD;
 
@@ -43,6 +46,22 @@ void ExternalSystem::preMbDrun(std::shared_ptr<System> mbdSys)
     else {
         throw SimulationStoppingError("To be implemented.");
     }
+}
+
+void ExternalSystem::nondimensionalizeInputs(const System& model)
+{
+    const auto input = inputAssembly.lock();
+    if (auto* source = input ? input.get() : asmtAssembly)
+        source->nondimensionalizeInputs(model);
+}
+
+void ExternalSystem::discardFailedPreparation(const System& model)
+{
+    const auto input = inputAssembly.lock();
+    if (auto* source = input ? input.get() : asmtAssembly)
+        source->discardFailedPreparation(model);
+    inputAssembly.reset();
+    asmtAssembly = nullptr;
 }
 
 void ExternalSystem::updateFromMbD()
@@ -98,20 +117,41 @@ void ExternalSystem::postMbDrun()
     //Do nothing
 }
 
-void ExternalSystem::useDynTrialStepStats(std::shared_ptr<SolverStatistics> stats)
-{
-    //83 , t=1.97948 , o=5 , h=0.0263736 , it=2 , e=0.0522701
-    std::stringstream ss;
-    ss << stats->istep << " t=" << stats->t << " o=" << stats->order << " h=" << stats->h << " it=" << stats->corIterNo + 1 << " e=" << stats->truncError;
-    auto str = ss.str();
-    logString(str);
+namespace {
+    std::string progressValue(double value)
+    {
+        // Shortest round-trip representation with an explicit fractional part.
+        char buffer[64];
+        const auto result = std::to_chars(buffer, buffer + sizeof(buffer), value, std::chars_format::general);
+        if (result.ec != std::errc{}) return "unavailable";
+        std::string text(buffer, result.ptr);
+        if (std::isfinite(value) && text.find('.') == std::string::npos) {
+            const auto exponent = text.find_first_of("eE");
+            text.insert(exponent == std::string::npos ? text.size() : exponent, ".0");
+        }
+        return text;
+    }
 
+    std::string trialStepText(const SolverStatistics& stats, double secondsPerUnit, bool showBdf)
+    {
+        // The trial's time can differ from the live clock during a retry.
+        std::ostringstream line;
+        line << stats.istep << " t=" << progressValue(stats.t * secondsPerUnit) << " s";
+        if (showBdf) line << " o=" << stats.order;
+        line << " h=" << progressValue(stats.h * secondsPerUnit) << " s";
+        if (showBdf)
+            line << " it=" << stats.corIterNo + 1 << " e=" << progressValue(stats.truncError);
+        return line.str();
+    }
 }
 
-void ExternalSystem::useKineTrialStepStats(std::shared_ptr<SolverStatistics> stats)
+void ExternalSystem::useDynTrialStepStats(std::shared_ptr<SolverStatistics> stats, double secondsPerUnit)
 {
-    std::stringstream ss;
-    ss << stats->istep << " t=" << stats->t << " h=" << stats->h;
-    auto str = ss.str();
-    logString(str);
+    // Quasi-static steps share this path but do not populate BDF statistics.
+    logString(trialStepText(*stats, secondsPerUnit, stats->order != SIZE_MAX));
+}
+
+void ExternalSystem::useKineTrialStepStats(std::shared_ptr<SolverStatistics> stats, double secondsPerUnit)
+{
+    logString(trialStepText(*stats, secondsPerUnit, false));
 }

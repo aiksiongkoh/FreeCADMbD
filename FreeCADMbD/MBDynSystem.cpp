@@ -151,7 +151,9 @@ void MBDynSystem::runKINEMATIC()
     createASMT();
     //auto debugFile1 = filename.substr(0, filename.find_last_of('.')) + "debug1.asmt";
     //asmtAssembly()->outputFile(debugFile1);
-    std::static_pointer_cast<ASMTAssembly>(asmtItem)->runKINEMATIC();
+    auto assembly = asmtAssembly();
+    assembly->runKINEMATIC();
+    if (assembly->simulationFailed()) return;
     outputFiles();
     //auto debugFile2 = filename.substr(0, filename.find_last_of('.')) + "debug2.asmt";
     //asmtAssembly()->outputFile(debugFile2);
@@ -162,7 +164,9 @@ void MBDynSystem::runDYNAMIC()
     createASMT();
     auto debugFile1 = filename.substr(0, filename.find_last_of('.')) + "debug1.asmt";
     asmtAssembly()->outputFile(debugFile1);
-    std::static_pointer_cast<ASMTAssembly>(asmtItem)->runDYNAMIC();
+    auto assembly = asmtAssembly();
+    assembly->runDYNAMIC();
+    if (assembly->simulationFailed()) return;
     outputFiles();
     auto debugFile2 = filename.substr(0, filename.find_last_of('.')) + "debug2.asmt";
     asmtAssembly()->outputFile(debugFile2);

@@ -41,6 +41,7 @@ System* MarkerFrameq::root()
 
 void MarkerFrameq::initializeLocally()
 {
+    offsetFinalized = true;
     pprOmOpEpE = EulerParameters<double>::ppApEpEtimesColumn(rpmp);
     ppAOmpEpE = EulerParameters<double>::ppApEpEtimesMatrix(aApm);
     for (size_t i = 0; i < endFrames->size(); i++)

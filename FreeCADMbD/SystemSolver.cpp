@@ -9,9 +9,12 @@
 #include <vector>
 #include <set>
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 #include "SystemSolver.h"
+#include "PositionAssemblyObservation.h"
+#include "PhysicalTime.h"
 #include "System.h"
 #include "NewtonRaphson.h"
 #include "PosICNewtonRaphson.h"
@@ -63,11 +66,128 @@ void SystemSolver::setSystem(Solver*)
     throw SimulationStoppingError("To be implemented.");
 }
 
+static void validateSchedule(double tstart, double tend, double hout)
+{
+    if (!std::isfinite(tstart) || !std::isfinite(tend))
+        throw SimulationStoppingError("Simulation times tstart and tend must be finite.");
+    if (tstart == tend) return; // Initial conditions only.
+    if (!std::isfinite(hout) || hout <= 0.0)
+        throw SimulationStoppingError("Output interval hout must be finite and positive.");
+    const double first = tstart < tend ? tstart + hout : tstart - hout;
+    if (!std::isfinite(first) || first == tstart)
+        throw SimulationStoppingError("Output interval hout cannot advance tstart to a finite first output time.");
+}
+
+static void validateStepBounds(double tstart, double tend, double hmin, double hmax)
+{
+    if (tstart == tend) return; // No integration steps for initial conditions alone.
+    // Zero removes the user minimum. Each step must still advance time.
+    if (!std::isfinite(hmin) || hmin < 0.0)
+        throw SimulationStoppingError("Minimum step size hmin must be finite and nonnegative.");
+    if (!std::isfinite(hmax) || hmax <= 0.0)
+        throw SimulationStoppingError("Maximum step size hmax must be finite and positive.");
+    if (hmin > hmax)
+        throw SimulationStoppingError("Minimum step size hmin must not exceed maximum step size hmax.");
+}
+
+void SystemSolver::validateSimulationTimes() const
+{
+    validateSchedule(tstart, tend, hout);
+}
+
+void SystemSolver::validateStepSizeLimits() const
+{
+    validateStepBounds(tstart, tend, hmin, hmax);
+}
+
+void SystemSolver::nondimensionalizeTimes(const std::shared_ptr<Units>& units)
+{
+    if (timeConversionClosed)
+        throw SimulationStoppingError("Convert simulation times once before local initialization.");
+    if (!units || !std::isfinite(units->time) || units->time <= 0.0)
+        throw SimulationStoppingError("Simulation times require a finite positive time scale.");
+    validateSimulationTimes();
+    validateStepSizeLimits();
+
+    const double scale = units->time;
+    const auto convert = [scale](double seconds, const char* parameter) {
+        const double value = seconds / scale;
+        if (!std::isfinite(value) || (seconds != 0.0 && value == 0.0))
+            throw SimulationStoppingError(std::string("Unrepresentable scaled time parameter ") + parameter + ".");
+        return value;
+    };
+    const double start = convert(tstart, "tstart");
+    const double end = convert(tend, "tend");
+    const double startSeconds = start * scale;
+    const double endSeconds = end * scale;
+    if (!std::isfinite(startSeconds) || !std::isfinite(endSeconds))
+        throw SimulationStoppingError("Scaled simulation endpoints cannot be recovered in seconds.");
+
+    // Initial conditions alone do not consume or require valid integration intervals.
+    if (tstart != tend) {
+        const double sign = tstart < tend ? 1.0 : -1.0;
+        if (sign * end <= sign * start || sign * endSeconds <= sign * startSeconds)
+            throw SimulationStoppingError("Time scaling collapses distinct simulation endpoints.");
+        const double output = convert(hout, "hout");
+        const double minimum = convert(hmin, "hmin");
+        const double maximum = convert(hmax, "hmax");
+        validateSchedule(start, end, output);
+        validateStepBounds(start, end, minimum, maximum);
+
+        // A step can advance solver time yet round back to the same SI timestamp.
+        const double firstSeconds = (start + sign * output) * scale;
+        if (!std::isfinite(firstSeconds) || sign * firstSeconds <= sign * startSeconds)
+            throw SimulationStoppingError("Scaled output interval hout cannot advance physical time.");
+        hout = output;
+        hmin = minimum;
+        hmax = maximum;
+    }
+    tstart = start;
+    tend = end;
+    scheduleTimeScale = scale;
+    timeConversionClosed = true;
+}
+
+double SystemSolver::secondsPerTimeUnit() const
+{
+    // A standalone solver can drive an output schedule without a System clock.
+    return system ? system->physicalTime()->secondsPerUnit() : scheduleTimeScale;
+}
+
+void SystemSolver::nondimensionalizeMovementLimits(const std::shared_ptr<Units>& units)
+{
+    if (movementLimitsClosed)
+        throw SimulationStoppingError("Convert movement limits once before local initialization.");
+    if (!units || !std::isfinite(units->length) || units->length <= 0.0 ||
+        !std::isfinite(units->time) || units->time <= 0.0 || units->angle != 1.0 ||
+        !std::isfinite(units->velocity) || units->velocity <= 0.0 ||
+        !std::isfinite(units->omega) || units->omega <= 0.0 ||
+        units->velocity != units->length / units->time || units->omega != units->angle / units->time)
+        throw SimulationStoppingError("Movement limits require consistent length, time and angular units.");
+
+    const auto scaled = [](double value, double scale) {
+        if (!std::isfinite(value) || value <= 0.0 || !std::isfinite(scale) || scale <= 0.0)
+            throw SimulationStoppingError("Movement limits and scales must be finite and positive.");
+        const double result = value / scale;
+        if (!std::isfinite(result) || result == 0.0)
+            throw SimulationStoppingError("Unrepresentable movement limit.");
+        return result;
+    };
+    const double translation = scaled(translationLimit, units->length);
+    const double rotation = scaled(rotationLimit, units->angle);
+    translationLimit = translation;
+    rotationLimit = rotation;
+    movementLimitsClosed = true;
+}
+
 void SystemSolver::initializeLocally()
 {
+    if (system) system->requireUsablePreparation();
+    timeConversionClosed = true;
+    movementLimitsClosed = true;
     setsOfRedundantConstraints = std::make_shared<std::vector<std::shared_ptr<std::set<std::string>>>>();
     direction = (tstart < tend) ? 1.0 : -1.0;
-    toutFirst = tstart + (direction * hout);
+    toutFirst = tstart == tend ? tstart : tstart + direction * hout;
 }
 
 void SystemSolver::initializeGlobally()
@@ -75,19 +195,42 @@ void SystemSolver::initializeGlobally()
     //Do nothing.
 }
 
-void SystemSolver::runAllIC()
+void SystemSolver::runAllIC(PositionAssemblyAttempt* initial, bool verifyRestart)
 {
+    using Outcome = PositionAssemblyAttempt::Outcome;
+    const bool verify = initial || verifyRestart;
     while (true)
     {
+        // Consume the initial phase before any contact can change topology.
+        auto* phase = initial;
+        initial = nullptr;
+        if (phase) phase->outcome = Outcome::Stopped;
+        positionReport.reset();
         initializeLocally();
         initializeGlobally();
 
-        runPosIC();
-        while (needToRedoPosIC())
-        {
-            runPosIC();
+        const PositionAssemblyObservation observation(*system);
+        do {
+            runPositionPass(phase);
+            if (phase && phase->outcome == Outcome::IterationLimit) {
+                // No converged candidate. Check coverage without publishing a report.
+                if (!observation.measure().complete) phase->outcome = Outcome::Incomplete;
+                return;
+            }
+        } while (needToRedoPosIC());
+        positionReport = observation.measure();
+        if (phase) {
+            phase->report = positionReport;
+            phase->removed = std::ranges::count(positionReport->equations,
+                                                PositionRole::Removed, &PositionEquation::role);
+            if (!positionReport->complete) phase->outcome = Outcome::Incomplete;
+            else if (!positionReport->withinTolerance()) phase->outcome = Outcome::ExcessResidual;
+            else phase->outcome = Outcome::Accepted;
+            if (phase->outcome != Outcome::Accepted) return;
         }
-
+        else if (verify && !positionReport->withinTolerance()) {
+            throw SimulationStoppingError("Position verification failed after a topology change.");
+        }
         runVelIC();
         runAccIC();
 
@@ -123,13 +266,38 @@ size_t SystemSolver::numberContactParameters(size_t first) const
 
 void SystemSolver::runPosIC()
 {
-    icTypeSolver = PosICNewtonRaphson::With();
-    icTypeSolver->setSystem(this);
-    icTypeSolver->run();
+    runPositionPass(nullptr);
+}
+
+void SystemSolver::runPositionPass(PositionAssemblyAttempt* initial)
+{
+    if (system) system->requireUsablePreparation();
+    auto solver = initial && initial->safeguarded
+        ? PosICNewtonRaphson::WithSafeguard() : PosICNewtonRaphson::With();
+    icTypeSolver = solver;
+    solver->setSystem(this);
+    if (!initial) {
+        solver->run();
+        return;
+    }
+    try {
+        solver->run();
+    }
+    catch (const PositionIterationLimit&) {
+        if (!solver->finiteIterate()) throw;
+        initial->outcome = PositionAssemblyAttempt::Outcome::IterationLimit;
+        initial->removed = allRedundantConstraints()->size();
+    }
+    initial->updates += solver->updateCount();
+    initial->limitedUpdates += std::ranges::count_if(solver->corrections(),
+        [](const auto& step) { return step.scale < 1.0; });
+    if (!solver->finiteIterate())
+        throw SimulationStoppingError("Nonfinite initial position iterate.");
 }
 
 void SystemSolver::runVelIC()
 {
+    if (system) system->requireUsablePreparation();
     icTypeSolver = VelICSolver::With();
     icTypeSolver->setSystem(this);
     icTypeSolver->run();
@@ -137,6 +305,7 @@ void SystemSolver::runVelIC()
 
 void SystemSolver::runAccIC()
 {
+    if (system) system->requireUsablePreparation();
     icTypeSolver = AccICNewtonRaphson::With();
     icTypeSolver->setSystem(this);
     icTypeSolver->run();
@@ -144,6 +313,7 @@ void SystemSolver::runAccIC()
 
 void MbD::SystemSolver::runStaticIC()
 {
+    if (system) system->requireUsablePreparation();
     icTypeSolver = StaticICNewtonRaphson::With();
     icTypeSolver->setSystem(this);
     icTypeSolver->run();
@@ -216,6 +386,7 @@ void SystemSolver::preCollision()
 
 void SystemSolver::runCollisionDerivativeIC()
 {
+    if (system) system->requireUsablePreparation();
     auto solver = std::make_shared<CollisionDerivativeICSolver>(collisionIntegrator);
     icTypeSolver = solver;
     solver->run();
@@ -223,6 +394,7 @@ void SystemSolver::runCollisionDerivativeIC()
 
 void SystemSolver::runBasicCollision()
 {
+    if (system) system->requireUsablePreparation();
     basicIntegrator = collisionIntegrator;
     collisionIntegrator->run();
     if (!(collisionIntegrator->result().normalImpulse > 0))
@@ -232,6 +404,7 @@ void SystemSolver::runBasicCollision()
 
 void SystemSolver::runBasicKinematic()
 {
+    if (system) system->requireUsablePreparation();
     if (tstart == tend) return;
     try {
         basicIntegrator = KineIntegrator::With();
@@ -252,12 +425,14 @@ void SystemSolver::runPreDrag()
 
 void SystemSolver::runDragStep(std::shared_ptr<std::vector<std::shared_ptr<Part>>> dragParts)
 {
+    if (system) system->requireUsablePreparation();
     runPosICDrag(dragParts);
     runPosICDragLimit();
 }
 
 void SystemSolver::runQuasiKinematic()
 {
+    if (system) system->requireUsablePreparation();
     if (tstart == tend) return;
     try {
         basicIntegrator = ICKineIntegrator::With();
@@ -271,6 +446,7 @@ void SystemSolver::runQuasiKinematic()
 
 void SystemSolver::runQuasiStatic()
 {
+    if (system) system->requireUsablePreparation();
     if (tstart == tend) return;
     try {
         basicIntegrator = QuasiStaticIntegrator::With();
@@ -282,8 +458,9 @@ void SystemSolver::runQuasiStatic()
     }
 }
 
-void SystemSolver::runBasicDynamic()
+void SystemSolver::runBasicDynamic(bool verifyRestarts)
 {
+    if (system) system->requireUsablePreparation();
     const double integrationDirection = tstart <= tend ? 1.0 : -1.0;
     while (integrationDirection*(tend-tstart) > 0) {
         try {
@@ -300,7 +477,7 @@ void SystemSolver::runBasicDynamic()
             // joints have changed their active equations. A fresh integrator
             // discards multistep history belonging to the former equation set.
             const double nextOutput = toutFirst;
-            runAllIC();
+            runAllIC(nullptr, verifyRestarts);
             toutFirst = nextOutput;
         }
     }
@@ -308,6 +485,7 @@ void SystemSolver::runBasicDynamic()
 
 void SystemSolver::runPosKine()
 {
+    if (system) system->requireUsablePreparation();
     icTypeSolver = PosKineNewtonRaphson::With();
     icTypeSolver->setSystem(this);
     icTypeSolver->run();
@@ -315,6 +493,7 @@ void SystemSolver::runPosKine()
 
 void SystemSolver::runVelKine()
 {
+    if (system) system->requireUsablePreparation();
     icTypeSolver = VelKineSolver::With();
     icTypeSolver->setSystem(this);
     icTypeSolver->run();
@@ -322,6 +501,7 @@ void SystemSolver::runVelKine()
 
 void SystemSolver::runAccKine()
 {
+    if (system) system->requireUsablePreparation();
     icTypeSolver = AccKineNewtonRaphson::With();
     icTypeSolver->setSystem(this);
     icTypeSolver->run();
@@ -329,6 +509,7 @@ void SystemSolver::runAccKine()
 
 void SystemSolver::runPosICDrag(std::shared_ptr<std::vector<std::shared_ptr<Part>>> dragParts)
 {
+    if (system) system->requireUsablePreparation();
     auto newtonRaphson = PosICDragNewtonRaphson::With();
     newtonRaphson->setdragParts(dragParts);
     icTypeSolver = newtonRaphson;
@@ -338,6 +519,7 @@ void SystemSolver::runPosICDrag(std::shared_ptr<std::vector<std::shared_ptr<Part
 
 void SystemSolver::runPosICDragLimit()
 {
+    if (system) system->requireUsablePreparation();
     auto newtonRaphson = PosICDragLimitNewtonRaphson::With();
     icTypeSolver = newtonRaphson;
     icTypeSolver->setSystem(this);
@@ -346,6 +528,7 @@ void SystemSolver::runPosICDragLimit()
 
 void SystemSolver::runPosICKine()
 {
+    if (system) system->requireUsablePreparation();
     icTypeSolver = PosICKineNewtonRaphson::With();
     icTypeSolver->setSystem(this);
     icTypeSolver->run();
@@ -353,6 +536,7 @@ void SystemSolver::runPosICKine()
 
 void SystemSolver::runVelICKine()
 {
+    if (system) system->requireUsablePreparation();
     icTypeSolver = VelICKineSolver::With();
     icTypeSolver->setSystem(this);
     icTypeSolver->run();
@@ -360,6 +544,7 @@ void SystemSolver::runVelICKine()
 
 void SystemSolver::runAccICKine()
 {
+    if (system) system->requireUsablePreparation();
     icTypeSolver = AccICKineNewtonRaphson::With();
     icTypeSolver->setSystem(this);
     icTypeSolver->run();
