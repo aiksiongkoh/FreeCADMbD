@@ -88,9 +88,15 @@ TEST_F(PositionCorrection, OneFractionForAllBodiesParametersAndMultipliers)
     auto ordinary = PosICNewtonRaphson::With();
     ordinary->dx = solver->dx;
     ordinary->xold = solver->xold;
-    ordinary->xEqualxoldPlusdx();
+    ordinary->dxNorm = solver->dxNorm;
+    EXPECT_THROW(ordinary->xEqualxoldPlusdx(), SimulationStoppingError);
     EXPECT_TRUE(ordinary->corrections().empty());
-    EXPECT_EQ(ordinary->x->at(17), -64.0);
+    ordinary->setSystem(model->systemSolver.get());
+    ordinary->nqsu = solver->nqsu;
+    ordinary->xEqualxoldPlusdx();
+    ASSERT_EQ(ordinary->corrections().size(), 1u);
+    EXPECT_EQ(ordinary->corrections().back().scale, 0.25);
+    EXPECT_EQ(*ordinary->x, *solver->x);
 }
 
 TEST_F(PositionCorrection, HandlesQuaternionNormBeyondDoubleRange)
@@ -134,7 +140,7 @@ TEST_F(PositionCorrection, RejectsInvalidStepsBeforeChangingRoot)
 TEST_F(PositionCorrection, ShortenedStepUpdatesDivergenceButCannotTerminate)
 {
     // A single 0.5 increment diluted across 4096 entries has RMS 0.0078125.
-    // At the third divergence ordinary Newton would accept the numerical limit.
+    // At the third divergence the norm test alone would accept the numerical limit.
     solver->dx = FullColumn<double>::With(4096, 0.0);
     solver->x = FullColumn<double>::With(4096, 0.0);
     solver->dx->at(3) = 0.5;
@@ -174,7 +180,7 @@ TEST(SafeguardedPositionAssembly, OriginalCylSphClosesInBothModesWithoutRemoving
         systemSolver->initializeLocally();
         systemSolver->initializeGlobally();
         const PositionAssemblyObservation observation(*model);
-        auto solver = PosICNewtonRaphson::WithSafeguard();
+        auto solver = PosICNewtonRaphson::With();
         solver->setSystem(systemSolver.get());
         solver->run();
         ASSERT_FALSE(systemSolver->needToRedoPosIC());

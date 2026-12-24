@@ -19,7 +19,7 @@ namespace MbD {
     public:
         PosICNewtonRaphson(){}
         static std::shared_ptr<PosICNewtonRaphson> With();
-        // Explicit opt-in for one position solver. Scheduled analyses use With().
+        // Compatibility alias. All position corrections are bounded.
         static std::shared_ptr<PosICNewtonRaphson> WithSafeguard();
 
         struct Correction {
@@ -43,7 +43,6 @@ namespace MbD {
 
     private:
         double correctionScale() const;
-        bool safeguarded = false;
         size_t completedUpdates = 0;
         std::vector<Correction> updates;
     };

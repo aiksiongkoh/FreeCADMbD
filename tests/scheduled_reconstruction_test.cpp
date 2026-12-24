@@ -15,6 +15,7 @@
 #include "Part.h"
 #include "PartFrame.h"
 #include "PhysicalTime.h"
+#include "PositionIterationBudget.h"
 #include "PosVelAccData.h"
 #include "PrescribedMotion.h"
 #include "SimulationStoppingError.h"
@@ -34,6 +35,7 @@ class InputAssembly final : public ASMTAssembly {
 public:
     using ASMTAssembly::reconstructScheduledInput;
     bool stop = true;
+    bool restrictIterations = false;
     size_t publications = 0, comparisons = 0;
 
     void compareResults2(AnalysisType type) override
@@ -48,6 +50,7 @@ public:
         if (type == INPUT) {
             ++publications;
             if (stop) throw SimulationStoppingError("Stopped at INPUT");
+            if (restrictIterations) regression::restrictPositionIterations(*mbdSystem);
         }
     }
 
@@ -224,9 +227,10 @@ TEST(ScheduledReconstruction, RebuildAfterActualExhaustionDoesNotSolveOrRetry)
 {
     auto a = InputAssembly::read("CylSphJt");
     a->stop = false;
+    a->restrictIterations = true;
     a->runScheduled(ScheduledAnalysis::Dynamic, ScalingMode::Identity);
     ASSERT_TRUE(a->simulationFailed());
-    ASSERT_NE(a->simulationErrorMessage().find("No convergence"), std::string::npos);
+    ASSERT_NE(a->simulationErrorMessage().find("No convergence after 2 iterations"), std::string::npos);
     auto old = a->mbdSystem;
     a->reconstructScheduledInput(old);
     ASSERT_NE(a->mbdSystem, old);
@@ -242,7 +246,7 @@ TEST(ScheduledReconstruction, RebuildAfterActualExhaustionDoesNotSolveOrRetry)
 
 TEST(ScheduledReconstruction, DiscardsRemovedEquationsAndRetainsThePublishedInput)
 {
-    auto a = InputAssembly::read("CylSphJt");
+    auto a = InputAssembly::read("Schmidt_Coupling_Ass_1-2");
     a->runScheduled(ScheduledAnalysis::Dynamic, ScalingMode::Automatic);
     ASSERT_EQ(a->simulationErrorMessage(), "Stopped at INPUT");
     auto old = a->mbdSystem;
@@ -255,12 +259,12 @@ TEST(ScheduledReconstruction, DiscardsRemovedEquationsAndRetainsThePublishedInpu
     do {
         solver->runPosIC();
     } while (solver->needToRedoPosIC());
-    ASSERT_EQ(solver->allRedundantConstraints()->size(), 4u);
+    ASSERT_EQ(solver->allRedundantConstraints()->size(), 12u);
     a->reconstructScheduledInput(old);
     const auto fresh = a->mbdSystem;
-    EXPECT_EQ(fresh->systemSolver->allConstraints()->size(), 9u);
+    EXPECT_EQ(fresh->systemSolver->allConstraints()->size(), 95u);
     EXPECT_TRUE(fresh->systemSolver->allRedundantConstraints()->empty());
-    EXPECT_EQ(solver->allRedundantConstraints()->size(), 4u);
+    EXPECT_EQ(solver->allRedundantConstraints()->size(), 12u);
     for (size_t k = 0; k < 3; ++k)
         EXPECT_EQ(fresh->parts->front()->getqX()->at(k), initial->at(k));
     EXPECT_EQ(a->parts->front()->dataSeries->front(), row);

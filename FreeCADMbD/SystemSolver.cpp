@@ -272,8 +272,7 @@ void SystemSolver::runPosIC()
 void SystemSolver::runPositionPass(PositionAssemblyAttempt* initial)
 {
     if (system) system->requireUsablePreparation();
-    auto solver = initial && initial->safeguarded
-        ? PosICNewtonRaphson::WithSafeguard() : PosICNewtonRaphson::With();
+    auto solver = PosICNewtonRaphson::With();
     icTypeSolver = solver;
     solver->setSystem(this);
     if (!initial) {

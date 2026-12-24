@@ -2011,17 +2011,17 @@ TEST(FreeCADMbD, RevCylJt)
 TEST(FreeCADMbD, CylSphJt)
 {
     const auto file = std::string(TEST_DATA_PATH) + "/ASMT/CylSphJt.asmt";
-    // The default file runner recovers the original widely separated starting positions.
+    // The original widely separated starting positions close on the first attempt.
     auto original = ASMTAssembly::runDynFile(file);
     ASSERT_TRUE(original->simulationSucceeded()) << original->simulationErrorMessage();
-    ASSERT_EQ(2u, original->positionAttempts().size());
-    EXPECT_TRUE(original->positionAttempts().back().safeguarded);
+    ASSERT_EQ(1u, original->positionAttempts().size());
+    EXPECT_GT(original->positionAttempts().front().limitedUpdates, 0u);
     EXPECT_EQ(original->positionAttempts().back().outcome, PositionAssemblyAttempt::Outcome::Accepted);
 
     auto legacy = ASMTAssembly::assemblyFromFile(file);
     legacy->runScheduled(ScheduledAnalysis::Dynamic, ScalingMode::Identity);
-    ASSERT_TRUE(legacy->simulationFailed());
-    EXPECT_NE(std::string::npos, legacy->simulationErrorMessage().find("No convergence"));
+    ASSERT_TRUE(legacy->simulationSucceeded()) << legacy->simulationErrorMessage();
+    EXPECT_EQ(legacy->times->size(), 12u);
 
     // Identity frames: place marker J two units along marker I's X axis.
     auto assembly = ASMTAssembly::assemblyFromFile(file);

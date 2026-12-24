@@ -1,7 +1,7 @@
 # MbD nondimensionalization contract
 
 **Production default.** Scheduled ASMT simulations select scales automatically,
-verify initial position assembly and allow one safeguarded position retry.
+verify initial position assembly and allow one position retry.
 See [verification results and known limits](MbDVerification.md).
 
 ## Physical invariant
@@ -40,7 +40,7 @@ Empty assemblies can be loaded and edited. Scheduled simulation requires at
 least one part. [System](../FreeCADMbD/System.cpp) checks the constructed
 graph before scale preparation and input publication. On failure it releases
 the assembly's solver bindings and leaves the output history empty. Position
-assembly never starts, so the safeguarded retry is ineligible.
+assembly never starts, so the position retry is ineligible.
 
 Check `simulationSucceeded()` and `simulationErrorMessage()` before consuming
 results. Failed automatic preparation detaches the incomplete graph and
@@ -57,10 +57,19 @@ requires finite results. Each absolute normalized residual must be at most
 `1.0e-10`. Length residuals use the reference length and dimensionless
 residuals retain their values. This threshold is independent of `errorTol`.
 
-Only an ordinary initial position iteration limit or excessive residual
-qualifies for another attempt. The assembly rebuilds the graph from the
-same resolved SI input, retains the scaling mode and limits Newton corrections
-on the second attempt. Inspect `positionAttempts()` for both outcomes.
+[PosICNewtonRaphson](../FreeCADMbD/PosICNewtonRaphson.cpp) bounds every
+Newton correction from the first attempt, including explicit `runScheduled`
+calls and restarts after removing dependent equations. If any quaternion
+increment has norm above 0.25, the solver scales the entire correction by
+0.25 divided by the largest such norm. A shortened step cannot establish
+convergence. This bound applies to the quaternion increment, not an angle.
+
+Only an initial position iteration limit or excessive residual qualifies
+for another attempt. The assembly rebuilds the graph from the same resolved
+SI input and retains the scaling mode and correction bound. A deterministic
+failure can therefore recur. In `positionAttempts()`, the legacy
+`safeguarded` flag identifies the retry. Use `limitedUpdates` to see how
+many steps the solver shortened on either attempt.
 Preparation, velocity, acceleration and integration failures cannot trigger
 this retry. Check the run status even when a history is present.
 

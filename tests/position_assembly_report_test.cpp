@@ -1,4 +1,6 @@
 #include "ASMTAssembly.h"
+#include "ASMTPart.h"
+#include "PosVelAccData.h"
 #include "AngleZConstraintIeJe.h"
 #include "AngleZIeJe.h"
 #include "AtPointConstraintIeJe.h"
@@ -12,6 +14,7 @@
 
 #include <gtest/gtest.h>
 #include <algorithm>
+#include <cmath>
 #include <numbers>
 
 namespace {
@@ -130,30 +133,26 @@ std::shared_ptr<ASMTAssembly> run(const std::string& name, ScalingMode mode)
     return assembly;
 }
 
-TEST(PositionAssemblyReport, ObservesCylSphViolationWithoutRetryOrRejection)
+TEST(PositionAssemblyReport, CylSphClosesAllOriginalEquationsWithoutRetry)
 {
-    auto assembly = run("CylSphJt", ScalingMode::Automatic);
-    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
-    EXPECT_EQ(assembly->times->size(), 12u);
-    const auto& report = assembly->mbdSystem->systemSolver->lastPositionAssemblyReport();
-    ASSERT_TRUE(report && report->complete && report->worst);
-    EXPECT_FALSE(report->withinTolerance());
-    EXPECT_EQ(report->equations.size(), 9u);
-    EXPECT_EQ(std::ranges::count(report->equations, PositionRole::Removed, &PositionEquation::role), 4);
-    const auto& worst = report->equations.at(*report->worst);
-    EXPECT_EQ(worst.role, PositionRole::Removed);
-    EXPECT_EQ(worst.residual.kind, "DirectionCosine");
-    EXPECT_NEAR(std::abs(worst.normalizedError), 0.795744800138124, 1.0e-10);
-    auto original = run("CylSphJt", ScalingMode::Identity);
-    ASSERT_TRUE(original->simulationFailed());
-    ASSERT_TRUE(original->mbdSystem);
-    EXPECT_FALSE(original->mbdSystem->systemSolver->lastPositionAssemblyReport());
+    for (auto mode : {ScalingMode::Identity, ScalingMode::Automatic}) {
+        SCOPED_TRACE(static_cast<int>(mode));
+        auto assembly = run("CylSphJt", mode);
+        ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+        EXPECT_TRUE(assembly->positionAttempts().empty());
+        EXPECT_EQ(assembly->times->size(), 12u);
+        const auto& report = assembly->mbdSystem->systemSolver->lastPositionAssemblyReport();
+        ASSERT_TRUE(report && report->withinTolerance() && report->worst);
+        EXPECT_EQ(report->equations.size(), 9u);
+        EXPECT_EQ(std::ranges::count(report->equations, PositionRole::Active, &PositionEquation::role), 9);
+    }
 }
 
 TEST(PositionAssemblyReport, ChecksOriginalSchmidtEquationsInBothModes)
 {
     for (auto mode : {ScalingMode::Identity, ScalingMode::Automatic}) {
         auto assembly = run("Schmidt_Coupling_Ass_1-2", mode);
+        ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
         auto system = assembly->mbdSystem;
         ASSERT_TRUE(system);
         const auto& report = system->systemSolver->lastPositionAssemblyReport();
@@ -168,6 +167,42 @@ TEST(PositionAssemblyReport, ChecksOriginalSchmidtEquationsInBothModes)
         for (const auto& row : report->equations)
             if (row.residual.unit == PositionUnit::Metre)
                 EXPECT_DOUBLE_EQ(row.errorSI, row.normalizedError * report->referenceLength);
+    }
+}
+
+TEST(PositionAssemblyReport, SchmidtGroundRemainsFixedForAdjacentInitialPositions)
+{
+    for (auto mode : {ScalingMode::Identity, ScalingMode::Automatic}) {
+        for (double direction : {-1.0, 1.0}) {
+            SCOPED_TRACE(testing::Message() << "mode=" << static_cast<int>(mode)
+                                           << " direction=" << direction);
+            auto assembly = ASMTAssembly::assemblyFromFile(
+                std::string(TEST_DATA_PATH) + "/ASMT/Schmidt_Coupling_Ass_1-2.asmt");
+            auto& x = assembly->parts->back()->position3D->at(0);
+            x = std::nextafter(x, x + direction);
+            assembly->runScheduled(ScheduledAnalysis::Dynamic, mode);
+            ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+            const auto& report = assembly->mbdSystem->systemSolver->lastPositionAssemblyReport();
+            ASSERT_TRUE(report && report->complete);
+            EXPECT_EQ(report->equations.size(), 95u);
+            EXPECT_EQ(report->violations, 0u);
+            EXPECT_EQ(std::ranges::count(report->equations, PositionRole::Removed,
+                                         &PositionEquation::role), 12);
+
+            // Both markers of the first fixed joint have identity orientation.
+            // Check the exported body pose independently of the residual report.
+            const auto& body = assembly->parts->front();
+            ASSERT_EQ(body->name, "Schmidt_Coupling_Ass_1#Body");
+            ASSERT_EQ(body->dataSeries->size(), 12u);
+            for (size_t i = 1; i < body->dataSeries->size(); ++i) {
+                SCOPED_TRACE(i);
+                auto pose = std::dynamic_pointer_cast<PosVelAccData>(body->dataSeries->at(i));
+                ASSERT_TRUE(pose && pose->aAFf);
+                for (size_t j = 0; j < 3; ++j)
+                    for (size_t k = 0; k < 3; ++k)
+                        EXPECT_NEAR(pose->aAFf->atij(j, k), j == k ? 1.0 : 0.0, 1.0e-10);
+            }
+        }
     }
 }
 

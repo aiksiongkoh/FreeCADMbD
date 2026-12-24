@@ -31,9 +31,7 @@ std::shared_ptr<PosICNewtonRaphson> PosICNewtonRaphson::With()
 
 std::shared_ptr<PosICNewtonRaphson> PosICNewtonRaphson::WithSafeguard()
 {
-    auto inst = With();
-    inst->safeguarded = true;
-    return inst;
+    return With();
 }
 
 void PosICNewtonRaphson::run()
@@ -153,6 +151,8 @@ bool PosICNewtonRaphson::finiteIterate() const
 
 double PosICNewtonRaphson::correctionScale() const
 {
+    if (!system || !system->system)
+        throw SimulationStoppingError("Position correction requires an attached system.");
     if (!std::ranges::all_of(*dx, [](double v) { return std::isfinite(v); }))
         throw SimulationStoppingError("Nonfinite position correction.");
 
@@ -174,11 +174,6 @@ double PosICNewtonRaphson::correctionScale() const
 
 void PosICNewtonRaphson::xEqualxoldPlusdx()
 {
-    if (!safeguarded) {
-        VectorNewtonRaphson::xEqualxoldPlusdx();
-        return;
-    }
-
     // Keep dx and its convergence history intact. Apply one common fraction
     // to every coordinate, contact parameter and Lagrange multiplier.
     const double scale = correctionScale();
@@ -196,7 +191,7 @@ bool PosICNewtonRaphson::isConverged()
 {
     // This check updates nDivergence even when a shortened step must continue.
     const bool converged = isConvergedToNumericalLimit();
-    return converged && (!safeguarded || (!updates.empty() && updates.back().scale == 1.0));
+    return converged && !updates.empty() && updates.back().scale == 1.0;
 }
 
 void PosICNewtonRaphson::handleSingularMatrix()

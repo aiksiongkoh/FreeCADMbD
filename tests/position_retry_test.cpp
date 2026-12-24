@@ -8,6 +8,7 @@
 #include "ExternalSystem.h"
 #include "Part.h"
 #include "PartFrame.h"
+#include "PositionIterationBudget.h"
 #include "PosVelAccData.h"
 #include "SimulationStoppingError.h"
 #include "SystemSolver.h"
@@ -20,7 +21,7 @@ using namespace MbD;
 using Outcome = PositionAssemblyAttempt::Outcome;
 using Start = ASMTAssembly::StartState;
 
-enum class Fault { None, Missing, Excess, Nonfinite, SecondPhase, Velocity, LaterOutput, ChangedStart };
+enum class Fault { None, Missing, Excess, Nonfinite, SecondPhase, Velocity, LaterOutput, ChangedStart, Exhaust };
 
 // Preserve the actual Euler equation and perturb only its observation or velocity callback.
 class Probe final : public EulerConstraint {
@@ -78,10 +79,13 @@ public:
             ++inputs;
             first = mbdSystem;
             inputRow = parts->front()->dataSeries->front();
-            if (fault == Fault::ChangedStart) simulationParameters->tstart += 0.125;
+            if (fault == Fault::Exhaust) regression::restrictPositionIterations(*mbdSystem);
             else if (fault != Fault::None && fault != Fault::LaterOutput) {
                 auto& equation = mbdSystem->parts->front()->partFrame->aGeu;
-                probe = std::make_shared<Probe>(*std::dynamic_pointer_cast<EulerConstraint>(equation), fault);
+                // Force a rejection before testing the start-time consistency check.
+                if (fault == Fault::ChangedStart) simulationParameters->tstart += 0.125;
+                probe = std::make_shared<Probe>(*std::dynamic_pointer_cast<EulerConstraint>(equation),
+                    fault == Fault::ChangedStart ? Fault::Excess : fault);
                 equation = probe;
             }
         }
@@ -160,14 +164,30 @@ TEST(PositionRetry, ScheduledDefaultsVerifyAutomaticAssemblyIncludingInitialCond
     EXPECT_EQ(crank->times->size(), 2u);
 }
 
+TEST(PositionRetry, ExplicitScheduleReportsExcessResidualWithoutRejectingOrRetrying)
+{
+    auto a = RetryAssembly::read("CylSphJt");
+    a->fault = Fault::Excess;
+    a->runScheduled(ScheduledAnalysis::Dynamic, ScalingMode::Automatic);
+    ASSERT_TRUE(a->simulationSucceeded()) << a->simulationErrorMessage();
+    EXPECT_TRUE(a->positionAttempts().empty());
+    const auto& report = a->mbdSystem->systemSolver->lastPositionAssemblyReport();
+    ASSERT_TRUE(report && report->complete);
+    EXPECT_EQ(report->violations, 1u);
+    EXPECT_FALSE(report->withinTolerance());
+    EXPECT_EQ(a->times->size(), 12u);
+}
+
 TEST(PositionRetry, DynamicDefaultReconstructsRejectedInputWithoutReplayingOutput)
 {
     auto a = RetryAssembly::read("CylSphJt");
+    a->fault = Fault::Excess;
     a->runDYNAMIC();
     ASSERT_TRUE(a->simulationSucceeded()) << a->simulationErrorMessage();
     ASSERT_TRUE(a->mbdSystem && a->mbdSystem->selectedDimensions());
     ASSERT_EQ(a->positionAttempts().size(), 2u);
     EXPECT_EQ(a->positionAttempts().front().outcome, Outcome::ExcessResidual);
+    EXPECT_TRUE(a->first.expired());
     const auto& retry = a->positionAttempts().back();
     EXPECT_TRUE(retry.safeguarded);
     EXPECT_EQ(retry.outcome, Outcome::Accepted);
@@ -178,7 +198,27 @@ TEST(PositionRetry, DynamicDefaultReconstructsRejectedInputWithoutReplayingOutpu
     EXPECT_EQ(a->times->size(), 12u);
 }
 
-TEST(PositionRetry, CylSphRetriesOnceAndSatisfiesIndependentGeometryAtEveryOutput)
+TEST(PositionRetry, RebuildsOnceAfterPositionIterationLimit)
+{
+    auto a = RetryAssembly::read("CylSphJt");
+    a->fault = Fault::Exhaust;
+    a->runScheduledWithPositionRetry(ScheduledAnalysis::Dynamic, ScalingMode::Identity);
+    ASSERT_TRUE(a->simulationSucceeded()) << a->simulationErrorMessage();
+    const auto& attempts = a->positionAttempts();
+    ASSERT_EQ(attempts.size(), 2u);
+    EXPECT_EQ(attempts.front().outcome, Outcome::IterationLimit);
+    EXPECT_EQ(attempts.front().updates, 2u);
+    EXPECT_FALSE(attempts.front().report);
+    EXPECT_TRUE(a->first.expired());
+    EXPECT_EQ(attempts.back().outcome, Outcome::Accepted);
+    ASSERT_TRUE(attempts.back().report && attempts.back().report->withinTolerance());
+    EXPECT_EQ(a->inputs, 1u);
+    EXPECT_EQ(a->comparisons, 1u);
+    EXPECT_EQ(a->solved, 1u);
+    EXPECT_EQ(a->times->size(), 12u);
+}
+
+TEST(PositionRetry, CylSphClosesOnFirstAttemptAndSatisfiesIndependentGeometryAtEveryOutput)
 {
     for (auto mode : {ScalingMode::Identity, ScalingMode::Automatic}) {
         SCOPED_TRACE(static_cast<int>(mode));
@@ -188,27 +228,15 @@ TEST(PositionRetry, CylSphRetriesOnceAndSatisfiesIndependentGeometryAtEveryOutpu
         a->runScheduledWithPositionRetry(ScheduledAnalysis::Dynamic, mode);
         ASSERT_TRUE(a->simulationSucceeded()) << a->simulationErrorMessage();
         const auto& attempts = a->positionAttempts();
-        ASSERT_EQ(attempts.size(), 2u);
-        EXPECT_FALSE(attempts[0].safeguarded);
-        EXPECT_EQ(attempts[0].limitedUpdates, 0u);
-        EXPECT_GT(attempts[0].updates, 0u);
-        if (mode == ScalingMode::Identity) {
-            EXPECT_EQ(attempts[0].outcome, Outcome::IterationLimit);
-            EXPECT_FALSE(attempts[0].report);
-        } else {
-            ASSERT_EQ(attempts[0].outcome, Outcome::ExcessResidual);
-            ASSERT_TRUE(attempts[0].report);
-            EXPECT_EQ(attempts[0].report->violations, 4u);
-            EXPECT_EQ(attempts[0].removed, 4u);
-        }
-        EXPECT_TRUE(attempts[1].safeguarded);
-        EXPECT_EQ(attempts[1].outcome, Outcome::Accepted);
-        EXPECT_GT(attempts[1].limitedUpdates, 0u);
-        EXPECT_LT(attempts[1].limitedUpdates, attempts[1].updates);
-        EXPECT_EQ(attempts[1].removed, 0u);
-        ASSERT_TRUE(attempts[1].report && attempts[1].report->withinTolerance());
-        EXPECT_EQ(attempts[1].report->equations.size(), 9u);
-        EXPECT_TRUE(a->first.expired());
+        ASSERT_EQ(attempts.size(), 1u);
+        const auto& attempt = attempts.front();
+        EXPECT_EQ(attempt.outcome, Outcome::Accepted);
+        EXPECT_GT(attempt.limitedUpdates, 0u);
+        EXPECT_LT(attempt.limitedUpdates, attempt.updates);
+        EXPECT_EQ(attempt.removed, 0u);
+        ASSERT_TRUE(attempt.report && attempt.report->withinTolerance());
+        EXPECT_EQ(attempt.report->equations.size(), 9u);
+        EXPECT_EQ(a->first.lock(), a->mbdSystem);
         EXPECT_EQ(a->inputs, 1u);
         EXPECT_EQ(a->comparisons, 1u);
         EXPECT_EQ(a->solved, 1u);
@@ -235,7 +263,7 @@ TEST(PositionRetry, CylSphRetriesOnceAndSatisfiesIndependentGeometryAtEveryOutpu
             EXPECT_NEAR(std::hypot(offset[0], offset[1]), 2.0, 1.0e-11);
         }
         a->runScheduled(ScheduledAnalysis::Dynamic, ScalingMode::Identity, Start::PreviousInput);
-        EXPECT_TRUE(a->simulationFailed());
+        EXPECT_TRUE(a->simulationSucceeded()) << a->simulationErrorMessage();
         EXPECT_TRUE(a->positionAttempts().empty());
     }
 }

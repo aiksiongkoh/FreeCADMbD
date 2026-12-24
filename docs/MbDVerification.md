@@ -6,7 +6,7 @@
 [production default](MbDNondimensionalization.md#scheduled-simulation)
 for scheduled ASMT kinematic, dynamic and quasi-static analyses. ASMT
 inputs, expressions and results use SI. MbD selects fixed scales before
-solving, verifies initial position constraints and permits one safeguarded
+solving, verifies initial position constraints and permits one
 retry for eligible position failures. Identity scaling remains available
 for controlled comparisons.
 
@@ -17,6 +17,22 @@ were excluded. This includes the newly enabled
 The full run followed the [empty assembly](#empty-assembly-follow-up),
 [piston](#piston-follow-up) and [TreePuller parser](#treepuller-parser-follow-up)
 changes. Earlier results below document the progression to this baseline.
+
+### Position correction follow-up
+
+The [correction tests](../tests/position_correction_test.cpp) exercise the
+0.25 quaternion increment bound through both position solver factories.
+The [CylSph regression](../tests/position_retry_test.cpp) requires first-attempt
+closure in both scaling modes and independently checks the 2 m radius at
+every solved output. The [Schmidt checks](../tests/position_assembly_report_test.cpp)
+cover all 95 original equations and the grounded body's orientation for
+adjacent representable initial positions.
+
+Recovery tests use a [two-update budget](../tests/PositionIterationBudget.h)
+on the first graph or inject an excessive observed residual. Reconstruction
+restores the normal iteration budget and equation observations. These tests
+verify the scheduler's recovery behavior. Both attempts use the same
+correction bound, so a retry can repeat a deterministic failure.
 
 ### Limits carried forward
 
