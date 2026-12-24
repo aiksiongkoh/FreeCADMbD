@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <array>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -606,6 +607,43 @@ TEST(ArrayBoundaryContract, EulerOrderAndExpressionsAreCheckedBeforeReplacingRot
     acceleration->at(1) = Constant::With(0);
     acceleration->calc();
     EXPECT_TRUE(acceleration->alpF->isZero());
+}
+
+TEST(ArrayBoundaryContract, QuaternionDiagonalsPreserveNearlyCancellingSquares) {
+    // Adjacent binary64 values around sqrt(1/2). The exact square difference
+    // lies halfway between two doubles. The lower significand is even.
+    constexpr double hi = 0x1.6a09e667f3bcdp-1;
+    constexpr double lo = 0x1.6a09e667f3bccp-1;
+    constexpr double difference = 0x1.6a09e667f3bccp-53;
+    for (size_t i = 0; i < 4; ++i) {
+        for (size_t j = 0; j < 4; ++j) {
+            if (i == j) continue;
+            for (double sign : {-1.0, 1.0}) {
+                std::array<double, 4> q{};
+                q[i] = hi;
+                q[j] = sign * lo;
+                auto rotation = EulerParameters<double>::With({q[0], q[1], q[2], q[3]});
+                rotation->calcABC();
+                for (size_t k = 0; k < 3; ++k) {
+                    const bool positiveHi = i == k || i == 3;
+                    const bool positiveLo = j == k || j == 3;
+                    const double magnitude = positiveHi == positiveLo ? 1.0 : difference;
+                    EXPECT_EQ(positiveHi ? magnitude : -magnitude, rotation->aA->atij(k, k))
+                        << "indices " << i << ", " << j << ", sign " << sign << ", axis " << k;
+                }
+            }
+        }
+    }
+}
+
+TEST(ArrayBoundaryContract, QuaternionDiagonalsRetainNonUnitScaling) {
+    auto rotation = EulerParameters<double>::With({1, -2, 3, -4});
+    rotation->calcABC();
+    // Squared length 30. Each diagonal is twice the sum of its two
+    // positive squares minus the full squared length.
+    EXPECT_EQ(4.0, rotation->aA->atij(0, 0));
+    EXPECT_EQ(10.0, rotation->aA->atij(1, 1));
+    EXPECT_EQ(20.0, rotation->aA->atij(2, 2));
 }
 
 TEST(ArrayBoundaryContract, QuaternionCacheFailuresPreserveEarlierBlocksAndAllowRepair) {

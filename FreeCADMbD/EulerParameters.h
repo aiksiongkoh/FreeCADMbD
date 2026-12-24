@@ -11,6 +11,8 @@
 #include "EulerArray.h"
 #include "FullColumn.h"
 #include "FullMatrix.h"
+#include <cmath>
+#include <utility>
 
 namespace MbD {
 
@@ -414,6 +416,17 @@ namespace MbD {
         aCi->at(3) = mE2;
 
         aA = aB->timesTransposeFullMatrix(aC);
+
+        // Aii = qi^2 + q3^2 - qj^2 - qk^2, including for non-unit Newton iterates.
+        // Pair the larger opposing squares first and factor each difference
+        // to preserve small direction cosines when components nearly match.
+        for (size_t i = 0; i < 3; ++i) {
+            double a = this->at(i), b = aE3;
+            double c = this->at((i + 1) % 3), d = this->at((i + 2) % 3);
+            if (std::abs(a) < std::abs(b)) std::swap(a, b);
+            if (std::abs(c) < std::abs(d)) std::swap(c, d);
+            aA->atijput(i, i, (a - c) * (a + c) + (b - d) * (b + d));
+        }
     }
 
     template<>

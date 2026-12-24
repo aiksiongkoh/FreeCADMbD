@@ -69,6 +69,7 @@
 #include "SimulationStoppingError.h"
 #include "SpringDamperTrace.h"
 #include <gtest/gtest.h>
+#include <gtest/gtest-spi.h>
 
 #include <algorithm>
 #include <chrono>
@@ -2645,6 +2646,36 @@ namespace {
         }
     }
 
+    TEST(HistorySensitivity, CancellationRespectsAccumulationMode)
+    {
+        constexpr double d = 0x1p-27;
+        for (bool starting : {false, true}) {
+            for (auto mode : {BdfHistoryScale::Mode::Separate, BdfHistoryScale::Mode::Fused}) {
+                BdfHistoryScale::Component history(mode);
+                history.addState(-1.0, 1.0, 0.0, 1.0e-12);
+                if (starting) history.addRate(1.0+d, 1.0-d);
+                else history.addState(1.0+d, 1.0-d, 0.0, 1.0e-12);
+                EXPECT_EQ(mode == BdfHistoryScale::Mode::Fused ? -0x1p-54 : 0.0, history.rate);
+                EXPECT_EQ(2.0, history.arithmetic);
+            }
+        }
+    }
+
+    TEST(HistorySensitivity, RejectsCorruptedHistory)
+    {
+        // With h=0.25, y=2.5, y0=2 and v0=1.5 the startup rate is 2.5.
+        BdfHistoryScale::Component valid(BdfHistoryScale::modeFor(true));
+        valid.addState(-8.0, 2.0, 2.5, 1.0e-12);
+        valid.addRate(-1.0, 1.5);
+        ASSERT_NO_FATAL_FAILURE(valid.checkRate(2.5));
+        EXPECT_FATAL_FAILURE({
+            BdfHistoryScale::Component corrupted(BdfHistoryScale::modeFor(true));
+            corrupted.addState(-8.0, 2.0, 2.5, 1.0e-12);
+            corrupted.addRate(-1.0, 1.500001);
+            corrupted.checkRate(2.5);
+        }, "observed");
+    }
+
     TEST(HistorySensitivity, StartupAndSecondOrderDifferenceWeights)
     {
         // h = 0.25. Startup uses 2.0*(y-y0)/h - v0.
@@ -2704,7 +2735,8 @@ namespace {
 
     TEST_F(PreparedModel, SpringDamperCorrectorDiagnostics)
     {
-        for (bool automatic : {false, true}) for (double tolerance : {1.0e-10, 1.0e-12}) {
+        // A fatal assertion still fails the test but only ends its own case.
+        auto runCase = [&](bool automatic, double tolerance) {
             SCOPED_TRACE(testing::Message() << "automatic=" << automatic << " tolerance=" << tolerance);
             std::cout << "SliderCase automatic=" << automatic << " tolerance=" << tolerance << '\n';
             model = MbD::System::With();
@@ -2739,7 +2771,9 @@ namespace {
                 std::cout << "SliderStop " << reason << '\n';
             }
             ASSERT_NO_FATAL_FAILURE(trace->report(*dynamics, tolerance));
-        }
+        };
+        for (bool automatic : {false, true}) for (double tolerance : {1.0e-10, 1.0e-12})
+            runCase(automatic,tolerance);
     }
 
     TEST(TimeScaling, IntegratorRecoversScheduledSecondsInBothDirections)

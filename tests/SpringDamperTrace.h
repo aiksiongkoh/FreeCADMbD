@@ -21,20 +21,64 @@
 #include <iostream>
 #include <limits>
 #include <sstream>
+#include <stdexcept>
 #include <vector>
 
 namespace {
     // Offline sensitivity estimates only. The production corrector holds
     // history fixed. Here we also allow independent errors in stored samples.
     struct BdfHistoryScale {
+        enum class Mode { Separate, Fused };
+
+        // Probe the compiled derivative routines once, independent of the slider.
+        // -1 + (1 + d)*(1 - d) is -2^-54 fused, zero with a rounded product.
+        static Mode probe(bool starting)
+        {
+            using namespace MbD;
+            constexpr double d = 0x1p-27;
+            auto present = std::make_shared<FullColumn<double>>(ListD{0.0});
+            auto past = std::make_shared<std::vector<FColDsptr>>();
+            past->push_back(std::make_shared<FullColumn<double>>(ListD{1.0}));
+            auto last = std::make_shared<FullColumn<double>>(ListD{1.0-d});
+            auto weights = FullMatrix<double>::With({{-1.0, 1.0+d}, {0.0, 0.0}});
+            FColDsptr result;
+            if (starting) {
+                auto method = StableStartingBDF::With();
+                method->order = 2;
+                method->operatorMatrix = weights;
+                auto rates = std::make_shared<std::vector<FColDsptr>>();
+                rates->push_back(last);
+                result = method->derivativepresentpastpresentDerivativepastDerivative(
+                    1, present, past, nullptr, rates);
+            } else {
+                auto method = StableBackwardDifference::With();
+                method->order = 2;
+                method->operatorMatrix = weights;
+                past->push_back(last);
+                result = method->derivativepresentpast(1, present, past);
+            }
+            if (result->at(0) == 0.0) return Mode::Separate;
+            if (result->at(0) == -d*d) return Mode::Fused;
+            throw std::runtime_error("Unexpected BDF accumulation probe result");
+        }
+
+        static Mode modeFor(bool starting)
+        {
+            static const Mode startup = probe(true);
+            static const Mode regular = probe(false);
+            return starting ? startup : regular;
+        }
+
         struct Component {
+            explicit Component(Mode mode = Mode::Separate) : mode(mode) {}
+            Mode mode;
             double stored = 0.0, floored = 0.0, arithmetic = 0.0, rate = 0.0;
 
             void addState(double beta, double past, double present, double absoluteTolerance)
             {
                 stored += std::abs(beta * past);
                 floored += std::abs(beta) * std::max(std::abs(past), absoluteTolerance);
-                addTerm(beta * (past - present));
+                addTerm(beta, past - present);
             }
 
             void addRate(double gamma, double pastRate)
@@ -42,23 +86,30 @@ namespace {
                 // The startup derivative has different units from a state.
                 stored += std::abs(gamma * pastRate);
                 floored += std::abs(gamma * pastRate);
-                addTerm(gamma * pastRate);
+                addTerm(gamma, pastRate);
             }
 
-            void addTerm(double term)
+            void addTerm(double weight, double value)
             {
-                arithmetic += std::abs(term);
-                rate += term;
+                volatile double product = weight * value;
+                arithmetic += std::abs(product);
+                rate = mode == Mode::Fused ? std::fma(weight, value, rate) : rate + product;
+            }
+
+            void checkRate(double observed) const
+            {
+                ASSERT_DOUBLE_EQ(observed, rate);
             }
         };
 
         std::vector<Component> components;
 
-        explicit BdfHistoryScale(MbD::BasicDAEIntegrator& dae) : components(dae.y->size())
+        explicit BdfHistoryScale(MbD::BasicDAEIntegrator& dae)
         {
             const auto method = dae.correctorBDF();
             const auto weights = method->operatorMatrix->at(0);
             const bool starting = dynamic_cast<MbD::StableStartingBDF*>(method.get()) != nullptr;
+            components.assign(dae.y->size(), Component(modeFor(starting)));
             const size_t states = method->order - (starting ? 1 : 0);
             for (size_t j = 0; j < components.size(); ++j) {
                 for (size_t k = 0; k < states; ++k)
@@ -169,7 +220,9 @@ namespace {
                 bool currentOK = true, storedOK = true, flooredOK = true, arithmeticOK = true, splitOK = true;
                 SliderRowLimits worstLimits(0.0);
                 for (size_t i = 0; i < n; ++i) {
-                    ASSERT_DOUBLE_EQ(s.rate->at(i), s.history.components.at(i).rate);
+                    SCOPED_TRACE(testing::Message() << "step " << s.step << " attempt " << s.attempt
+                        << " iter " << s.iteration << " component " << i);
+                    ASSERT_NO_FATAL_FAILURE(s.history.components.at(i).checkRate(s.rate->at(i)));
                     ASSERT_DOUBLE_EQ(s.residual->at(i), residual->at(i));
                     ASSERT_TRUE(std::isfinite(residual->at(i)));
                     double scale = 0.0;
