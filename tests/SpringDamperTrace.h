@@ -1,5 +1,6 @@
 #pragma once
 
+#include "NumericalChecks.h"
 #include "BasicDAEIntegrator.h"
 #include "DAECorrector.h"
 #include "DynIntegrator.h"
@@ -120,10 +121,7 @@ namespace {
                 const double weight = daeSystem->corAbsTol->at(j)
                     + daeSystem->corRelTol->at(j) * std::abs(xold->at(j));
                 const double value = std::abs(dx->at(j)) / weight;
-                if (value > peak) {
-                    component = j;
-                    peak = value;
-                }
+                if (regression::recordMaximum(peak, value)) component = j;
             }
             samples.push_back({daeSystem->istep, daeSystem->iTry, iterNo, component,
                 daeSystem->tnew, daeSystem->h, daeSystem->alp, peak,
@@ -146,7 +144,7 @@ namespace {
             size_t storedCount = 0, flooredCount = 0, arithmeticCount = 0, splitCount = 0;
             double largestAlpha = 0.0;
             for (const auto& s : samples)
-                if (s.exhausted) largestAlpha = std::max(largestAlpha, std::abs(s.alpha));
+                if (s.exhausted) regression::recordMaximum(largestAlpha, std::abs(s.alpha));
             bool checkedExtreme = false;
             for (const auto& s : samples) {
                 dynamics.system->time(s.time);
@@ -195,8 +193,7 @@ namespace {
                     splitOK &= error <= limits.split;
                     if (error > limit) failed << i << ',';
                     const double ratio = error == 0.0 ? 0.0 : error / limit;
-                    if (ratio > worst) {
-                        worst = ratio;
+                    if (regression::recordMaximum(worst, ratio)) {
                         row = i;
                         worstLimits = limits;
                     }
@@ -435,15 +432,14 @@ namespace {
                 for (size_t i = 0; i < dynamics.neqn; ++i) {
                     ASSERT_TRUE(std::isfinite(q->at(i)) && std::isfinite(v->at(i))
                         && std::isfinite(entry(stateJac,i,j)) && std::isfinite(entry(rateJac,i,j)));
-                    maxState = std::max(maxState, error(entry(stateJac,i,j), q->at(i)));
+                    regression::recordMaximum(maxState, error(entry(stateJac,i,j), q->at(i)));
                     const double rateError = error(entry(rateJac,i,j), v->at(i));
-                    if (rateError > maxRate) {
-                        maxRate = rateError;
+                    if (regression::recordMaximum(maxRate, rateError)) {
                         worstI = i;
                         worstJ = j;
                         observed = v->at(i);
                     }
-                    maxCombined = std::max(maxCombined, error(entry(jac,i,j), q->at(i) + s.alpha*v->at(i)));
+                    regression::recordMaximum(maxCombined, error(entry(jac,i,j), q->at(i) + s.alpha*v->at(i)));
                 }
             }
             std::cout << "SliderJacobian state=" << maxState << " rate=" << maxRate

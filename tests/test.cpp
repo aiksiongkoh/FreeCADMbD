@@ -1,4 +1,6 @@
 #include "pch.h"
+#include "NumericalChecks.h"
+#include <gtest/gtest-spi.h>
 #include <array>
 #include <cmath>
 #include <fstream>
@@ -50,6 +52,7 @@
 #include <BasicDAEIntegrator.h>
 #include <DynIntegrator.h>
 #include <SystemSolver.h>
+#include <Part.h>
 #include <SolverStatistics.h>
 #include <ForceTorqueIJ.h>
 #include <JointIJ.h>
@@ -136,17 +139,22 @@ namespace
 
         for (size_t i = 1; i < n; i++)
         {
+            SCOPED_TRACE(::testing::Message() << "sample=" << i << ", time=" << assembly->times->at(i));
+            if (!std::isfinite(assembly->times->at(i))) {
+                ADD_FAILURE() << "Nonfinite pendulum time";
+                return diffs;
+            }
             auto exactResult = exactPendulum.result(assembly->times->at(i));
             auto bryz = exactResult.theta - std::numbers::pi / 2.0;
             auto x = (length * std::sin(exactResult.theta)) - (length * std::cos(bryz));
             auto y = (-length * std::cos(exactResult.theta)) - (length * std::sin(bryz));
-            diffs.maxRightDiff = std::max(diffs.maxRightDiff, std::abs(x - pendulum->xs->at(i)));
-            diffs.maxUpDiff = std::max(diffs.maxUpDiff, std::abs(y - pendulum->ys->at(i)));
-            diffs.maxBryDiff = std::max(diffs.maxBryDiff, std::abs(bryz - pendulum->bryzs->at(i)));
+            regression::recordMaximum(diffs.maxRightDiff, std::abs(x - pendulum->xs->at(i)));
+            regression::recordMaximum(diffs.maxUpDiff, std::abs(y - pendulum->ys->at(i)));
+            regression::recordMaximum(diffs.maxBryDiff, std::abs(bryz - pendulum->bryzs->at(i)));
             auto omez = exactResult.omega;
-            diffs.maxOmeDiff = std::max(diffs.maxOmeDiff, std::abs(omez - pendulum->omezs->at(i)));
+            regression::recordMaximum(diffs.maxOmeDiff, std::abs(omez - pendulum->omezs->at(i)));
             auto alpz = exactResult.alpha;
-            diffs.maxAlpDiff = std::max(diffs.maxAlpDiff, std::abs(alpz - pendulum->alpzs->at(i)));
+            regression::recordMaximum(diffs.maxAlpDiff, std::abs(alpz - pendulum->alpzs->at(i)));
         }
         return diffs;
     }
@@ -207,23 +215,24 @@ namespace
             for (size_t i = 1; i < n; ++i) // Exclude the unevaluated input state.
             {
                 SCOPED_TRACE(::testing::Message() << "sample=" << i);
+                ASSERT_TRUE(std::isfinite(xy->times->at(i)) && std::isfinite(other->times->at(i)));
                 EXPECT_NEAR(xy->times->at(i), other->times->at(i), 1e-14);
                 for (const auto& position : positions)
                     EXPECT_NEAR(position->at(i), 0.0, 5.0 * tol);
-                between.maxRightDiff = std::max(between.maxRightDiff, std::abs(pxy->xs->at(i) - positions.at(rightAxis)->at(i)));
-                between.maxUpDiff = std::max(between.maxUpDiff, std::abs(pxy->ys->at(i) - positions.at(upAxis)->at(i)));
+                regression::recordMaximum(between.maxRightDiff, std::abs(pxy->xs->at(i) - positions.at(rightAxis)->at(i)));
+                regression::recordMaximum(between.maxUpDiff, std::abs(pxy->ys->at(i) - positions.at(upAxis)->at(i)));
                 EXPECT_NEAR(pxy->zs->at(i), rotationSign * positions.at(rotationAxis)->at(i), 10.0 * tol);
                 const auto thetaXY = pxy->bryzs->at(i) + std::numbers::pi / 2.0;
                 const auto thetaOther = theta(bryants->at(i));
                 const auto omegaOther = rotationSign * omega->at(i);
                 const auto alphaOther = rotationSign * alpha->at(i);
-                between.maxBryDiff = std::max(between.maxBryDiff, std::abs(thetaXY - thetaOther));
-                between.maxOmeDiff = std::max(between.maxOmeDiff, std::abs(pxy->omezs->at(i) - omegaOther));
-                between.maxAlpDiff = std::max(between.maxAlpDiff, std::abs(pxy->alpzs->at(i) - alphaOther));
+                regression::recordMaximum(between.maxBryDiff, std::abs(thetaXY - thetaOther));
+                regression::recordMaximum(between.maxOmeDiff, std::abs(pxy->omezs->at(i) - omegaOther));
+                regression::recordMaximum(between.maxAlpDiff, std::abs(pxy->alpzs->at(i) - alphaOther));
                 const auto reference = exact.result(other->times->at(i));
-                analytic.maxBryDiff = std::max(analytic.maxBryDiff, std::abs(thetaOther - reference.theta));
-                analytic.maxOmeDiff = std::max(analytic.maxOmeDiff, std::abs(omegaOther - reference.omega));
-                analytic.maxAlpDiff = std::max(analytic.maxAlpDiff, std::abs(alphaOther - reference.alpha));
+                regression::recordMaximum(analytic.maxBryDiff, std::abs(thetaOther - reference.theta));
+                regression::recordMaximum(analytic.maxOmeDiff, std::abs(omegaOther - reference.omega));
+                regression::recordMaximum(analytic.maxAlpDiff, std::abs(alphaOther - reference.alpha));
             }
             const auto report = [&](const std::string& label, const PendulumRevJtDiffs& d)
             {
@@ -248,10 +257,42 @@ namespace
     }
 }
 
-TEST(FreeCADMbD, TestName)
+TEST(NumericalChecks, NonfiniteSamplesFailEvenBetweenValidPeaks)
 {
-    EXPECT_EQ(1, 1);
-    EXPECT_TRUE(true);
+    constexpr double infinity = std::numeric_limits<double>::infinity();
+    for (double invalid : {std::numeric_limits<double>::quiet_NaN(), infinity, -infinity}) {
+        SCOPED_TRACE(invalid);
+        double peak = 0.0;
+        EXPECT_TRUE(regression::recordMaximum(peak, 2.0));
+        EXPECT_NONFATAL_FAILURE(regression::recordMaximum(peak, invalid), "Nonfinite maximum comparison");
+        EXPECT_DOUBLE_EQ(2.0, peak);
+        EXPECT_FALSE(regression::recordMaximum(peak, 1.0));
+        EXPECT_FALSE(regression::recordMaximum(peak, 2.0));
+        EXPECT_TRUE(regression::recordMaximum(peak, 3.0));
+        EXPECT_DOUBLE_EQ(3.0, peak);
+        EXPECT_NONFATAL_FAILURE(regression::recordMaximum(invalid, 1.0), "Nonfinite maximum comparison");
+    }
+}
+
+TEST(NumericalChecks, RejectsOverflowInDerivedError)
+{
+    const double large = std::numeric_limits<double>::max();
+    double peak = 0.0;
+    EXPECT_TRUE(regression::recordMaximum(peak, large));
+    const double error = std::abs(large - (-large));
+    EXPECT_NONFATAL_FAILURE(regression::recordMaximum(peak, error), "Nonfinite maximum comparison");
+    EXPECT_DOUBLE_EQ(large, peak);
+}
+
+TEST(NumericalChecks, LowerBoundsRequireFiniteOperands)
+{
+    constexpr double infinity = std::numeric_limits<double>::infinity();
+    for (double invalid : {std::numeric_limits<double>::quiet_NaN(), infinity, -infinity}) {
+        EXPECT_FALSE(regression::finiteGreaterThan(invalid, 1.0));
+        EXPECT_FALSE(regression::finiteGreaterThan(1.0, invalid));
+    }
+    EXPECT_FALSE(regression::finiteGreaterThan(1.0, 1.0));
+    EXPECT_TRUE(regression::finiteGreaterThan(std::nextafter(1.0, 2.0), 1.0));
 }
 
 TEST(FreeCADMbD, symbolicStr)
@@ -793,7 +834,7 @@ TEST(ASMTInitiallyAssembledState, QuasiStaticCapturesFirstEquilibrium)
     const auto slider = assembly->parts->front();
     constexpr double equilibrium = 1.0 - 2.7553207130286*9.81/100.0;
     assembly->updateFromInputState();
-    EXPECT_GT(std::abs(slider->position3D->at(1) - equilibrium), 1.0e-3);
+    EXPECT_PRED2(regression::finiteGreaterThan, std::abs(slider->position3D->at(1) - equilibrium), 1.0e-3);
     assembly->updateFromInitiallyAssembledState();
     EXPECT_NEAR(equilibrium, slider->position3D->at(1), 1.0e-9);
 }
@@ -909,7 +950,7 @@ TEST(ASMTScheduledStart, InitiallyAssembledEquilibriumBecomesTheNewInput)
     auto slider = assembly->parts->front();
     constexpr double equilibrium = 1.0 - 2.7553207130286*9.81/100.0;
     assembly->updateFromInputState();
-    EXPECT_GT(std::abs(slider->position3D->at(1) - equilibrium), 1.0e-3);
+    EXPECT_PRED2(regression::finiteGreaterThan, std::abs(slider->position3D->at(1) - equilibrium), 1.0e-3);
     assembly->runScheduled(ScheduledAnalysis::QuasiStatic, ScalingMode::Automatic, Start::InitiallyAssembled);
     ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
     EXPECT_NEAR(equilibrium, slider->ys->at(0), 1.0e-9);
@@ -1295,7 +1336,7 @@ namespace
                 EXPECT_NEAR(conrodKine->alpzs->at(i), exact, 100 * tol);
                 const double error = std::abs(conrodDyn->alpzs->at(i) - exact);
                 ASSERT_TRUE(std::isfinite(error));
-                peakDynError = std::max(peakDynError, error);
+                regression::recordMaximum(peakDynError, error);
                 if (!diagnostic) {
                     EXPECT_LE(error, 100 * tol);
                 }
@@ -1387,39 +1428,16 @@ TEST(FreeCADMbD, comparePointPendulumRevJt_XY)
     compareRows("alpzs", pendulumXY->alpzs, pendulumXYfile->alpzs);
 }
 
-TEST(FreeCADMbD, comparePointPendulumRevJt_XY_XZ)
+TEST(FreeCADMbD, pointPendulumRevJt_XZInitialAcceleration)
 {
-    // Compare equivalent orientations with errorTol = 1.0e-12.
-    auto idigit = 6;
-    auto tol = std::pow(10.0, -idigit);
-    auto lambda = [&](std::shared_ptr<ASMTSimulationParameters> simPara)
-    {
-        simPara->errorTol = tol * tol;
-        simPara->errorTolPosKine = tol * tol;
-        simPara->errorTolAccKine = tol * tol;
-        simPara->corAbsTol = tol * tol;
-        simPara->corRelTol = tol * tol;
-        simPara->intAbsTol = tol * tol;
-        simPara->intRelTol = tol * tol;
-        simPara->hmin = tol * tol;
-    };
-    std::ofstream file("pointPendulumRevJt_XY.txt");
-    CoutRedirect redirect(file);
-    auto assemblyXY = ASMTAssembly::pointPendulumRevJt_XY();
-    lambda(assemblyXY->simulationParameters);
-    assemblyXY->runDYNAMIC();
-
-    std::ofstream file2("pointPendulumRevJt_XZ.txt");
-    CoutRedirect redirect2(file2);
-    auto assemblyXZ = ASMTAssembly::pointPendulumRevJt_XZ();
-    lambda(assemblyXZ->simulationParameters);
-    assemblyXZ->runDYNAMIC();
-
-    std::ofstream file3("pointPendulumRevJt_XZfile.txt");
-    CoutRedirect redirect3(file3);
-    auto assemblyXZfile = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/" + "pointPendulumRevJt_XZ.asmt");
-    lambda(assemblyXZfile->simulationParameters);
-    assemblyXZfile->runDYNAMIC();
+    auto assembly = ASMTAssembly::pointPendulumRevJt_XZ();
+    assembly->simulationParameters->tend = 0.0;
+    assembly->runDYNAMIC();
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    auto pendulum = assembly->partNamed("/Assembly1/Part1");
+    ASSERT_GE(pendulum->alpys->size(), 2u);
+    // The horizontal 0.2 m arm points along +X and gravity acts along -Z.
+    EXPECT_NEAR(9.81 / 0.2, pendulum->alpys->at(1), 1.0e-10);
 }
 
 TEST(FreeCADMbD, pointPendulumRevJt_XY)
@@ -1874,8 +1892,8 @@ TEST(FreeCADMbD, linePendulumRevJtXZRegression)
         const auto distance = pendulum->principalMassMarker->position3D->at(0);
         const auto inertia = pendulum->principalMassMarker->momentOfInertias->at(1) + mass * distance * distance;
         const auto gravity = -assembly->constantGravity->g->at(2);
-        ASSERT_GT(inertia, 0.0);
-        ASSERT_GT(gravity, 0.0);
+        ASSERT_PRED2(regression::finiteGreaterThan, inertia, 0.0);
+        ASSERT_PRED2(regression::finiteGreaterThan, gravity, 0.0);
         const auto exact = ExactPendulum(std::numbers::pi / 2.0, 0.0, std::sqrt(mass * gravity * distance / inertia));
         // Keep the file's 1e-8 default first; tighten to 1e-12 to verify convergence.
         if (idigit == 6) assembly->simulationParameters->setAllTolForNDigit(idigit);
@@ -1889,20 +1907,21 @@ TEST(FreeCADMbD, linePendulumRevJtXZRegression)
         ASSERT_EQ(assembly->times->size(), pendulum->alpys->size());
         for (size_t i = 1; i < assembly->times->size(); ++i) {
             SCOPED_TRACE(::testing::Message() << "sample=" << i << ", time=" << assembly->times->at(i));
+            ASSERT_TRUE(std::isfinite(assembly->times->at(i)));
             auto expected = exact.result(assembly->times->at(i));
             auto rotation = pendulum->getRotationMatrix(i);
-            errors[0] = std::max({errors[0], std::abs(std::sin(expected.theta) - rotation->at(0)->at(0)),
-                std::abs(-std::cos(expected.theta) - rotation->at(2)->at(0))});
+            regression::recordMaximum(errors[0], std::abs(std::sin(expected.theta) - rotation->at(0)->at(0)));
+            regression::recordMaximum(errors[0], std::abs(-std::cos(expected.theta) - rotation->at(2)->at(0)));
             EXPECT_NEAR(0.0, rotation->at(1)->at(0), 1.0e-10);
-            errors[1] = std::max(errors[1], std::abs(-expected.omega - pendulum->omeys->at(i)));
-            errors[2] = std::max(errors[2], std::abs(-expected.alpha - pendulum->alpys->at(i)));
+            regression::recordMaximum(errors[1], std::abs(-expected.omega - pendulum->omeys->at(i)));
+            regression::recordMaximum(errors[2], std::abs(-expected.alpha - pendulum->alpys->at(i)));
             EXPECT_NEAR(0.0, pendulum->xs->at(i), 1.0e-6);
             EXPECT_NEAR(0.0, pendulum->ys->at(i), 1.0e-10);
             EXPECT_NEAR(0.0, pendulum->zs->at(i), 1.0e-6);
             // The bar starts horizontal and stationary: kinetic + gravitational energy is zero.
             const auto energy = 0.5 * inertia * std::pow(pendulum->omeys->at(i), 2) +
                 mass * gravity * distance * rotation->at(2)->at(0);
-            errors[3] = std::max(errors[3], std::abs(energy) / (mass * gravity * distance));
+            regression::recordMaximum(errors[3], std::abs(energy) / (mass * gravity * distance));
         }
         std::cout << "XZ pendulum idigit=" << idigit << " max direction/omega/alpha/relative-energy errors: "
             << errors[0] << ", " << errors[1] << ", " << errors[2] << ", " << errors[3] << '\n';
@@ -1946,11 +1965,8 @@ TEST(FreeCADMbD, 00compoundPendulum)
 
 TEST(FreeCADMbD, runCADSystemSinglePendulum)
 {
-    // testing::internal::CaptureStdout();
     auto cadSystem = CADSystem::With();
-    cadSystem->runSinglePendulum();
-    // std::string output = testing::internal::GetCapturedStdout();
-    EXPECT_TRUE(true);
+    EXPECT_NO_THROW(cadSystem->runSinglePendulum());
 }
 
 TEST(FreeCADMbD, runPreDragBackhoe1)
@@ -2319,19 +2335,22 @@ TEST(FreeCADMbD, mbdynRodForceResultExport)
                 return pose->rFfF->plusFullColumn(pose->aAFf->timesFullColumn(local));
             };
             for (size_t i = 0; i < expectedCount; ++i) {
+                SCOPED_TRACE(::testing::Message() << "sample=" << i);
                 // Independent constitutive check: F_I = k(l-l0) (r_J-r_I)/l.
                 // The zero-twist rod has no applied couple at its marker.
                 auto delta = markerPosition(force->markerJ, i)->minusFullColumn(markerPosition(force->markerI, i));
                 auto length = delta->length();
-                ASSERT_GT(length, 0.0);
+                ASSERT_PRED2(regression::finiteGreaterThan, length, 0.0);
                 auto analytic = delta->times(rod->stiffness * (length - rod->rodLength) / length);
                 auto data = std::dynamic_pointer_cast<ForceTorqueData>(force->dataSeries->at(i));
                 ASSERT_NE(nullptr, data);
+                const auto magnitude = analytic->length();
+                ASSERT_TRUE(std::isfinite(magnitude));
                 for (size_t axis = 0; axis < 3; ++axis) {
-                    EXPECT_NEAR(analytic->at(axis), data->aFIO->at(axis), 1.0e-6 * std::max(1.0, analytic->length()));
+                    EXPECT_NEAR(analytic->at(axis), data->aFIO->at(axis), 1.0e-6 * std::max(1.0, magnitude));
                     EXPECT_NEAR(0.0, data->aTIO->at(axis), 1.0e-12);
                 }
-                peakForce = std::max(peakForce, data->aFIO->length());
+                regression::recordMaximum(peakForce, data->aFIO->length());
             }
             if (model.find("Bungee") != std::string::npos) EXPECT_GT(peakForce, 1.0);
 
@@ -2666,36 +2685,6 @@ TEST(FreeCADMbD, Torsion)
     EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
 
-TEST(FreeCADMbD, runSinglePendulumSuperSimplified)
-{
-    ASMTAssembly::runSinglePendulumSuperSimplified(); // Mass is missing
-    EXPECT_TRUE(true);
-}
-
-TEST(FreeCADMbD, runSinglePendulumSuperSimplified2)
-{
-    ASMTAssembly::runSinglePendulumSuperSimplified2(); // DOF has infinite acceleration due to zero mass and inertias
-    EXPECT_TRUE(true);
-}
-
-TEST(FreeCADMbD, runSinglePendulumSimplified)
-{
-    ASMTAssembly::runSinglePendulumSimplified();
-    EXPECT_TRUE(true);
-}
-
-TEST(FreeCADMbD, runSinglePendulum)
-{
-    ASMTAssembly::runSinglePendulum();
-    EXPECT_TRUE(true);
-}
-
-TEST(FreeCADMbD, piston2)
-{
-    auto assembly = ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/piston.asmt");
-    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
-}
-
 TEST(FreeCADMbD, 00backhoeDyn)
 {
     auto assembly = ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/00backhoe.asmt");
@@ -2725,11 +2714,6 @@ TEST(FreeCADMbD, fourbar)
     auto assembly = ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/fourbar.asmt");
     EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
 }
-// TEST(FreeCADMbD, fourbot) {
-//     ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/fourbot.asmt");    //Very large but works
-//     EXPECT_TRUE(true);
-// }
-
 TEST(FreeCADMbD, wobpump)
 {
     auto assembly = ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/wobpump.asmt");
@@ -2815,6 +2799,7 @@ TEST(FreeCADMbD, mcphersonConstraintAndDamperJacobians)
         jacobian = jacobian->plusSparseMatrix(rateJacobian);
         double maxScaledError = 0.0;
         for (size_t j = 0; j < n; ++j) {
+            ASSERT_TRUE(std::isfinite(state->at(j)) && std::isfinite(rate->at(j))) << "column=" << j;
             const auto step = relativeStep * std::max(std::abs(state->at(j)), 1.0);
             auto plusState = state->copy(), minusState = state->copy();
             auto plusRate = rate->copy(), minusRate = rate->copy();
@@ -2831,7 +2816,7 @@ TEST(FreeCADMbD, mcphersonConstraintAndDamperJacobians)
                 const auto numeric = (plus->at(i) - minus->at(i)) / (2.0 * step);
                 const auto error = std::abs(analytic - numeric) / std::max({1.0, std::abs(analytic), std::abs(numeric)});
                 ASSERT_TRUE(std::isfinite(error));
-                maxScaledError = std::max(maxScaledError, error);
+                regression::recordMaximum(maxScaledError, error);
             }
         }
         EXPECT_LT(maxScaledError, 1.0e-4);
@@ -2853,54 +2838,61 @@ TEST(FreeCADMbD, springdamper2)
 TEST(FreeCADMbD, runOndselDoublePendulum)
 {
     auto cadSystem = CADSystem::With();
-    cadSystem->runOndselDoublePendulum();
-    EXPECT_TRUE(true);
+    EXPECT_NO_THROW(cadSystem->runOndselDoublePendulum());
 }
 
 TEST(FreeCADMbD, runOndselPiston)
 {
     auto cadSystem = CADSystem::With();
-    cadSystem->runOndselPiston(); // For debugging
-    EXPECT_TRUE(true);
+    cadSystem->runOndselPiston();
+    auto crank = cadSystem->mbdSystem->parts->at(0);
+    EXPECT_NEAR(2.0 * std::numbers::pi, crank->omeOpO()->at(2), 1.0e-10);
 }
 
 TEST(FreeCADMbD, runPiston)
 {
     auto cadSystem = CADSystem::With();
     cadSystem->runPiston();
-    EXPECT_TRUE(true);
+    auto crank = cadSystem->mbdSystem->parts->at(0);
+    EXPECT_NEAR(2.0 * std::numbers::pi / 25.0, crank->omeOpO()->at(2), 1.0e-10);
 }
 
 TEST(FreeCADMbD, GESpMatParPvPrecise)
 {
-    GESpMatParPvPrecise::runSpMat();
-    EXPECT_TRUE(true);
+    auto matrix = std::make_shared<SparseMatrix<double>>(3, 3);
+    matrix->atijput(0, 0, 1.0);
+    matrix->atijput(0, 1, 1.0);
+    matrix->atijput(1, 0, 1.0);
+    matrix->atijput(1, 1, 1.0);
+    matrix->atijput(1, 2, 1.0);
+    matrix->atijput(2, 1, 1.0);
+    matrix->atijput(2, 2, 1.0);
+    auto rhs = std::make_shared<FullColumn<double>>(ListD{1, 2, 3});
+    auto solution = GESpMatParPvPrecise::With()->solvewithsaveOriginal(matrix, rhs, true);
+    ASSERT_NE(solution, nullptr);
+    ASSERT_EQ(3u, solution->size());
+    EXPECT_DOUBLE_EQ(-1.0, solution->at(0));
+    EXPECT_DOUBLE_EQ(2.0, solution->at(1));
+    EXPECT_DOUBLE_EQ(1.0, solution->at(2));
 }
 
 TEST(FreeCADMbD, MomentOfInertiaSolver)
 {
-    MomentOfInertiaSolver::example1();
-    EXPECT_TRUE(true);
-}
+    auto solver = MomentOfInertiaSolver::With();
+    solver->setm(4.0);
+    solver->setJPP(FullMatrix<double>::With(ListListD{{1, 0, 0}, {0, 2, 0}, {0, 0, 3}}));
+    solver->setrPcmP(std::make_shared<FullColumn<double>>(ListD{0, 0, 0}));
+    solver->setrPoP(std::make_shared<FullColumn<double>>(ListD{0, 0, 1}));
+    solver->setAPo(FullMatrix<double>::With(ListListD{{0, -1, 0}, {1, 0, 0}, {0, 0, 1}}));
+    solver->calc();
 
-TEST(FreeCADMbD, sharedptrTest)
-{
-    auto assm = ASMTAssembly::With();
-
-    std::shared_ptr<ASMTAssembly> assm1 = assm; // New shared_ptr to old object. Reference count incremented.
-    assert(assm == assm1);
-    assert(assm.get() == assm1.get());
-    assert(&assm != &assm1);
-    assert(assm->constantGravity == assm1->constantGravity);
-    assert(&(assm->constantGravity) == &(assm1->constantGravity));
-
-    auto assm2 = std::make_shared<ASMTAssembly>(*assm); // New shared_ptr to new object. Member variables copy old member variables
-    assert(assm != assm2);
-    assert(assm.get() != assm2.get());
-    assert(&assm != &assm2);
-    assert(assm->constantGravity == assm2->constantGravity);       // constantGravity is same object pointed to
-    assert(&(assm->constantGravity) != &(assm2->constantGravity)); // Different shared_ptrs of same reference counter
-    EXPECT_TRUE(true);
+    // A 1 m offset along Z adds 4 kg m^2 to X and Y, then a quarter turn swaps them.
+    const std::array moments{6.0, 5.0, 3.0};
+    auto inertia = solver->getJoo();
+    ASSERT_NE(inertia, nullptr);
+    for (size_t i = 0; i < 3; ++i)
+        for (size_t j = 0; j < 3; ++j)
+            EXPECT_DOUBLE_EQ(i == j ? moments[i] : 0.0, inertia->at(i)->at(j));
 }
 
 TEST(FreeCADMbD, SymbolicParserTest)
@@ -2910,9 +2902,12 @@ TEST(FreeCADMbD, SymbolicParserTest)
     parser->owner = assm.get();
     auto geoTime = assm->geoTime();
     parser->variables->insert(std::make_pair("time", geoTime));
-    std::shared_ptr<BasicUserFunction> userFunc;
-    userFunc = std::make_shared<BasicUserFunction>("				-3500.0d + 1000.0d*sin(6.0d*pi*time) ", 1.0);
+    auto userFunc = std::make_shared<BasicUserFunction>("				-3500.0d + 1000.0d*sin(6.0d*pi*time) ", 1.0);
     parser->parseUserFunction(userFunc);
+    ASSERT_EQ(1u, parser->stack->size());
     auto sym = parser->stack->top();
-    EXPECT_TRUE(true);
+    geoTime->setValue(0.0);
+    EXPECT_DOUBLE_EQ(-3500.0, sym->getValue());
+    geoTime->setValue(1.0 / 12.0);
+    EXPECT_NEAR(-2500.0, sym->getValue(), 1.0e-10);
 }

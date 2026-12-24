@@ -65,7 +65,7 @@ and no dates or machine-specific paths. A header-count change also invalidates t
 snapshot. Changes outside the declared scope or inactive conditional branches are
 not verified; extend the profile explicitly if the project begins using them.
 
-CI uses `windows-2025`, Node 22, and the official LLVM 20.1.8 Windows x64 archive,
+The hierarchy workflow uses `windows-2022`, Node 22, and the official LLVM 20.1.8 Windows x64 archive,
 verified against SHA256
 `3197846A2B19063687DD56E93E34CD941E3548D907F23A6131571321BDF9FE7B`.
 The runner's MSVC standard library/SDK may be updated by GitHub; such changes can

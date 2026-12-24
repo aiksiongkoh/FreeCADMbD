@@ -1,0 +1,41 @@
+name: C++ regression tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    name: Windows MSVC Release
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Configure
+        run: cmake --preset windows-vs
+
+      - name: Build Release
+        run: cmake --build --preset windows-vs-release
+
+      # The preset runs one test at a time because some tests share output paths.
+      - name: Run Google Tests
+        id: tests
+        run: ctest --preset windows-vs-release --no-tests=error --output-junit "$PWD/build-vs/ctest-results.xml"
+
+      - name: Retain test results
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-msvc-release-results
+          path: |
+            build-vs/ctest-results.xml
+            build-vs/Testing/Temporary/LastTest*.log
+          retention-days: 14
+          if-no-files-found: error

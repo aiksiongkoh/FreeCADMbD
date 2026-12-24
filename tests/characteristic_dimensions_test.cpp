@@ -1,3 +1,4 @@
+#include "NumericalChecks.h"
 #include "CharacteristicDimensions.h"
 #include "AccuracySurvey.h"
 #include "ASMTAssembly.h"
@@ -779,10 +780,10 @@ namespace {
                 EXPECT_NEAR(y, follower->ys->at(i), 2.0e-6);
                 EXPECT_NEAR(v, follower->vys->at(i), 2.0e-5);
                 EXPECT_NEAR(acc, follower->ays->at(i), 2.0e-3);
-                peakY = std::max(peakY, std::abs(follower->ys->at(i) - y));
-                peakV = std::max(peakV, std::abs(follower->vys->at(i) - v));
-                peakA = std::max(peakA, std::abs(follower->ays->at(i) - acc));
-                peakForce = std::max(peakForce, std::abs(force->at(1) + normal));
+                regression::recordMaximum(peakY, std::abs(follower->ys->at(i) - y));
+                regression::recordMaximum(peakV, std::abs(follower->vys->at(i) - v));
+                regression::recordMaximum(peakA, std::abs(follower->ays->at(i) - acc));
+                regression::recordMaximum(peakForce, std::abs(force->at(1) + normal));
             }
             std::ostringstream report;
             report << "Cam contact automatic=" << automatic << " hmax=" << maxStep
@@ -1085,10 +1086,10 @@ namespace {
                 EXPECT_NEAR(0.0, source->omexs->at(i), 1.0e-9);
                 EXPECT_NEAR(0.0, source->omeys->at(i), 1.0e-9);
                 EXPECT_NEAR(0.0, source->omezs->at(i), 1.0e-9);
-                maxPosition = std::max(maxPosition, std::abs(position-x));
-                maxVelocity = std::max(maxVelocity, std::abs(velocity-v));
-                maxAcceleration = std::max(maxAcceleration, std::abs(acceleration-a));
-                maxEnergy = std::max(maxEnergy, std::abs(gain-work));
+                regression::recordMaximum(maxPosition, std::abs(position-x));
+                regression::recordMaximum(maxVelocity, std::abs(velocity-v));
+                regression::recordMaximum(maxAcceleration, std::abs(acceleration-a));
+                regression::recordMaximum(maxEnergy, std::abs(gain-work));
             }
             EXPECT_EQ(start + duration, assembly->geoTime()->getValue());
             EXPECT_EQ(start, schedule->tstart);
@@ -1203,7 +1204,7 @@ namespace {
                 const auto force = joint->cFIO->at(i);
                 const auto update = [](double& maximum, double value) {
                     ASSERT_TRUE(std::isfinite(value));
-                    maximum = std::max(maximum, std::abs(value));
+                    regression::recordMaximum(maximum, std::abs(value));
                 };
                 update(peak.angle, std::remainder(phi - (ref.theta - halfPi), 2.0*std::numbers::pi));
                 update(peak.rate, omega - ref.omega);
@@ -1365,7 +1366,7 @@ namespace {
                             z=ref->advance(z,0.02,128);
                             coarse=ref->advance(coarse,0.02,64);
                             for (size_t j=0;j<4;++j)
-                                refinement=std::max(refinement,std::abs(z[j]-coarse[j]));
+                                regression::recordMaximum(refinement, std::abs(z[j]-coarse[j]));
                         }
                         const auto one=exact.result(t);
                         const auto dz=two ? ref->rate(z) : DoublePendulumProbe::State{};
@@ -1391,9 +1392,9 @@ namespace {
                             const double dv=error(2,part->vxs->at(i),part->vys->at(i));
                             const double da=error(4,part->axs->at(i),part->ays->at(i));
                             ASSERT_TRUE(std::isfinite(dx+dv+da));
-                            pos=std::max(pos,dx/L);
-                            vel=std::max(vel,dv/std::sqrt(g*L));
-                            acc=std::max(acc,da/g);
+                            regression::recordMaximum(pos, dx/L);
+                            regression::recordMaximum(vel, dv/std::sqrt(g*L));
+                            regression::recordMaximum(acc, da/g);
                         }
                     }
                     log << ',' << pos << ',' << vel << ',' << acc << ',' << refinement;
@@ -1495,7 +1496,8 @@ namespace {
                     for (size_t i=0;i<2;++i) {
                         const auto e=ref.bodies[i]->iqE()+2;
                         direction[i]=2*(y->at(e+1)*d->at(e)-y->at(e)*d->at(e+1));
-                        largest = std::max({largest,std::abs(direction[i]),std::abs(direction[i+2])});
+                        regression::recordMaximum(largest, std::abs(direction[i]));
+                        regression::recordMaximum(largest, std::abs(direction[i+2]));
                     }
                     const double eps=1.0e-5/std::max(largest,1.0e-10);
                     State plus=z, minus=z;
@@ -1505,7 +1507,7 @@ namespace {
                     const auto tangent = ref.lift(plus,y)->minusFullColumn(ref.lift(minus,y))->times(0.5/eps);
                     double mismatch=0.0;
                     for(size_t i=0;i<2*n;++i)
-                        mismatch=std::max(mismatch,std::abs(full->at(i)-d->at(i)-(H-1.0)*tangent->at(i)));
+                        regression::recordMaximum(mismatch, std::abs(full->at(i)-d->at(i)-(H-1.0)*tangent->at(i)));
                     EXPECT_LT(mismatch,1.0e-9);
                     EXPECT_LT(moving.balance,1.0e-10);
                     EXPECT_LT(moving.velocityResidual,1.0e-10);
@@ -1596,7 +1598,7 @@ namespace {
                             for (size_t j = 0; j <= s->order; ++j) {
                                 const double d = (s->tnew-s->tpast->at(j))/s->h;
                                 check += 1.0/d;
-                                trial.spacing = std::max(trial.spacing,std::abs(d-(j+1.0)));
+                                regression::recordMaximum(trial.spacing, std::abs(d-(j+1.0)));
                             }
                             EXPECT_NEAR(trial.nodeSum,check,1.0e-9);
                         }
@@ -2030,7 +2032,7 @@ namespace {
                 dynamics->observe = [&](double tau) {
                     const double t = tau*model->mbdUnits->time;
                     ++steps;
-                    largest = std::max(largest, t-previous);
+                    regression::recordMaximum(largest, t-previous);
                     previous = t;
                     if (t > 2.0) return;
                     const auto q = model->parts->at(0)->getqX();
@@ -2039,8 +2041,8 @@ namespace {
                     const auto ref = exact.result(t);
                     const double e = std::hypot(x-std::sin(ref.theta), y+std::cos(ref.theta));
                     EXPECT_TRUE(std::isfinite(e));
-                    accepted = std::max(accepted, e);
-                    radius = std::max(radius, std::abs(std::hypot(x,y)-1.0));
+                    regression::recordMaximum(accepted, e);
+                    regression::recordMaximum(radius, std::abs(std::hypot(x,y)-1.0));
                 };
                 dynamics->run();
                 dynamics->observe = {};
@@ -2063,9 +2065,9 @@ namespace {
                     const double dE = (vx*vx+vy*vy)/(2.0*g*L)+(p->ys->at(i)+y)/L;
                     ASSERT_TRUE(std::isfinite(e) && std::isfinite(dE));
                     if (first < 0.0 && e > 1.0e-3) first = t;
-                    if (e > peak) { peak = e; when = t; }
-                    pivot = std::max(pivot, std::hypot(p->xs->at(i),p->ys->at(i))/L);
-                    energy = std::max(energy, std::abs(dE));
+                    if (regression::recordMaximum(peak, e)) when = t;
+                    regression::recordMaximum(pivot, std::hypot(p->xs->at(i),p->ys->at(i))/L);
+                    regression::recordMaximum(energy, std::abs(dE));
                     if (setting == "base")
                         out << "PTR," << automatic << ',' << t << ',' << e << ','
                             << std::remainder(phi+halfPi-ref.theta, 4.0*halfPi) << ','
@@ -2625,7 +2627,7 @@ namespace {
                     ASSERT_TRUE(load && load->aFIO);
                     const auto check = [](double actual, double exact, double limit, double& maximum) {
                         EXPECT_NEAR(exact, actual, limit);
-                        maximum = std::max(maximum, std::abs(actual - exact));
+                        regression::recordMaximum(maximum, std::abs(actual - exact));
                     };
                     check(slider->ys->at(i), equilibrium + displacement, budget.position, peak.position);
                     check(slider->vys->at(i), v, budget.velocity, peak.velocity);

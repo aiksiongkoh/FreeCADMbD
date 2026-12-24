@@ -1,3 +1,4 @@
+#include "NumericalChecks.h"
 #include "NormalBasicDAEIntegrator.h"
 #include "StableBackwardDifference.h"
 #include "ExactPendulum.h"
@@ -114,9 +115,9 @@ namespace {
                     const double velEstimate = scale*std::hypot(higher->at(2),higher->at(3));
                     EXPECT_NEAR(dae->truncError,0.5*std::hypot(posEstimate,velEstimate),1.0e-14);
                     EXPECT_NEAR(actual,0.5*std::hypot(pos,vel),1.0e-14);
-                    ASSERT_GT(poly->truncError,0.0);
-                    ASSERT_GT(exp->truncError,0.0);
-                    ASSERT_GT(dae->truncError,0.0);
+                    ASSERT_PRED2(regression::finiteGreaterThan, poly->truncError, 0.0);
+                    ASSERT_PRED2(regression::finiteGreaterThan, exp->truncError, 0.0);
+                    ASSERT_PRED2(regression::finiteGreaterThan, dae->truncError, 0.0);
                     log << "BDF," << k << ',' << ratio << ',' << h << ',' << expected << ','
                         << poly->truncError << ',' << scalar << ',' << exp->truncError << ','
                         << actual << ',' << dae->truncError << ',' << pos << ',' << vel << ','

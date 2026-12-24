@@ -55,6 +55,14 @@ folder instead of `Debug`.
 If configuration reports that `build-vs` uses a different Visual Studio
 version, run `cmake --fresh --preset windows-vs`, then build again.
 
+## C++ regression tests
+
+The [GitHub Actions workflow](.github/workflows/cpp-regression.yml) builds
+Windows MSVC Release and runs the enabled tests serially on pushes and pull
+requests. For a manual run, open **Actions → C++ regression tests** and
+select **Run workflow**. GitHub retains the JUnit report and CTest logs in
+`windows-msvc-release-results` for 14 days, including runs with test failures.
+
 ## Use VS Code or Visual Studio
 
 For **VS Code**, install VS Code with its `code` command on `PATH`, plus the
@@ -86,8 +94,16 @@ See [intermittent contact and collision](docs/IntermittentCVCVContact.md)
 for separation, recontact, and restitution behavior.
 
 Tests run serially because some write shared temporary output filenames.
-The standalone executable writes to the current directory when given an ASMT
-input; run it in a separate output directory to retain those files.
+
+Run `FreeCADMbDMain input.asmt output.asmt` to save the original initial
+conditions with the calculated time series. Give concurrent runs distinct
+output paths. Omitting the output path selects `tempAssembly2.asmt` in the
+working directory. Simulations no longer produce `tempAssembly.asmt`.
+
+The destination directory must exist and allow creation of a temporary
+subdirectory. The writer replaces the destination only after closing the
+completed file. A failed export raises an exception in C++ and returns a
+nonzero exit code from the executable.
 
 `ExactPendulum` uses standard elliptic integrals and a local arithmetic-geometric
 mean implementation of Jacobi functions, which C++20 does not supply.

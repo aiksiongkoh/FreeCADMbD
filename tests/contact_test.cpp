@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "NumericalChecks.h"
 #include "GearJoint.h"
 #include "RevRevJoint.h"
 #include "SphSphJoint.h"
@@ -1385,7 +1386,7 @@ TEST(TotalVelocityVector, OrdinaryMotionIncludesReferenceBasisRate) {
     const auto expected=col({4,-2,0});
     for(size_t a=0;a<3;++a) EXPECT_NEAR(local->getVector()->at(a),expected->at(a),1e-12);
     EXPECT_EQ(local->geteFrmK(),k); EXPECT_EQ(VelTotalIeJeKe::With(i,j)->geteFrmK(),i);
-    EXPECT_GT(local->getpVectorpEdotK()->maxMagnitude(),0);
+    EXPECT_PRED2(regression::finiteGreaterThan, local->getpVectorpEdotK()->maxMagnitude(), 0);
     EXPECT_EQ(world->getpVectorpEK(),nullptr); EXPECT_EQ(world->getppVectorpEKpt(),nullptr);
     EXPECT_THROW(VelTotalIeJeO::With(nullptr,j),SimulationStoppingError);
     EXPECT_THROW(VelTotalIeJeKe::With(i,nullptr,k),SimulationStoppingError);
@@ -3221,7 +3222,7 @@ TEST(SplineGeometry, ContactReactionUsesTheSmalltalkContactPointConvention) {
     auto solver=std::dynamic_pointer_cast<IntermittentCVCVContact>(contact->mbdObject);
     ASSERT_TRUE(solver);
     const auto force=solver->aFIeO(), couple=solver->aTIeO();
-    EXPECT_GT(solver->geteFrmI()->rmeO()->cross(force)->length(),1);
+    EXPECT_PRED2(regression::finiteGreaterThan, solver->geteFrmI()->rmeO()->cross(force)->length(), 1);
     contact->updateFromMbD();
     for (size_t axis=0; axis<3; ++axis) {
         EXPECT_NEAR(contact->cFIO->back()->at(axis),force->at(axis),1e-10);
@@ -4348,8 +4349,8 @@ TEST(EndFrameContract, ClearingPrescribedRotationDiscardsDerivatives) {
         frame->initializeLocally();
         frame->initializeGlobally();
         frame->simUpdateAll();
-        ASSERT_GT(frame->getpAOept()->maxMagnitude(), 0.0);
-        ASSERT_GT(frame->getppAOeptpt()->maxMagnitude(), 0.0);
+        ASSERT_PRED2(regression::finiteGreaterThan, frame->getpAOept()->maxMagnitude(), 0.0);
+        ASSERT_PRED2(regression::finiteGreaterThan, frame->getppAOeptpt()->maxMagnitude(), 0.0);
 
         // Keep the old angles alive so an obsolete derivative is safe to detect.
         frame->eulerAnglesBlks.reset();
@@ -4400,7 +4401,7 @@ TEST(EndFrameContract, ClearingPrescribedTranslationDiscardsDerivativesAndRecove
         EXPECT_DOUBLE_EQ(frame->getpprOeOptpt()->maxMagnitude(), 0.0);
         for (size_t i = 0; i < 3; ++i)
             EXPECT_DOUBLE_EQ(frame->rOeO->at(i), support->rOmO->at(i));
-        EXPECT_GT(frame->getpAOept()->maxMagnitude(), 0.0);
+        EXPECT_PRED2(regression::finiteGreaterThan, frame->getpAOept()->maxMagnitude(), 0.0);
         if constexpr (std::is_same_v<decltype(frame), std::shared_ptr<EndFrameqt>>)
             EXPECT_DOUBLE_EQ(frame->getpprOeOpEpt()->maxMagnitude(), 0.0);
 

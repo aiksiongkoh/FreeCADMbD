@@ -143,7 +143,8 @@ FRowDsptr ASMTItem::readRowOfDoublesOffTop(std::vector<std::string> &lines)
 
 FRowDsptr ASMTItem::readSeriesOf(std::vector<std::string> &lines, std::string str)
 {
-    std::string line = lines.at(0);
+    if (lines.empty()) throw std::invalid_argument("Missing ASMT row: " + str);
+    std::string line = lines.front();
     FRowDsptr row;
     readDoublesInto(line, str, row);
     lines.erase(lines.begin());
@@ -237,9 +238,11 @@ std::string ASMTItem::fullName(const std::string &partialName)
 
 void ASMTItem::readDoublesInto(std::string &str, std::string label, FRowDsptr &row)
 {
-    auto pos = str.find(label);
-    assert(pos != std::string::npos);
-    str.erase(0, pos + label.length());
+    const auto start = str.find_first_not_of(" \t");
+    const auto end = str.find_first_of(" \t\r", start);
+    if (start == std::string::npos || str.compare(start, end - start, label) != 0)
+        throw std::invalid_argument("Expected ASMT row: " + label);
+    str.erase(0, start + label.size());
     row = readRowOfDoubles(str);
 }
 

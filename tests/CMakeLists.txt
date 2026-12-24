@@ -64,6 +64,7 @@ target_sources(test_run
 		${CMAKE_CURRENT_SOURCE_DIR}/vector_clone_test.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/contact_test.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/asmt_marker_test.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/asmt_file_test.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/characteristic_dimensions_test.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/position_assembly_report_test.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/position_correction_test.cpp

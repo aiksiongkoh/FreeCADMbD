@@ -7,7 +7,8 @@
  ***************************************************************************/
 
 #include <string>
-#include <cassert>
+#include <random>
+#include <string_view>
 #include <algorithm>
 #include <numeric>
 #include <cmath>
@@ -171,6 +172,102 @@ namespace
         return result;
     }
 
+    namespace fs = std::filesystem;
+
+    // Reserve a private directory in one filesystem operation, even across processes.
+    class ASMTStagingFile
+    {
+    public:
+        explicit ASMTStagingFile(const fs::path& parent)
+        {
+            std::random_device random;
+            for (int attempt = 0; attempt < 32; ++attempt) {
+                directory = parent / (".asmt-" + std::to_string(random()));
+                if (fs::create_directory(directory)) return;
+            }
+            throw std::runtime_error("Cannot reserve ASMT staging directory in " + parent.string());
+        }
+        ASMTStagingFile(const ASMTStagingFile&) = delete;
+        ASMTStagingFile& operator=(const ASMTStagingFile&) = delete;
+        ~ASMTStagingFile()
+        {
+            std::error_code ignored;
+            fs::remove(path(), ignored);
+            fs::remove(directory, ignored);
+        }
+        fs::path path() const { return directory / "result.asmt"; }
+    private:
+        fs::path directory;
+    };
+
+    template<class Writer>
+    void writeASMT(const fs::path& destination, Writer write)
+    {
+        if (destination.empty()) throw std::invalid_argument("Empty ASMT output path.");
+        ASMTStagingFile staged(destination.parent_path());
+        std::ofstream os(staged.path());
+        if (!os) throw std::runtime_error("Cannot open ASMT output: " + destination.string());
+        os.imbue(std::locale(std::locale::classic(), new ASMTNumPut));
+        os << std::setprecision(std::numeric_limits<double>::max_digits10);
+        write(os);
+        os.close();
+        if (!os) throw std::runtime_error("Cannot write ASMT output: " + destination.string());
+        fs::rename(staged.path(), destination);
+    }
+
+    std::string readASMTText(const std::string& filename)
+    {
+        std::ifstream input(filename);
+        if (!input) throw std::runtime_error("Cannot open ASMT input: " + filename);
+        input.exceptions(std::ios::badbit);
+        std::string text, line;
+        while (std::getline(input, line)) {
+            text += line;
+            if (!input.eof()) text += '\n';
+        }
+        return text;
+    }
+
+    size_t timeSeriesOffset(std::string_view text)
+    {
+        size_t start = 0;
+        while (start < text.size()) {
+            const auto end = text.find('\n', start);
+            const auto line = text.substr(start, end - start);
+            if (line == "TimeSeries" || line == "TimeSeries\r") return start;
+            if (end == std::string_view::npos) break;
+            start = end + 1;
+        }
+        return std::string_view::npos;
+    }
+
+    std::string originalConditions(const std::string& filename)
+    {
+        auto text = readASMTText(filename);
+        const auto series = timeSeriesOffset(text);
+        if (series != std::string::npos) text.resize(series);
+        if (text.empty()) throw std::invalid_argument("Empty ASMT input: " + filename);
+        if (text.back() != '\n') text += '\n';
+        return inputItemsByName(text);
+    }
+
+    void writeResults(MbD::ASMTAssembly& assembly, const fs::path& destination)
+    {
+        if (assembly.times->empty()) throw std::runtime_error("Missing calculated ASMT TimeSeries.");
+        const auto initial = originalConditions(assembly.inFileName);
+        writeASMT(destination, [&](std::ofstream& os) {
+            os << initial;
+            assembly.storeOnTimeSeries(os);
+        });
+    }
+
+    void consumeHeader(std::vector<std::string>& lines, const std::string& header)
+    {
+        if (lines.empty() || lines.front() != header)
+            throw std::invalid_argument("Expected ASMT header " + header);
+        lines.erase(lines.begin());
+    }
+
     bool isASMTHeader(const std::string &line)
     {
         return line == FreeCADMotionHeader || line == OndselSolverHeader || line == FreeCADMbDHeader;
@@ -205,6 +302,17 @@ namespace
                 "PointInPlaneJoint", "RotationalMotion", "TranslationalMotion", "GeneralMotion", "AllowRotation",
                 "RotationLimit", "TranslationLimit", "CurveCurveContact", "CVCVContact",
                 "IntermittentCurveCurveContact"};
+            // Check the required model structure before any reader mutates the assembly.
+            // Limits is optional in older files.
+            static constexpr std::string_view required[] = {
+                "Notes", "Name", "Position3D", "RotationMatrix", "Velocity3D", "Omega3D",
+                "RefPoints", "RefCurves", "RefSurfaces", "Parts", "KinematicIJs", "ConstraintSets",
+                "Joints", "Motions", "GeneralConstraintSets", "ForceTorques", "ConstantGravity",
+                "SimulationParameters", "tstart", "tend", "hmin", "hmax", "hout", "errorTol",
+                "AnimationParameters", "nframe", "icurrent", "istart", "iend", "isForward", "framesPerSecond"
+            };
+            size_t next = 0;
+            bool limitsSeen = false;
             size_t fieldLevel = 1, refLevel = 2, remaining = 0, valueLevel = 0;
             bool part = false, series = false;
             size_t tableLevel = 0;
@@ -281,8 +389,20 @@ namespace
                 }
                 else fail(i, "unsupported field or item '" + label + "'");
                 check(i, level, label);
+                if (level == 2 && label == "Limits") {
+                    if (limitsSeen || next == std::size(required) || required[next] != "GeneralConstraintSets")
+                        fail(i, "unexpected Limits");
+                    limitsSeen = true;
+                }
+                else if (level == 1 || (level == 2 && (fieldLevel == 2 || label == "Joints" ||
+                    label == "Motions" || label == "GeneralConstraintSets"))) {
+                    if (next == std::size(required)) fail(i, "unexpected " + label);
+                    if (required[next] != label) fail(i, "expected " + std::string(required[next]));
+                    ++next;
+                }
             }
             if (remaining) fail(lines.size(), "missing " + valueField + " value");
+            if (next != std::size(required)) fail(lines.size(), "missing " + std::string(required[next]));
         }
 
     private:
@@ -931,6 +1051,7 @@ std::vector<std::string> ASMTAssembly::linesFromFile(const std::string &fileName
     }
     std::string line;
     std::vector<std::string> lines;
+    stream.exceptions(std::ios::badbit);
     while (std::getline(stream, line))
     {
         lines.push_back(line);
@@ -949,51 +1070,33 @@ std::shared_ptr<ASMTAssembly> ASMTAssembly::readWriteKineFile(const std::string 
 {
     auto assembly = ASMTAssembly::runKineFile(fileName);
     if (assembly->simulationFailed()) return assembly;
-    assembly->outputFile("tempAssembly.asmt");
-    assembly->combineInputInitialConditionsWithCalculationResults();
+    writeResults(*assembly, "tempAssembly2.asmt");
     return assembly;
 }
 
 std::shared_ptr<ASMTAssembly> ASMTAssembly::readWriteDynFile(const std::string &fileName)
 {
-    auto assembly = ASMTAssembly::runDynFile(fileName);
-    if (assembly->simulationFailed()) return assembly;
-    assembly->outputFile("tempAssembly.asmt");
-    assembly->combineInputInitialConditionsWithCalculationResults();
-    return assembly;
+    return readWriteDynFile(fileName, "tempAssembly2.asmt");
 }
 
 std::shared_ptr<ASMTAssembly> ASMTAssembly::readWriteDynFile(const std::string &infilename, const std::string &outfilename)
 {
-    auto assembly = ASMTAssembly::readWriteDynFile(infilename);
+    auto assembly = runDynFile(infilename);
     if (assembly->simulationFailed()) return assembly;
     assembly->setoutFileName(outfilename);
-
-    namespace fs = std::filesystem;
-    if (fs::exists("tempAssembly2.asmt"))
-    {
-        try
-        {
-            fs::copy_file("tempAssembly2.asmt", assembly->outFileName, fs::copy_options::overwrite_existing);
-        }
-        catch (const fs::filesystem_error &e)
-        {
-            std::cerr << "COPY TO DESTINATION FAILED: " << assembly->outFileName << '\n';
-        }
-    }
-    else
-    {
-        std::cerr << "SOLVER ERROR: tempAssembly2.asmt not found." << std::endl;
-    }
+    writeResults(*assembly, outfilename);
     return assembly;
 }
 
 std::shared_ptr<ASMTAssembly> ASMTAssembly::readWriteReadDynFile(const std::string &fileName)
 {
-    auto assembly = ASMTAssembly::readWriteDynFile(fileName);
+    auto assembly = runDynFile(fileName);
     if (assembly->simulationFailed()) return assembly;
-    auto assembly2 = ASMTAssembly::runDynFile("tempAssembly2.asmt");
-    return assembly2;
+    ASMTStagingFile roundTrip(fs::temp_directory_path());
+    writeResults(*assembly, roundTrip.path());
+    auto reloaded = runDynFile(roundTrip.path().string());
+    reloaded->setinFileName(fileName);
+    return reloaded;
 }
 
 std::shared_ptr<ASMTAssembly> ASMTAssembly::runDraggingTest()
@@ -1051,15 +1154,13 @@ void ASMTAssembly::parseASMT(std::vector<std::string> &lines)
 
 void ASMTAssembly::readNotes(std::vector<std::string> &lines)
 {
-    assert(lines[0] == "\tNotes");
-    lines.erase(lines.begin());
+    consumeHeader(lines, "\tNotes");
     notes = readStringTrimmedOffTop(lines);
 }
 
 void ASMTAssembly::readParts(std::vector<std::string> &lines)
 {
-    assert(lines[0] == "\tParts");
-    lines.erase(lines.begin());
+    consumeHeader(lines, "\tParts");
     parts->clear();
     auto it = std::find(lines.begin(), lines.end(), "\tKinematicIJs");
     std::vector<std::string> partsLines(lines.begin(), it);
@@ -1072,8 +1173,7 @@ void ASMTAssembly::readParts(std::vector<std::string> &lines)
 
 void ASMTAssembly::readPart(std::vector<std::string> &lines)
 {
-    assert(lines[0] == "\t\tPart");
-    lines.erase(lines.begin());
+    consumeHeader(lines, "\t\tPart");
     auto part = ASMTPart::With();
     part->owner = this;
     part->parseASMT(lines);
@@ -1082,8 +1182,7 @@ void ASMTAssembly::readPart(std::vector<std::string> &lines)
 
 void ASMTAssembly::readKinematicIJs(std::vector<std::string> &lines)
 {
-    assert(lines[0] == "\tKinematicIJs");
-    lines.erase(lines.begin());
+    consumeHeader(lines, "\tKinematicIJs");
     kinematicIJs->clear();
     auto it = std::find(lines.begin(), lines.end(), "\tConstraintSets");
     std::vector<std::string> kinematicIJsLines(lines.begin(), it);
@@ -1101,8 +1200,7 @@ void ASMTAssembly::readKinematicIJ(std::vector<std::string> &)
 
 void ASMTAssembly::readConstraintSets(std::vector<std::string> &lines)
 {
-    assert(lines[0] == "\tConstraintSets");
-    lines.erase(lines.begin());
+    consumeHeader(lines, "\tConstraintSets");
     readJoints(lines);
     readMotions(lines);
     readLimits(lines);
@@ -1111,8 +1209,7 @@ void ASMTAssembly::readConstraintSets(std::vector<std::string> &lines)
 
 void ASMTAssembly::readJoints(std::vector<std::string> &lines)
 {
-    assert(lines[0] == "\t\tJoints");
-    lines.erase(lines.begin());
+    consumeHeader(lines, "\t\tJoints");
     joints->clear();
     auto it = std::find(lines.begin(), lines.end(), "\t\tMotions");
     std::vector<std::string> jointsLines(lines.begin(), it);
@@ -1225,8 +1322,7 @@ void ASMTAssembly::readJoints(std::vector<std::string> &lines)
 
 void ASMTAssembly::readMotions(std::vector<std::string> &lines)
 {
-    assert(lines[0] == "\t\tMotions");
-    lines.erase(lines.begin());
+    consumeHeader(lines, "\t\tMotions");
     motions->clear();
     auto it = std::find(lines.begin(), lines.end(), "\t\tLimits");
     if (it == lines.end())
@@ -1268,7 +1364,7 @@ void ASMTAssembly::readMotions(std::vector<std::string> &lines)
 
 void ASMTAssembly::readLimits(std::vector<std::string> &lines)
 {
-    if (lines[0] != "\t\tLimits")
+    if (lines.empty() || lines[0] != "\t\tLimits")
     {
         return;
     }
@@ -1302,8 +1398,7 @@ void ASMTAssembly::readLimits(std::vector<std::string> &lines)
 
 void ASMTAssembly::readGeneralConstraintSets(std::vector<std::string> &lines)
 {
-    assert(lines[0] == "\t\tGeneralConstraintSets");
-    lines.erase(lines.begin());
+    consumeHeader(lines, "\t\tGeneralConstraintSets");
     constraintSets->clear();
     auto it = std::find(lines.begin(), lines.end(), "\tForceTorques");
     std::vector<std::string> generalConstraintSetsLines(lines.begin(), it);
@@ -1326,8 +1421,7 @@ void ASMTAssembly::readGeneralConstraintSets(std::vector<std::string> &lines)
 
 void ASMTAssembly::readForcesTorques(std::vector<std::string> &lines)
 {
-    assert(lines[0] == "\tForceTorques"); // Spelling is not consistent in asmt file.
-    lines.erase(lines.begin());
+    consumeHeader(lines, "\tForceTorques");
     forcesTorques->clear();
     auto it = std::find(lines.begin(), lines.end(), "\tConstantGravity");
     std::vector<std::string> forcesTorquesLines(lines.begin(), it);
@@ -1357,8 +1451,7 @@ void ASMTAssembly::readForcesTorques(std::vector<std::string> &lines)
 
 void ASMTAssembly::readConstantGravity(std::vector<std::string> &lines)
 {
-    assert(lines[0] == "\tConstantGravity");
-    lines.erase(lines.begin());
+    consumeHeader(lines, "\tConstantGravity");
     constantGravity = ASMTConstantGravity::With();
     constantGravity->owner = this;
     constantGravity->parseASMT(lines);
@@ -1366,8 +1459,7 @@ void ASMTAssembly::readConstantGravity(std::vector<std::string> &lines)
 
 void ASMTAssembly::readSimulationParameters(std::vector<std::string> &lines)
 {
-    assert(lines[0] == "\tSimulationParameters");
-    lines.erase(lines.begin());
+    consumeHeader(lines, "\tSimulationParameters");
     simulationParameters = ASMTSimulationParameters::With();
     simulationParameters->owner = this;
     simulationParameters->parseASMT(lines);
@@ -1375,8 +1467,7 @@ void ASMTAssembly::readSimulationParameters(std::vector<std::string> &lines)
 
 void ASMTAssembly::readAnimationParameters(std::vector<std::string> &lines)
 {
-    assert(lines[0] == "\tAnimationParameters");
-    lines.erase(lines.begin());
+    consumeHeader(lines, "\tAnimationParameters");
     animationParameters = ASMTAnimationParameters::With();
     animationParameters->owner = this;
     animationParameters->parseASMT(lines);
@@ -1437,20 +1528,19 @@ void ASMTAssembly::readTimeSeries(std::vector<std::string> &lines)
     if (lines.empty())
         return;
     readStringNoSpacesOffTopEqualOrThrow(lines, "TimeSeries");
-    assert(lines[0].find("Number\tInput") != std::string::npos);
+    if (lines.empty() || !lines.front().starts_with("Number\tInput"))
+        throw std::invalid_argument("Expected ASMT Number/Input row after TimeSeries");
     lines.erase(lines.begin());
     readTimes(lines);
 }
 
 void ASMTAssembly::readTimes(std::vector<std::string> &lines)
 {
-    if (lines.empty())
-        return;
+    if (lines.empty()) throw std::invalid_argument("Missing ASMT Time/Input row");
     std::string str = lines[0];
     std::string substr = "Time\tInput";
-    auto pos = str.find(substr);
-    assert(pos != std::string::npos);
-    str.erase(0, pos + substr.length());
+    if (!str.starts_with(substr)) throw std::invalid_argument("Expected ASMT " + substr);
+    str.erase(0, substr.length());
     itimes = readRowOfDoubles(str);
     // Need to insert element for input state at front of itimes.
     if (itimes->empty())
@@ -1469,7 +1559,7 @@ void ASMTAssembly::readPartSeriesMany(std::vector<std::string> &lines)
 {
     if (lines.empty())
         return;
-    assert(lines[0].find("PartSeries") != std::string::npos);
+    if (lines[0].find("PartSeries") == std::string::npos) throw std::invalid_argument("Expected ASMT PartSeries");
     auto it = std::find_if(lines.begin(), lines.end(), [](const std::string &s)
                            { return s.find("JointSeries") != std::string::npos; });
     std::vector<std::string> partSeriesLines(lines.begin(), it);
@@ -1484,7 +1574,7 @@ void ASMTAssembly::readJointSeriesMany(std::vector<std::string> &lines)
 {
     if (lines.empty())
         return;
-    assert(lines[0].find("JointSeries") != std::string::npos);
+    if (lines[0].find("JointSeries") == std::string::npos) throw std::invalid_argument("Expected ASMT JointSeries");
     auto it = std::find_if(lines.begin(), lines.end(), [](const std::string &s)
                            { return s.find("tionSeries") != std::string::npos; });
     std::vector<std::string> jointSeriesLines(lines.begin(), it);
@@ -1502,10 +1592,10 @@ void ASMTAssembly::readAssemblySeries(std::vector<std::string> &lines)
     std::string str = lines[0];
     std::string substr = "AssemblySeries";
     auto pos = str.find(substr);
-    assert(pos != std::string::npos);
+    if (pos == std::string::npos) throw std::invalid_argument("Expected ASMT " + substr);
     str.erase(0, pos + substr.length());
     auto seriesName = readString(str);
-    assert(fullName("") == seriesName);
+    if (fullName("") != seriesName) throw std::invalid_argument("Unknown ASMT assembly: " + seriesName);
     lines.erase(lines.begin());
 
     auto inxs2 = readSeriesOf(lines, "X");
@@ -1574,11 +1664,12 @@ void ASMTAssembly::readPartSeries(std::vector<std::string> &lines)
     std::string str = lines[0];
     std::string substr = "PartSeries";
     auto pos = str.find(substr);
-    assert(pos != std::string::npos);
+    if (pos == std::string::npos) throw std::invalid_argument("Expected ASMT " + substr);
     str.erase(0, pos + substr.length());
     auto seriesName = readString(str);
     auto it = std::find_if(parts->begin(), parts->end(), [&](const std::shared_ptr<ASMTPart> &prt)
                            { return prt->fullName("") == seriesName; });
+    if (it == parts->end()) throw std::invalid_argument("Unknown ASMT series target: " + seriesName);
     auto part = *it;
     part->readPartSeries(lines);
 }
@@ -1590,11 +1681,12 @@ void ASMTAssembly::readJointSeries(std::vector<std::string> &lines)
     std::string str = lines[0];
     std::string substr = "JointSeries";
     auto pos = str.find(substr);
-    assert(pos != std::string::npos);
+    if (pos == std::string::npos) throw std::invalid_argument("Expected ASMT " + substr);
     str.erase(0, pos + substr.length());
     auto seriesName = readString(str);
     auto it = std::find_if(joints->begin(), joints->end(), [&](const std::shared_ptr<ASMTJoint> &jt)
                            { return jt->fullName("") == seriesName; });
+    if (it == joints->end()) throw std::invalid_argument("Unknown ASMT series target: " + seriesName);
     auto joint = *it;
     joint->readJointSeries(lines);
 }
@@ -1603,7 +1695,7 @@ void ASMTAssembly::readMotionSeriesMany(std::vector<std::string> &lines)
 {
     while (!lines.empty())
     {
-        assert(lines[0].find("tionSeries") != std::string::npos);
+        if (lines[0].find("tionSeries") == std::string::npos) throw std::invalid_argument("Expected ASMT tionSeries");
         readMotionSeries(lines);
     }
 }
@@ -1615,11 +1707,12 @@ void ASMTAssembly::readMotionSeries(std::vector<std::string> &lines)
     std::string str = lines[0];
     std::string substr = "tionSeries";
     auto pos = str.find(substr);
-    assert(pos != std::string::npos);
+    if (pos == std::string::npos) throw std::invalid_argument("Expected ASMT " + substr);
     str.erase(0, pos + substr.length());
     auto seriesName = readString(str);
     auto it = std::find_if(motions->begin(), motions->end(), [&](const std::shared_ptr<ASMTMotion> &jt)
                            { return jt->fullName("") == seriesName; });
+    if (it == motions->end()) throw std::invalid_argument("Unknown ASMT series target: " + seriesName);
     auto motion = *it;
     motion->readMotionSeries(lines);
 }
@@ -1631,11 +1724,12 @@ void ASMTAssembly::readForceTorqueSeries(std::vector<std::string> &lines)
     std::string str = lines[0];
     std::string substr = "ForceTorqueSeries";
     auto pos = str.find(substr);
-    assert(pos != std::string::npos);
+    if (pos == std::string::npos) throw std::invalid_argument("Expected ASMT " + substr);
     str.erase(0, pos + substr.length());
     auto seriesName = readString(str);
     auto it = std::find_if(forcesTorques->begin(), forcesTorques->end(), [&](const std::shared_ptr<ASMTForceTorque> &jt)
                            { return jt->fullName("") == seriesName; });
+    if (it == forcesTorques->end()) throw std::invalid_argument("Unknown ASMT series target: " + seriesName);
     auto forcesTorque = *it;
     forcesTorque->readForceTorqueSeries(lines);
 }
@@ -1647,11 +1741,12 @@ void ASMTAssembly::readAllowRotationSeries(std::vector<std::string> &lines)
     std::string str = lines[0];
     std::string substr = "AllowRotationSeries";
     auto pos = str.find(substr);
-    assert(pos != std::string::npos);
+    if (pos == std::string::npos) throw std::invalid_argument("Expected ASMT " + substr);
     str.erase(0, pos + substr.length());
     auto seriesName = readString(str);
     auto it = std::find_if(motions->begin(), motions->end(), [&](const std::shared_ptr<ASMTMotion> &jt)
                            { return jt->fullName("") == seriesName; });
+    if (it == motions->end()) throw std::invalid_argument("Unknown ASMT series target: " + seriesName);
     auto motion = *it;
     motion->readAllowRotationSeries(lines);
 }
@@ -1934,12 +2029,10 @@ void ASMTAssembly::createMbD()
 
 void ASMTAssembly::outputFile(std::string filename)
 {
-    std::ofstream os(filename);
-    os.imbue(std::locale(std::locale::classic(), new ASMTNumPut));
-    os << std::setprecision(std::numeric_limits<double>::max_digits10);
-    //    try {
-    os << "OndselSolver" << std::endl;
-    storeOnLevel(os, 0);
+    writeASMT(filename, [&](std::ofstream& os) {
+        os << "OndselSolver" << '\n';
+        storeOnLevel(os, 0);
+    });
 }
 
 void ASMTAssembly::storeOnLevel(std::ofstream &os, size_t level)
@@ -2723,30 +2816,13 @@ void ASMTAssembly::restoreState(StateKind kind)
 
 void MbD::ASMTAssembly::combineInputInitialConditionsWithCalculationResults()
 {
-    // tempAssembly.asmt has data from calculations
-    // Its initial conditions is not exactly the same as inFileName
-    // Therefore, the redundant constraints removed can be different between the two files
-    // To prevent that, tempAssembly2.asmt has the initial conditions of inFileName and results from tempAssembly.asmt
-    std::ifstream in(inFileName);
-    if (!in)
-        throw std::runtime_error("Cannot open input file");
-    std::ifstream in2("tempAssembly.asmt");
-    if (!in2)
-        throw std::runtime_error("Cannot open input file");
-    std::ofstream out("tempAssembly2.asmt");
-    if (!out)
-        throw std::runtime_error("Cannot open output file");
-    std::string data((std::istreambuf_iterator<char>(in)),
-                     std::istreambuf_iterator<char>());
-    std::string data2((std::istreambuf_iterator<char>(in2)),
-                      std::istreambuf_iterator<char>());
-    std::size_t pos = data.find("TimeSeries");
-    if (pos == std::string::npos)
-        pos = data.size();
-    std::size_t pos2 = data2.find("TimeSeries");
-    auto sortedInput = inputItemsByName(data.substr(0, pos));
-    out.write(sortedInput.data(), static_cast<std::streamsize>(sortedInput.size()));
-    out.write(data2.data() + pos2,
-              static_cast<std::streamsize>(data2.size() - pos2));
-    out.close();
+    // Compatibility entry point for callers supplying a separately calculated file.
+    const auto initial = originalConditions(inFileName);
+    const auto calculated = readASMTText("tempAssembly.asmt");
+    const auto series = timeSeriesOffset(calculated);
+    if (series == std::string::npos)
+        throw std::invalid_argument("Missing TimeSeries in tempAssembly.asmt");
+    writeASMT("tempAssembly2.asmt", [&](std::ofstream& os) {
+        os << initial << std::string_view(calculated).substr(series);
+    });
 }

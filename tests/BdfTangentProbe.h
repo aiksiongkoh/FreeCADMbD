@@ -1,5 +1,6 @@
 #pragma once
 
+#include "NumericalChecks.h"
 #include "GESpMatParPvMarkoFast.h"
 #include "SparseMatrix.h"
 #include <stdexcept>
@@ -63,7 +64,7 @@ namespace BdfTangentProbe {
                     reaction->at(j) += v*z->at(n+i);
             double balance = 0.0;
             for (size_t i=0; i<n; ++i)
-                balance = std::max(balance,std::abs(tangent->at(i)+reaction->at(i)-d->at(i)));
+                regression::recordMaximum(balance, std::abs(tangent->at(i)+reaction->at(i)-d->at(i)));
             return {tangent,reaction,u,balance,constraint->timesFullColumn(u)->length(),
                     constraint->timesFullColumn(q)->length()};
         }

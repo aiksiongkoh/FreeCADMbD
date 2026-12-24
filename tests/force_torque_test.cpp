@@ -1,3 +1,4 @@
+#include "NumericalChecks.h"
 #include "pch.h"
 #include "System.h"
 #include "Part.h"
@@ -202,7 +203,7 @@ TEST(ForceTorqueInLineContract, ZeroLoadClearsCoordinateAndRateJacobiansAndRecov
                 } else {
                     ASSERT_TRUE(iBlocks[block]) << block;
                     ASSERT_TRUE(jBlocks[block]) << block;
-                    EXPECT_GT(iBlocks[block]->maxMagnitude(), 1e-8) << block;
+                    EXPECT_PRED2(regression::finiteGreaterThan, iBlocks[block]->maxMagnitude(), 1e-8) << block;
                     EXPECT_NEAR(iBlocks[block]->plusFullMatrix(jBlocks[block])->maxMagnitude(), 0.0, 1e-12);
                 }
             }
@@ -214,8 +215,8 @@ TEST(ForceTorqueInLineContract, ZeroLoadClearsCoordinateAndRateJacobiansAndRecov
                 EXPECT_DOUBLE_EQ(jacobian->maxMagnitude(), 0.0);
                 EXPECT_DOUBLE_EQ(rateJacobian->maxMagnitude(), 0.0);
             } else {
-                EXPECT_GT(jacobian->maxMagnitude(), 1e-8);
-                if (rateDependent) EXPECT_GT(rateJacobian->maxMagnitude(), 1e-8);
+                EXPECT_PRED2(regression::finiteGreaterThan, jacobian->maxMagnitude(), 1e-8);
+                if (rateDependent) EXPECT_PRED2(regression::finiteGreaterThan, rateJacobian->maxMagnitude(), 1e-8);
             }
         }
     }

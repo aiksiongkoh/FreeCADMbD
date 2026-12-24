@@ -1,3 +1,4 @@
+#include "NumericalChecks.h"
 #include "ASMTAssembly.h"
 #include "AssemblyFrame.h"
 #include "Constant.h"
@@ -63,8 +64,8 @@ void assemble(TreePullerCase model, double size, double unitsPerMetre,
     scaleMarkers(system->asmFrame);
     double maxMass = 0.0, maxMoment = 0.0;
     for (auto& part : *system->parts) {
-        maxMass = std::max(maxMass, part->m);
-        for (double j : *part->aJ) maxMoment = std::max(maxMoment, j);
+        regression::recordMaximum(maxMass, part->m);
+        for (double j : *part->aJ) regression::recordMaximum(maxMoment, j);
     }
     // Calculate the expected weights from the original SI data, independently
     // of the solver's scale selection and conversion of the mass properties.
@@ -96,8 +97,8 @@ void assemble(TreePullerCase model, double size, double unitsPerMetre,
     system->nondimensionalize();
     result.length = system->mbdUnits->length / length;
     result.mass = system->mbdUnits->mass / mass;
-    ASSERT_GT(result.length, 0.0);
-    ASSERT_GT(result.mass, 0.0);
+    ASSERT_PRED2(regression::finiteGreaterThan, result.length, 0.0);
+    ASSERT_PRED2(regression::finiteGreaterThan, result.mass, 0.0);
     do {
         system->initializeLocally();
         system->initializeGlobally();
