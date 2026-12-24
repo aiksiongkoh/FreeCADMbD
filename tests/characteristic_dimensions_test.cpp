@@ -2481,7 +2481,26 @@ namespace {
                 const double t = assembly->times->at(i);
                 const double y = equilibrium + std::exp(-decay*t)*(a*std::cos(w*t) + b*std::sin(w*t));
                 EXPECT_NEAR(y, slider->ys->at(i), 5.0e-4);
+                // At each output, the acceleration must balance the spring,
+                // damper and gravity at the reported position and velocity.
+                const double force = 100.0*(1.0-slider->ys->at(i)) - 10.0*slider->vys->at(i);
+                EXPECT_NEAR(force/m - 9.81, slider->ays->at(i), 1.0e-12);
             }
+            // The live graph must still represent the accepted DAE step,
+            // including momentum rates and reaction multipliers.
+            const auto model = assembly->mbdSystem;
+            const auto dynamics = std::dynamic_pointer_cast<MbD::DynIntegrator>(
+                model->systemSolver->basicIntegrator);
+            ASSERT_TRUE(dynamics);
+            const auto step = std::dynamic_pointer_cast<MbD::BasicDAEIntegrator>(dynamics->integrator);
+            ASSERT_TRUE(step);
+            EXPECT_EQ(step->t, model->mbdTimeValue());
+            auto state = MbD::FullColumn<double>::With(dynamics->neqn, 0.0);
+            auto rate = MbD::FullColumn<double>::With(dynamics->neqn, 0.0);
+            dynamics->fillY(state);
+            dynamics->fillYdot(rate);
+            EXPECT_EQ(*step->y, *state);
+            EXPECT_EQ(*step->ydot, *rate);
         }
     }
 

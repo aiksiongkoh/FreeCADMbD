@@ -13,6 +13,7 @@
 #include <limits>
 
 #include "DynIntegrator.h"
+#include "AccICNewtonRaphson.h"
 #include "BasicIntegrator.h"
 #include "SystemSolver.h"
 #include "System.h"
@@ -186,28 +187,21 @@ void DynIntegrator::checkForOutputThrough(double t)
     //"Inclusive of t."
 
     auto tlimit = t;
-    auto thereIsOutput = false;
     if (direction * tend <= (direction * tlimit)) {
         integrator->_continue = false;
         tlimit = tend + (0.1 * direction * hout);
     }
-    while (direction * tout <= (direction * tlimit)) {
-        thereIsOutput = true;
-        auto yout = integrator->yDerivat(0, tout);
-        auto ydotout = integrator->yDerivat(1, tout);
-        auto yddotout = integrator->yDerivat(2, tout);
-        system->time(tout);
-        system->partsJointsMotionsLimitsDo([&](std::shared_ptr<Item> item) {
-            item->setpqsumu(yout);
-            item->setpqsumudot(ydotout);
-            item->setpqsumuddot(yddotout);
-            });
-        preDAEOutput();
-        system->output();
-        advanceOutputTime();
-    }
-    if (thereIsOutput) {
-        //"Reset system to integrator time."
+    if (direction * tout > direction * tlimit) return;
+
+    // Acceleration equations omit the DAE momentum block. Restore both the
+    // indices and their cached copies before unpacking another DAE vector.
+    auto restoreNumbering = [&] {
+        assignEquationNumbers();
+        system->partsJointsMotionsLimitsForcesTorquesDo([](const auto& item) {
+            item->useEquationNumbers();
+        });
+    };
+    auto restoreStep = [&] {
         system->time(integrator->t);
         auto integ = std::static_pointer_cast<BasicDAEIntegrator>(integrator);
         auto y = integ->y;
@@ -219,7 +213,29 @@ void DynIntegrator::checkForOutputThrough(double t)
             item->setpqsumuddot(yddot);
             });
         postDAEOutput();
+    };
+    bool accelerationLayout = false;
+    try {
+        while (direction * tout <= direction * tlimit) {
+            interpolateAt(tout);
+            // Dense-output-only callers may have no initialized DAE system.
+            if (neqn != SIZE_MAX) {
+                auto recovery = AccICNewtonRaphson::With();
+                recovery->setSystem(system);
+                accelerationLayout = true;
+                recovery->run();
+                restoreNumbering();
+                accelerationLayout = false;
+            }
+            system->output();
+            advanceOutputTime();
+        }
+    } catch (...) {
+        if (accelerationLayout) restoreNumbering();
+        restoreStep();
+        throw;
     }
+    restoreStep();
 }
 
 void DynIntegrator::fillF(FColDsptr col)
