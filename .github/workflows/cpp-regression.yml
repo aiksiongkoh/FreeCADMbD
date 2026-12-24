@@ -39,3 +39,66 @@ jobs:
             build-vs/Testing/Temporary/LastTest*.log
           retention-days: 14
           if-no-files-found: error
+
+  unix:
+    name: ${{ matrix.platform }} Release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Linux x64
+            runner: ubuntu-24.04
+            artifact: linux-x64-release-results
+          - platform: macOS arm64
+            runner: macos-15
+            artifact: macos-arm64-release-results
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Configure Release
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            export CC=clang CXX=clang++
+            # ExactPendulum requires both complete and incomplete elliptic integrals.
+            if ! "$CXX" -std=c++20 -x c++ - -o "$RUNNER_TEMP/elliptic-check" <<'CPP'
+          #include <cmath>
+          int main() { return std::ellint_1(0.5, 0.25) > std::comp_ellint_1(0.5); }
+          CPP
+            then
+              echo "::warning::Apple Clang elliptic integral check failed. Using Homebrew GCC 15."
+              export CC=gcc-15 CXX=g++-15
+            fi
+          else
+            export CC=gcc CXX=g++
+          fi
+          "$CXX" --version
+          echo "Release compiler: $CXX" >> "$GITHUB_STEP_SUMMARY"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+            -DFREECADMBD_BUILD_TESTS=ON -DFREECADMBD_BUILD_EXE=ON
+
+      - name: Build Release
+        run: cmake --build build --parallel 2
+
+      - name: Run Google Tests
+        id: tests
+        run: >-
+          ctest --test-dir build --parallel 1 --no-tests=error --output-on-failure
+          --output-junit "$PWD/build/ctest-results.xml"
+
+      - name: Retain test results
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            build/ctest-results.xml
+            build/Testing/Temporary/LastTest*.log
+          retention-days: 14
+          if-no-files-found: error

@@ -58,10 +58,32 @@ version, run `cmake --fresh --preset windows-vs`, then build again.
 ## C++ regression tests
 
 The [GitHub Actions workflow](.github/workflows/cpp-regression.yml) builds
-Windows MSVC Release and runs the enabled tests serially on pushes and pull
-requests. For a manual run, open **Actions → C++ regression tests** and
-select **Run workflow**. GitHub retains the JUnit report and CTest logs in
-`windows-msvc-release-results` for 14 days, including runs with test failures.
+Release on three platforms for pushes and pull requests. For a manual run,
+open **Actions → C++ regression tests** and select **Run workflow**.
+
+| Platform | Compiler | Results artifact |
+| --- | --- | --- |
+| Windows x64 | MSVC | `windows-msvc-release-results` |
+| Ubuntu 24.04 x64 | GCC | `linux-x64-release-results` |
+| macOS 15 Apple Silicon | Apple Clang or GCC 15 | `macos-arm64-release-results` |
+
+The macOS job checks whether Apple Clang can compile and link both elliptic
+integrals required by `ExactPendulum`. If the check fails, the job uses GCC 15
+and reports the compiler in the run summary.
+
+Each platform runs the enabled tests serially. A failure on one platform lets
+the others finish. GitHub retains each platform's JUnit report and CTest logs
+for 14 days, including runs with test failures.
+
+To run the same suite on Linux or macOS with a compatible C++20 compiler,
+run these commands from the repository root. To select Homebrew GCC 15 on
+macOS, set `export CC=gcc-15 CXX=g++-15` before the first configuration.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DFREECADMBD_BUILD_TESTS=ON -DFREECADMBD_BUILD_EXE=ON
+cmake --build build --parallel 2
+ctest --test-dir build --parallel 1 --no-tests=error --output-on-failure
+```
 
 ## Use VS Code or Visual Studio
 
