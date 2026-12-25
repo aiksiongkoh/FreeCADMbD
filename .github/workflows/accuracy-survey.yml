@@ -64,7 +64,7 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DFREECADMBD_BUILD_TESTS=ON
           cmake --build build --target test_run --parallel 2
 
-      - name: Collect and validate all 72 measurements
+      - name: Compare all 72 measurements with the platform baseline
         id: measure
         env:
           TEST_RUN: ${{ matrix.executable }}
@@ -77,8 +77,9 @@ jobs:
           "../$TEST_RUN" --gtest_also_run_disabled_tests '--gtest_filter=*DISABLED_DigitSurvey*' \
             --gtest_output=xml:survey.xml > survey.log 2>&1
           echo "Survey runtime was $SECONDS seconds." >> summary.md
-          node ../tests/accuracy_survey.mjs survey.log survey.csv summary.md
-          cat summary.md >> "$GITHUB_STEP_SUMMARY"
+          trap 'cat summary.md >> "$GITHUB_STEP_SUMMARY"' EXIT
+          node ../tests/accuracy_survey.mjs survey.log survey.csv summary.md \
+            "../tests/accuracy-baselines/$PLATFORM.csv" comparison.csv
 
       - name: Retain survey results and diagnostics
         if: ${{ !cancelled() && steps.measure.outcome != 'skipped' }}
@@ -88,6 +89,7 @@ jobs:
           path: |
             survey-results/summary.md
             survey-results/survey.csv
+            survey-results/comparison.csv
             survey-results/survey.log
             survey-results/survey.xml
           retention-days: 90

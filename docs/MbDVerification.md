@@ -109,7 +109,7 @@ limits unchanged.
 
 ## Analytical survey
 
-### Collect platform baselines
+### Check platform accuracy regressions
 
 In GitHub Actions, select [72-case accuracy survey](../.github/workflows/accuracy-survey.yml)
 and choose **Run workflow** on the revision to measure. The workflow runs
@@ -119,9 +119,26 @@ regression jobs unchanged.
 Each Windows MSVC x64, Linux x64 and macOS arm64 Release job runs the five
 `DISABLED_DigitSurvey*` drivers in one process. The [reporter](../tests/accuracy_survey.mjs)
 requires one record for each benchmark, digit setting (3–6) and scaling mode
-(identity and automatic). A failed test process or invalid survey fails the job.
-Missed targets and integration stops appear in the job summary and CSV.
-They are measurements during baseline collection and do not fail the job.
+(identity and automatic). The [comparison](../tests/compare_accuracy.mjs)
+matches these keys within the same platform, regardless of CSV row order.
+
+The [baseline run at 17e7b9e](https://github.com/aiksiongkoh/FreeCADMbD/actions/runs/51848315205)
+provided separate [Windows](../tests/accuracy-baselines/windows-msvc-x64.csv),
+[Linux](../tests/accuracy-baselines/linux-x64.csv) and
+[macOS](../tests/accuracy-baselines/macos-arm64.csv) results. Each had 64 cases
+meeting all targets, six pendulum misses and two six-digit spring-damper
+stops. The four-digit automatic pendulum met the velocity target only on
+macOS. Aggregate counts alone cannot capture this difference.
+
+* A case that met every target must still meet every target. Any previously
+  completed case must still complete, including cases with known misses.
+  Improvements elsewhere cannot offset a failure.
+* A failed test process, invalid survey or baseline, fewer samples in a
+  completed case, or loss of a previously measured quantity fails the job.
+* Known stops and misses may persist. A previously stopped case that completes
+  with misses counts as a recovery of completion. Changes in individual
+  errors and target crossings within a case that already missed targets
+  are reported for review. They do not introduce new numerical tolerances.
 
 Download the `accuracy-<platform>-<commit>` artifact for each runner. The
 workflow requests 90 days of retention for the following files.
@@ -129,14 +146,23 @@ workflow requests 90 days of retention for the following files.
 | File | Contents |
 | --- | --- |
 | `survey.csv` | SI and normalized errors, targets, outcomes, missed quantities and stop reasons |
-| `summary.md` | Platform, commit, elapsed survey time, counts and cases with misses or stops |
+| `comparison.csv` | Previous and current outcomes and normalized errors, direction of change and target crossings |
+| `summary.md` | Platform, commit, elapsed survey time, outcome changes and regression failures |
 | `survey.xml` | Google Test outcomes and timing for each driver |
 | `survey.log` | Raw solver output and survey records |
 
-Compare rows by benchmark, digits and mode within the same platform.
-The workflow leaves baseline selection and comparison to the reviewer.
-It never overwrites the historical CSV files. To check the reporting code
-locally, run `node --test tests/accuracy_survey.test.mjs`.
+The workflow retains the available files even on comparison failure. It
+never updates the baselines. Replace a platform CSV only after reviewing
+the changes and recording the source run. Error directions use the
+precision published in the CSV. Target decisions use the unrounded
+normalized error calculated from the recorded SI values.
+
+Run the reporting tests and replay a downloaded Linux log locally with
+
+```sh
+node --test tests/accuracy_survey.test.mjs
+node tests/accuracy_survey.mjs survey.log survey.csv summary.md tests/accuracy-baselines/linux-x64.csv comparison.csv
+```
 
 ### Historical survey
 
