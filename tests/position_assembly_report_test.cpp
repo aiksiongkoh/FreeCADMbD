@@ -157,6 +157,7 @@ TEST(PositionAssemblyReport, ChecksOriginalSchmidtEquationsInBothModes)
         ASSERT_TRUE(system);
         const auto& report = system->systemSolver->lastPositionAssemblyReport();
         ASSERT_TRUE(report && report->withinTolerance());
+        EXPECT_EQ(system->preparationState(), System::PreparationState::Prepared);
         EXPECT_EQ(report->equations.size(), 95u);
         EXPECT_EQ(std::ranges::count(report->equations, PositionRole::Removed, &PositionEquation::role), 12);
         EXPECT_NEAR(report->referenceLength, std::sqrt(1.5), 1.0e-14);

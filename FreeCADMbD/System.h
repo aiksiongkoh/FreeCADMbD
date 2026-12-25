@@ -148,6 +148,7 @@ namespace MbD {
         std::shared_ptr<SymTime> time;
 
     private:
+        double geometricReferenceLength = 0.0;
         void prepareForSimulation(ScalingMode mode);
         void prepareDimensions(const Units* prescribed);
         CharacteristicDimensions::Samples dimensionSamples(bool geometryOnly) const;

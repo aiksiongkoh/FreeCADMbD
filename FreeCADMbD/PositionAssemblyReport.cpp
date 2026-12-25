@@ -206,7 +206,7 @@ PositionAssemblyReport PositionAssemblyObservation::measure() const
         const bool length = residual.unit == PositionUnit::Metre;
         const double si = length ? residual.value * system.mbdUnits->length : residual.value;
         double normalized = residual.value;
-        if (length && system.preparationState() != System::PreparationState::Prepared)
+        if (length)
             normalized = referenceLength > 0.0 ? si / referenceLength : unavailable;
         report.equations.push_back({slot.owner->name, slot.index, slot.role, residual, si, normalized});
         if (!std::isfinite(si) || !std::isfinite(normalized)) {

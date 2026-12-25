@@ -241,7 +241,7 @@ std::enable_shared_from_this<Item>
    |- MbD::StateData
    |  |- MbD::ForceTorqueData (aFIO, aTIO)
    |  `- MbD::PosVelAccData (refData, rFfF, vFfF, omeFfF, aFfF, alpFfF, aAFf, bryAngFf)
-   `- MbD::System (externalSystem, asmFrame, parts, dispIeJeOs, dispIeJeIes, dispIeJeKes, joints, contacts, motions, limits, forcesTorques, fields, hasChanged, systemSolver, mbdUnits, time, preparation, selection, preparedUnits, physicalClock)
+   `- MbD::System (externalSystem, asmFrame, parts, dispIeJeOs, dispIeJeIes, dispIeJeKes, joints, contacts, motions, limits, forcesTorques, fields, hasChanged, systemSolver, mbdUnits, time, geometricReferenceLength, preparation, selection, preparedUnits, physicalClock)
 
 std::enable_shared_from_this<MBDynItem>
 `- MbD::MBDynItem (label, owner, asmtItem, arguments)

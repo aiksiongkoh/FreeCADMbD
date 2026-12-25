@@ -78,9 +78,9 @@ the coastharbor2 general motion and torsion loads.
 
 ## Scale finalization
 
-Automatic scheduled runs finalize the existing physical clock in
-`System::prepareDimensions()` after SI scale selection and schedule conversion.
-Identity runs use `System::calcCharacteristicDimensions()`.
+Scheduled runs finalize the existing physical clock in
+`System::prepareDimensions()` after schedule conversion. Automatic mode
+selects the time scale from SI inputs. Identity mode prescribes one second.
 Direct initialization and dragging check the clock at the start of
 `System::initializeLocally()`, before setting solver time from tstart and
 before items construct derivatives. Subsequent passes check that the selected

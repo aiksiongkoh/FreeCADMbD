@@ -4,7 +4,9 @@
 #include "ASMTAssembly.h"
 #include "ASMTJoint.h"
 #include "ASMTTime.h"
+#include "EndFrameq.h"
 #include "EndFramet.h"
+#include "PositionAssemblyObservation.h"
 #include "ExactPendulum.h"
 #include "SparseMatrix.h"
 #include "ASMTPart.h"
@@ -330,7 +332,42 @@ namespace {
             model->externalSystem->asmtAssembly = assembly.get();
             model->externalSystem->preMbDrun(model);
         }
+
+        void checkGeometricError(double scale)
+        {
+            // The radius from trace(J) / (2m) = 4 square metres is 2 m, independent of solver units.
+            auto part = body(1.0, 4.0);
+            part->setqX(column({0.0, 0.0, 0.0}));
+            part->setqXdot(column({0.0, 0.0, 0.0}));
+            model->nondimensionalize(MbD::Units(1.0, 1.0, scale, 1.0));
+
+            auto i = MbD::EndFrameq::With(), j = MbD::EndFrameq::With();
+            auto distance = std::make_shared<MbD::DistancexyConstraintIeJe>(i, j);
+            distance->aConstant = 0.0;
+            part->partFrame->aGabs->push_back(distance);
+            const MbD::PositionAssemblyObservation observation(*model);
+            for (double physical : {1.5e-10, 3.0e-10}) {
+                j->rOeO->at(0) = physical / scale;
+                const auto report = observation.measure();
+                ASSERT_TRUE(report.complete);
+                ASSERT_EQ(2u, report.equations.size());
+                EXPECT_DOUBLE_EQ(2.0, report.referenceLength);
+                EXPECT_DOUBLE_EQ(physical, report.equations.back().errorSI);
+                EXPECT_DOUBLE_EQ(physical / 2.0, report.equations.back().normalizedError);
+                EXPECT_EQ(physical < 2.0e-10, report.withinTolerance());
+            }
+        }
     };
+
+    TEST_F(SystemPreparation, GeometricErrorAtUnityScale)
+    {
+        checkGeometricError(1.0);
+    }
+
+    TEST_F(SystemPreparation, GeometricErrorAtPrescribedScale)
+    {
+        checkGeometricError(4.0);
+    }
 
     TEST_F(SystemPreparation, MomentumAllowanceRequiresFinalizedTimeInIdentityMode)
     {

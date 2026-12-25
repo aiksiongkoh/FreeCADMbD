@@ -37,7 +37,8 @@ no knowledge of parts, joints, drive expressions or selection policy.
 This composition keeps traversal in System and gives the numerical rules
 an independent test surface. It adds no base class. The legacy
 calcCharacteristicTime/Mass/Length() queries remain available for comparison.
-Scheduled identity preparation checks the active units separately.
+Scheduled identity runs prescribe unity scales through the same preparation
+path. All modes sample the original SI geometry for position error reporting.
 
 ## When the query is valid
 

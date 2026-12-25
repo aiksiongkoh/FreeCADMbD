@@ -181,8 +181,8 @@ CharacteristicDimensions System::candidateDimensions() const
 
 double System::positionReferenceLength() const
 {
-    if (preparation == PreparationState::Prepared) return mbdUnits->length;
-    // Identity runs need the same geometric reference without sampling rates or binding units.
+    if (preparation == PreparationState::Prepared) return geometricReferenceLength;
+    // Direct callers may request a report before any unit conversion.
     return CharacteristicDimensions::select(dimensionSamples(true)).length();
 }
 
@@ -364,6 +364,8 @@ void System::prepareDimensions(const Units* prescribed)
                                             selection->length(), selection->angle());
         }
         units->validate();
+        // Capture the SI geometry before prescribed or automatic scales change the graph.
+        geometricReferenceLength = positionReferenceLength();
         // Stage every geometry and both state snapshots before changing any SI inputs.
         for (auto& [end, state] : contactStates)
             state = end->scaledContactState(*units);
@@ -401,7 +403,7 @@ void System::prepareDimensions(const Units* prescribed)
 void System::calcCharacteristicDimensions()
 {
     requireUnprepared();
-    // Identity runs preserve the original units and skip automatic selection.
+    // Direct callers can finalize the clock without converting the graph.
     if (!mbdUnits || mbdUnits->time != 1.0 || mbdUnits->mass != 1.0 ||
         mbdUnits->length != 1.0 || mbdUnits->angle != 1.0)
         throw SimulationStoppingError("Simulation preparation requires identity units.");
@@ -487,9 +489,7 @@ void System::prepareForSimulation(ScalingMode mode)
 {
     switch (mode) {
     case ScalingMode::Identity:
-        systemSolver->validateSimulationTimes();
-        systemSolver->validateStepSizeLimits();
-        calcCharacteristicDimensions();
+        nondimensionalize(Units());
         return;
     case ScalingMode::Automatic:
         // Preparation validates the SI schedule before selecting and installing scales.
@@ -558,7 +558,6 @@ void System::initializeScheduledInput(std::shared_ptr<System> self, ScalingMode 
 void System::initializeLocally()
 {
     requireUsablePreparation();
-    // Direct preparation and dragging bypass calcCharacteristicDimensions().
     // Repeated passes must retain the scale used to construct derivatives.
     finalizePhysicalTime();
     hasChanged = false;

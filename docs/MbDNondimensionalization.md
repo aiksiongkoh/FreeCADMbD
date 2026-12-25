@@ -54,7 +54,10 @@ Prescribed dimensions remain available through direct preparation below.
 The [position report](../FreeCADMbD/PositionAssemblyReport.cpp) checks the
 original equations, including those removed as redundant. A complete report
 requires finite results. Each absolute normalized residual must be at most
-`1.0e-10`. Length residuals use the reference length and dimensionless
+`1.0e-10`. Before conversion, System records a geometric reference length
+from the original SI model independently of the solver units. For every
+length residual the report computes `errorSI = residual * units.length`
+and `normalizedError = errorSI / referenceLength`. Angular and dimensionless
 residuals retain their values. This threshold is independent of `errorTol`.
 
 [PosICNewtonRaphson](../FreeCADMbD/PosICNewtonRaphson.cpp) bounds every
@@ -191,9 +194,9 @@ Call exactly one of these messages before local initialization.
   scales for independent verification. There is no automatic selection record.
 
 Both start in `Unprepared`, enter `Preparing` and return in `Prepared`.
-These states track conversion. The identity path closes
-the physical clock at preparation, preventing late conversion. Do not call
-calcCharacteristicDimensions() before nondimensionalize().
+Scheduled identity runs use the prescribed overload with `Units()` and
+also reach `Prepared`. Direct callers that only finalize the physical clock
+with `calcCharacteristicDimensions()` cannot convert the graph afterward.
 
 System validates the SI schedule and registered contact frames. It stages
 contact geometry and parameter states after scale selection and before
@@ -252,10 +255,11 @@ Discard it and construct a fresh System from the original SI input.
 | [ASMTTime](../FreeCADMbD/ASMTTime.cpp), [ASMTPart](../FreeCADMbD/ASMTPart.cpp) and [ASMTConstraintSet](../FreeCADMbD/ASMTConstraintSet.cpp) | Expose SI time, state and reactions. Retain exactly one inverse conversion for outputs that already multiply by Units factors. |
 
 System::runScheduled() calls prepareForSimulation() after preMbDrun() and
-before the initialization loop. Identity validates the schedule and calls
-calcCharacteristicDimensions() to finalize the existing clock at unity.
-Automatic calls nondimensionalize(), which performs its own SI validation
-and finalizes the clock during preparation. Neither path reselects units
+before the initialization loop. Identity prescribes unity scales and
+automatic mode selects scales from the model. Both use `prepareDimensions()`
+to validate the schedule, prepare the graph and finalize the clock. Gravity
+fields must supply three SI components at the start time before preparation,
+including fields that update during integration. Neither mode reselects units
 when initialization repeats or an event restarts integration.
 
 runPreDrag() has a separate path. Keep dragging at identity until its input

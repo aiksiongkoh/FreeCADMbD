@@ -2394,8 +2394,9 @@ TEST(IntermittentCVCVContact, CompressiveInitialReactionKeepsContact) {
 TEST(IntermittentCVCVContact, ReleasesAtAnalyticTimeAndContinuesFreeMotion) {
     class RampedGravity : public ConstantGravity {
     public:
+        void setGravity(double time) { gXYZ=col({0,10*(time-0.213),0}); }
         void fillDynError(FColDsptr result) override {
-            gXYZ=col({0,10*(root()->mbdTimeValue()-0.213),0});
+            setGravity(root()->mbdTimeValue());
             ConstantGravity::fillDynError(result);
         }
     };
@@ -2405,6 +2406,7 @@ TEST(IntermittentCVCVContact, ReleasesAtAnalyticTimeAndContinuesFreeMotion) {
         Roller r;
         r.system->joints->clear(); r.system->contacts->clear(); r.system->fields->clear();
         auto gravity=std::make_shared<RampedGravity>(); gravity->initialize();
+        gravity->setGravity(0.0);
         r.system->addGravity(gravity);
         auto joint=IntermittentCVCVContact::With(r.roller,r.track);
         r.system->addContact(joint);
@@ -2579,9 +2581,9 @@ TEST(CVCVTouchdown, OpeningTrajectoryHasNoEventAndTrialQueriesRestoreAcceptedSta
 TEST(CVCVTouchdown, ReleasedCircleReturnsAtAnalyticTime) {
     class ReversingGravity : public ConstantGravity {
     public:
+        void setGravity(double time) { gXYZ=col({0,1000*(time-0.2)*(0.4-time),0}); }
         void fillDynError(FColDsptr result) override {
-            const double time=root()->mbdTimeValue();
-            gXYZ=col({0,1000*(time-0.2)*(0.4-time),0});
+            setGravity(root()->mbdTimeValue());
             ConstantGravity::fillDynError(result);
         }
     };
@@ -2589,6 +2591,7 @@ TEST(CVCVTouchdown, ReleasedCircleReturnsAtAnalyticTime) {
     Roller r;
     r.system->joints->clear(); r.system->contacts->clear(); r.system->fields->clear();
     auto gravity=std::make_shared<ReversingGravity>(); gravity->initialize();
+    gravity->setGravity(0.0);
     r.system->addGravity(gravity);
     auto joint=IntermittentCVCVContact::With(r.roller,r.track);
     r.system->addContact(joint);
