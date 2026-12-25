@@ -11,7 +11,7 @@ passed on all three platforms.
 | Four CylSph tests and one Schmidt coupling test | Tiny changes in the starting pose or arithmetic changed convergence and equation removal. | `7981d5d` bounded quaternion updates from the first position solve. Tests check geometry and exercise retry with controlled failures. |
 | Damped slider | Rounding in the rotation matrix changed assembly, the startup decision and the subsequent trajectory. | `3b2f3f7` factored the three quaternion matrix diagonals. |
 | Spring-damper history | The solver and the test rounded the same weighted sum differently. | `3b2f3f7` made the independent replay match the compiled accumulation mode. |
-| Piston | The five-digit dynamic run completed on macOS where the test expected a stop. | The assertion passed after the diagonal change. It still checks row counts only at five digits. |
+| Piston | The five-digit dynamic run completed on macOS where the test expected a stop. | The regression now checks analytical accuracy on completion and the specific diagnostic on failure. |
 
 The original runners used MSVC, GCC and Homebrew GCC 15 respectively.
 Changing platforms also changed compilers, libraries and hardware. The
@@ -248,12 +248,12 @@ Both 1e-12 histories reached the permitted demanding-tolerance stop.
 The rate comparison verifies arithmetic on recorded inputs. Analytical
 trajectory checks remain independent.
 
-## Piston coverage limit
+## Piston completion and stopping reasons
 
 In the initial [piston regression](../tests/test.cpp), Windows and Linux
 stopped at the minimum step near 0.000121194 s at five digits. macOS
-recorded all 27 rows. The five- through eight-digit assertions expect 27
-kinematic rows and two dynamic rows (input and initial condition). Passing
-these assertions establishes the expected row counts only. The analytical
-rod acceleration comparison belongs to the four-digit case. The original
-macOS completion therefore provides no evidence of five-digit accuracy.
+recorded all 27 rows. The original five-digit assertion checked row counts
+only, so that run's accuracy is unknown. The [current checks](MbDVerification.md#piston-follow-up)
+compare every completed run against the analytical connecting rod acceleration.
+For stopped runs the first diagnostic line distinguishes a step or retry limit
+from a singular matrix, which can also produce advice about demanding tolerances.

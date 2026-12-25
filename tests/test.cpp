@@ -1313,36 +1313,54 @@ namespace
                 << " kinematic=" << row->at(worst) << " dynamic=" << otherRow->at(worst);
         };
 
-        switch (idigit)
-        {
-        case 4:
-        {
-            ASSERT_TRUE(pistonKineXY->simulationSucceeded()) << pistonKineXY->simulationErrorMessage();
-            ASSERT_TRUE(pistonDynXY->simulationSucceeded()) << pistonDynXY->simulationErrorMessage();
-            ASSERT_EQ(pistonKineXY->times->size(), 27u);
-            ASSERT_EQ(pistonDynXY->times->size(), 27u);
-            ASSERT_NE(conrodKine->alpzs, nullptr);
-            ASSERT_NE(conrodDyn->alpzs, nullptr);
-            ASSERT_EQ(conrodKine->alpzs->size(), 27u);
-            ASSERT_EQ(conrodDyn->alpzs->size(), 27u);
-            // Row zero is the unsolved input. Check the 26 scheduled SI samples independently.
-            double peakDynError = 0.0;
-            for (size_t i = 1; i < 27; ++i) {
-                const double seconds = 0.04 * (i - 1);
-                SCOPED_TRACE(::testing::Message() << "sample=" << i << " t=" << seconds);
-                EXPECT_NEAR(pistonKineXY->times->at(i), seconds, 1.0e-13);
-                EXPECT_NEAR(pistonDynXY->times->at(i), seconds, 1.0e-13);
-                const double exact = pistonRodAlphaZ(seconds);
-                EXPECT_NEAR(conrodKine->alpzs->at(i), exact, 100 * tol);
-                const double error = std::abs(conrodDyn->alpzs->at(i) - exact);
-                ASSERT_TRUE(std::isfinite(error));
-                regression::recordMaximum(peakDynError, error);
-                if (!diagnostic) {
-                    EXPECT_LE(error, 100 * tol);
-                }
-            }
-            if (diagnostic)
-                std::cout << "Piston unrestricted peak dynamic alpha_z error=" << peakDynError << " rad/s^2\n";
+        ASSERT_TRUE(pistonKineXY->simulationSucceeded()) << pistonKineXY->simulationErrorMessage();
+        const bool completed = pistonDynXY->simulationSucceeded();
+        if (!completed) {
+            const auto& message = pistonDynXY->simulationErrorMessage();
+            ASSERT_GT(idigit, 4) << message;
+            ASSERT_TRUE(pistonDynXY->simulationFailed()) << message;
+            // A singular matrix also mentions demanding tolerances in its follow-up advice.
+            const auto reason = message.substr(0, message.find_first_of("\r\n"));
+            const char* expected = idigit == 5
+                ? "MbD: Step size is prevented from going below the user specified minimum."
+                : "MbD: Check to see if the error tolerance is too demanding.";
+            ASSERT_EQ(reason, expected) << message;
+        }
+
+        // A permitted stop retains only the input and the solved initial condition.
+        const size_t dynamicRows = completed ? 27u : 2u;
+        ASSERT_NE(pistonKineXY->times, nullptr);
+        ASSERT_NE(pistonDynXY->times, nullptr);
+        ASSERT_NE(conrodKine->xs, nullptr);
+        ASSERT_NE(conrodDyn->xs, nullptr);
+        ASSERT_NE(conrodKine->alpzs, nullptr);
+        ASSERT_NE(conrodDyn->alpzs, nullptr);
+        ASSERT_EQ(pistonKineXY->times->size(), 27u);
+        ASSERT_EQ(conrodKine->xs->size(), 27u);
+        ASSERT_EQ(conrodKine->alpzs->size(), 27u);
+        ASSERT_EQ(pistonDynXY->times->size(), dynamicRows);
+        ASSERT_EQ(conrodDyn->xs->size(), dynamicRows);
+        ASSERT_EQ(conrodDyn->alpzs->size(), dynamicRows);
+
+        // Row zero is the unsolved input. Check each solved sample at its scheduled SI time.
+        double peakDynError = 0.0;
+        for (size_t i = 1; i < 27; ++i) {
+            const double seconds = 0.04 * (i - 1);
+            SCOPED_TRACE(::testing::Message() << "sample=" << i << " t=" << seconds);
+            const double exact = pistonRodAlphaZ(seconds);
+            EXPECT_NEAR(pistonKineXY->times->at(i), seconds, 1.0e-13);
+            EXPECT_NEAR(conrodKine->alpzs->at(i), exact, 100 * tol);
+            if (i >= dynamicRows) continue;
+            EXPECT_NEAR(pistonDynXY->times->at(i), seconds, 1.0e-13);
+            const double error = std::abs(conrodDyn->alpzs->at(i) - exact);
+            ASSERT_TRUE(std::isfinite(error));
+            regression::recordMaximum(peakDynError, error);
+            if (!diagnostic) EXPECT_LE(error, 100 * tol);
+        }
+        if (diagnostic)
+            std::cout << "Piston unrestricted peak dynamic alpha_z error=" << peakDynError << " rad/s^2\n";
+
+        if (idigit == 4) {
             compareRows("xs", conrodKine->xs, conrodDyn->xs, 1 * tol);
             compareRows("ys", conrodKine->ys, conrodDyn->ys, 1 * tol);
             compareRows("zs", conrodKine->zs, conrodDyn->zs, 1 * tol);
@@ -1361,17 +1379,6 @@ namespace
             compareRows("alpxs", conrodKine->alpxs, conrodDyn->alpxs, 100 * tol);
             compareRows("alpys", conrodKine->alpys, conrodDyn->alpys, 100 * tol);
             compareRows("alpzs", conrodKine->alpzs, conrodDyn->alpzs, 100 * tol);
-            break;
-        }
-        case 5:
-        case 6:
-        case 7:
-        case 8:
-            EXPECT_EQ(27, conrodKine->xs->size());
-            EXPECT_EQ(2, conrodDyn->xs->size()); // error tolerance is too demanding.
-            break;
-        default:
-            break;
         }
     }
 }

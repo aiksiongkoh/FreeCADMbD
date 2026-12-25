@@ -12,8 +12,8 @@ for controlled comparisons.
 
 The [cross-platform regression investigation](PlatformRegressionInvestigation.md)
 traces the eight original macOS failures through the position assembly,
-quaternion arithmetic and BDF history fixes. It also records the limits of
-the piston regression.
+quaternion arithmetic and BDF history fixes. It also explains the piston
+regression's separate checks for completion and failure.
 
 **Windows MSVC Release baseline for commit** — all 880 enabled tests passed
 across 168 suites, with zero failures or skips. The 14 disabled tests
@@ -173,8 +173,16 @@ runs to finish and keeps the existing limits for all 18 comparisons.
 The input row precedes the 26 scheduled samples from 0.0 s through 1.0 s.
 At each scheduled time the test checks both rod angular accelerations
 against the second derivative of the upper-branch angle
-`acos(−(0.8 / 1.3) cos(2.0 π t))`. The five through eight digit cases
-retain their previous settings.
+`acos(−(0.8 / 1.3) cos(2.0 π t))`.
+
+At five through eight digits the kinematic run must finish. A completed
+dynamic run must also provide all 26 scheduled samples. Each solved sample
+must match its scheduled time within 1e-13 s and the analytical rod angular
+acceleration within `100 * 10^(-digits)` rad/s². The regression permits an
+early dynamic stop only at the minimum step at five digits or the retry
+limit at six through eight digits. In either case it requires a failed
+simulation, the corresponding diagnostic, and only the input and initial
+condition rows. It checks the initial condition against the same formula.
 
 With the file's original step limit, differentiating the fifth-degree
 interpolant twice reproduced the discrepancy even with exact quaternion
