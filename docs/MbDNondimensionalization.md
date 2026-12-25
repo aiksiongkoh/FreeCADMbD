@@ -768,7 +768,7 @@ absolute error budgets. Compare against independent references where available.
 weighted RMS of the estimated derivative of order k + 1 by
 `h^(k+1)/(k+1)!`. The ordinary component denominator is
 `w_i = intAbsTol_i + intRelTol_i |y_i|`. On the first successfully corrected
-trial with finite estimated error above 1.0, an automatically prepared
+trial with finite estimated error above 1.0,
 [DynIntegrator](../FreeCADMbD/DynIntegrator.cpp) activates the allowance
 and scores that same derivative once more before deciding whether to reject.
 The trial can still fail. No additional Newton solve is needed for rescoring.
@@ -786,8 +786,10 @@ from startup to normal integration. A fresh `preRun` resets it. Each evaluation
 recomputes the allowance using the current coefficient. A temporary tolerance
 vector preserves the configured weights. Rotational momentum, Newton tolerances
 and excluded components are unchanged. The shared norm can affect step size
-and order. Identity, directly prescribed scales and collision integration
-do not activate this policy.
+and order. Dynamic runs with identity, prescribed or automatically selected
+units use the same rule. Activation requires a usable system with a finalized
+physical clock. Identity runs finalize the clock without selecting scales.
+Collision integration keeps the ordinary weights.
 
 ## Verification checks
 

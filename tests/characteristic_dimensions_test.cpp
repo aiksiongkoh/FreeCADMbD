@@ -332,13 +332,24 @@ namespace {
         }
     };
 
-    TEST_F(SystemPreparation, MomentumAllowanceUsesOnlyAutomaticDynamicPreparation)
+    TEST_F(SystemPreparation, MomentumAllowanceRequiresFinalizedTimeInIdentityMode)
     {
         body(1.0, 1.0);
         auto dyn = MbD::DynIntegrator::With();
         dyn->setSystem(model->systemSolver.get());
         EXPECT_FALSE(dyn->activateIntegrationRoundoffAllowance());
+        model->calcCharacteristicDimensions();
+        ASSERT_TRUE(dyn->activateIntegrationRoundoffAllowance());
+        EXPECT_FALSE(dyn->activateIntegrationRoundoffAllowance());
+    }
+
+    TEST_F(SystemPreparation, MomentumAllowanceSupportsPrescribedUnitsButExcludesCollision)
+    {
+        body(1.0, 1.0);
         model->nondimensionalize(MbD::Units(2.0, 3.0, 4.0, 1.0));
+        auto dyn = MbD::DynIntegrator::With();
+        dyn->setSystem(model->systemSolver.get());
+        ASSERT_TRUE(dyn->activateIntegrationRoundoffAllowance());
         EXPECT_FALSE(dyn->activateIntegrationRoundoffAllowance());
         MbD::CollisionIntegrator collision;
         EXPECT_FALSE(collision.activateIntegrationRoundoffAllowance());
@@ -537,6 +548,9 @@ namespace {
         EXPECT_THROW(model->nondimensionalize(MbD::Units(0.5, 5.0, 10.0, 1.0)), SimulationStoppingError);
         ASSERT_EQ(State::Failed, model->preparationState());
         EXPECT_TRUE(model->physicalTime()->isFinalized());
+        auto dyn = MbD::DynIntegrator::With();
+        dyn->setSystem(model->systemSolver.get());
+        EXPECT_THROW(dyn->activateIntegrationRoundoffAllowance(), SimulationStoppingError);
         EXPECT_FALSE(assembly->mbdSystem);
         EXPECT_FALSE(siPart->mbdObject);
         EXPECT_FALSE(siMarker->mbdObject);
@@ -2463,6 +2477,24 @@ namespace {
         for (size_t i = 0; i <= intervals; ++i)
             EXPECT_NEAR(start + i*interval, assembly->times->at(i+1), 1.0e-12);
         EXPECT_NEAR(end, assembly->asmtTime->getValue(), 1.0e-12);
+    }
+
+    TEST(ScheduledScaling, SixDigitIdentityCamReachesFirstOutput)
+    {
+        auto assembly = MbD::ASMTAssembly::assemblyFromFile(
+            std::string(TEST_DATA_PATH) + "/ASMT/camfollower_contact.asmt");
+        auto schedule = assembly->simulationParameters;
+        schedule->setAllTolForNDigit(6);
+        schedule->tend = schedule->hout;
+        assembly->runScheduled(ScheduledAnalysis::Dynamic, ScalingMode::Identity);
+        ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+        ASSERT_EQ(3u, assembly->times->size());
+        EXPECT_DOUBLE_EQ(schedule->hout, assembly->times->back());
+        const auto follower = assembly->partNamed("/CamFollower/Follower");
+        ASSERT_TRUE(follower);
+        const double theta = std::numbers::pi / 2.0 * schedule->hout;
+        const double height = std::hypot(std::sin(theta), 0.5 * std::cos(theta));
+        EXPECT_NEAR(height, follower->ys->at(2), 1.0e-6);
     }
 
     TEST(ScheduledScaling, DynamicSliderUsesOriginalFileSchedule)

@@ -17,6 +17,7 @@
 #include "BasicIntegrator.h"
 #include "SystemSolver.h"
 #include "System.h"
+#include "PhysicalTime.h"
 #include "Solver.h"
 #include "Item.h"
 #include "SingularMatrixError.h"
@@ -95,9 +96,9 @@ bool DynIntegrator::activateIntegrationRoundoffAllowance()
     if (translationalMomentumRoundoffActive || !system || !system->system)
         return false;
     const auto& model = *system->system;
-    if (model.preparationState() != System::PreparationState::Prepared ||
-        !model.selectedDimensions())
-        return false;
+    // Identity runs finalize the clock without selecting characteristic units.
+    model.requireUsablePreparation();
+    if (!model.physicalTime()->isFinalized()) return false;
     translationalMomentumRoundoffActive = true;
     return true;
 }
