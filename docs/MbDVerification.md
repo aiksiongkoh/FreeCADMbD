@@ -10,6 +10,11 @@ solving, verifies initial position constraints and permits one
 retry for eligible position failures. Identity scaling remains available
 for controlled comparisons.
 
+The [cross-platform regression investigation](PlatformRegressionInvestigation.md)
+traces the eight original macOS failures through the position assembly,
+quaternion arithmetic and BDF history fixes. It also records the limits of
+the piston regression.
+
 **Windows MSVC Release baseline for commit** — all 880 enabled tests passed
 across 168 suites, with zero failures or skips. The 14 disabled tests
 were excluded. This includes the newly enabled
