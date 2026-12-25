@@ -109,6 +109,37 @@ limits unchanged.
 
 ## Analytical survey
 
+### Collect platform baselines
+
+In GitHub Actions, select [72-case accuracy survey](../.github/workflows/accuracy-survey.yml)
+and choose **Run workflow** on the revision to measure. The workflow runs
+only on manual dispatch. It leaves the normal push and pull request
+regression jobs unchanged.
+
+Each Windows MSVC x64, Linux x64 and macOS arm64 Release job runs the five
+`DISABLED_DigitSurvey*` drivers in one process. The [reporter](../tests/accuracy_survey.mjs)
+requires one record for each benchmark, digit setting (3–6) and scaling mode
+(identity and automatic). A failed test process or invalid survey fails the job.
+Missed targets and integration stops appear in the job summary and CSV.
+They are measurements during baseline collection and do not fail the job.
+
+Download the `accuracy-<platform>-<commit>` artifact for each runner. The
+workflow requests 90 days of retention for the following files.
+
+| File | Contents |
+| --- | --- |
+| `survey.csv` | SI and normalized errors, targets, outcomes, missed quantities and stop reasons |
+| `summary.md` | Platform, commit, elapsed survey time, counts and cases with misses or stops |
+| `survey.xml` | Google Test outcomes and timing for each driver |
+| `survey.log` | Raw solver output and survey records |
+
+Compare rows by benchmark, digits and mode within the same platform.
+The workflow leaves baseline selection and comparison to the reviewer.
+It never overwrites the historical CSV files. To check the reporting code
+locally, run `node --test tests/accuracy_survey.test.mjs`.
+
+### Historical survey
+
 Five separately enabled survey tests produced [72 measurements](automatic-scaling-accuracy.csv)
 across nine benchmarks, three through six requested digits and two modes.
 The CSV matched Stage 9.5.56.6 byte for byte on this build.

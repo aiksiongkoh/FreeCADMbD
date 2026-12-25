@@ -1,0 +1,94 @@
+name: 72-case accuracy survey
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  survey:
+    name: ${{ matrix.platform }} Release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-msvc-x64
+            runner: windows-2025-vs2026
+            executable: build-vs/tests/Release/test_run.exe
+          - platform: linux-x64
+            runner: ubuntu-24.04
+            executable: build/tests/test_run
+          - platform: macos-arm64
+            runner: macos-15
+            executable: build/tests/test_run
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check survey reporting
+        run: node --test tests/accuracy_survey.test.mjs
+
+      - name: Build Windows Release
+        if: runner.os == 'Windows'
+        run: |
+          cmake --preset windows-vs
+          cmake --build --preset windows-vs-release --target test_run
+
+      - name: Build Linux or macOS Release
+        if: runner.os != 'Windows'
+        run: |
+          export CC=gcc CXX=g++
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            export CC=clang CXX=clang++
+            # Match the regression workflow's ExactPendulum compiler check.
+            if ! "$CXX" -std=c++20 -x c++ - -o "$RUNNER_TEMP/elliptic-check" <<'CPP'
+          #include <cmath>
+          int main() { return std::ellint_1(0.5, 0.25) > std::comp_ellint_1(0.5); }
+          CPP
+            then
+              export CC=gcc-15 CXX=g++-15
+            fi
+          fi
+          "$CXX" --version
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DFREECADMBD_BUILD_TESTS=ON
+          cmake --build build --target test_run --parallel 2
+
+      - name: Collect and validate all 72 measurements
+        id: measure
+        env:
+          TEST_RUN: ${{ matrix.executable }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          mkdir -p survey-results
+          cd survey-results
+          echo "## $PLATFORM at $GITHUB_SHA" > summary.md
+          SECONDS=0
+          "../$TEST_RUN" --gtest_also_run_disabled_tests '--gtest_filter=*DISABLED_DigitSurvey*' \
+            --gtest_output=xml:survey.xml > survey.log 2>&1
+          echo "Survey runtime was $SECONDS seconds." >> summary.md
+          node ../tests/accuracy_survey.mjs survey.log survey.csv summary.md
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Retain survey results and diagnostics
+        if: ${{ !cancelled() && steps.measure.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: accuracy-${{ matrix.platform }}-${{ github.sha }}
+          path: |
+            survey-results/summary.md
+            survey-results/survey.csv
+            survey-results/survey.log
+            survey-results/survey.xml
+          retention-days: 90
+          if-no-files-found: error
