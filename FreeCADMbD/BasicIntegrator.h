@@ -61,7 +61,7 @@ namespace MbD {
         bool _continue = false;
 
     protected:
-        double checkedStepTime(double start) const;
+        double checkedStepTime(double start);
     };
 }
 

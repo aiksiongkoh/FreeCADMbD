@@ -125,7 +125,7 @@ namespace MbD {
         std::shared_ptr<CollisionIntegrator> collisionIntegrator;
         std::shared_ptr<IntermittentCVCVContact> collisionJoint;
         double collisionMaxStep = 1.0;
-		std::shared_ptr<std::vector<double>> tstartPasts;
+		std::shared_ptr<std::vector<double>> tstartPasts = std::make_shared<std::vector<double>>();
 		double tstart = 0.0;
 		double tend = 25;
 		double toutFirst = 0.0;

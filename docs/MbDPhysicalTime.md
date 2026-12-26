@@ -144,6 +144,30 @@ integration constants in SI. Differentiate the completed primitive with
 respect to tau after selection. Leave direct piecewise integration against a
 different variable unsupported.
 
+## Piecewise-linear prescribed motion
+
+During scheduled dynamics, `MotionSplineEvents` reads the SI displacement and
+angle components of each prescribed motion. It handles direct degree-one
+splines whose argument is the system's physical clock. A knot is a candidate
+when the fitted slopes on its two sides differ. Cyclic tables repeat in
+physical seconds. Coincident candidates share one solver boundary. Even
+small differences in stored slopes can cause a restart. No slope threshold
+is applied. Composed time expressions and higher-degree splines are outside
+this detection path.
+
+The integrator limits each trial to the next boundary before prediction,
+including retries and the first step after startup. An earlier contact still
+takes precedence. At a knot the incoming history ends, and the solver uses
+the outgoing motion to recompute position, velocity, momentum and acceleration
+before starting a fresh BDF history. The side follows the direction of
+integration. A knot at the final time gets the same outgoing solution without
+another integration step.
+
+A scheduled sample at a knot reports the outgoing state. A knot between
+samples adds no output and leaves the sampling grid unchanged. Acceleration
+and force values describe the outgoing continuous equations. They do not
+measure the impulse associated with an instantaneous velocity change.
+
 ## Verification cases
 
 Use exact checks for the binary fractions below and object identity. For

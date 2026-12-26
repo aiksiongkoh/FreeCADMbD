@@ -243,6 +243,7 @@ set(FREECADMBD_SRC
 		GEFullMatFullPv.cpp
 		GEFullMatParPv.cpp
 		GeneralSpline.cpp
+		MotionSplineEvents.cpp
 		GESpMat.cpp
 		GESpMatFullPv.cpp
 		GESpMatFullPvPosIC.cpp
@@ -693,6 +694,7 @@ set(FREECADMBD_HEADERS
 		GEFullMatFullPv.h
 		GEFullMatParPv.h
 		GeneralSpline.h
+		MotionSplineEvents.h
 		GESpMat.h
 		GESpMatFullPv.h
 		GESpMatFullPvPosIC.h

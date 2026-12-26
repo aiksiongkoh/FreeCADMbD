@@ -69,6 +69,8 @@ namespace MbD {
         void useDAEStepStats(std::shared_ptr<SolverStatistics> stats);
         void reportStats() override;
 
+        bool outputAtMotionBoundary = false;
+
     private:
         bool translationalMomentumRoundoffActive = false;
     };

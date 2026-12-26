@@ -389,6 +389,7 @@ void GeneralSpline::initxdegreexsys(Symsptr arg, size_t order, std::shared_ptr<s
         throw SimulationStoppingError("Cyclic spline degree must be odd.");
     candidate.computeDerivatives();
     // Commit only after validation and the derivative solve both succeed.
+    segment = candidate.segment;
     xx = candidate.xx;
     degree = candidate.degree;
     xs = candidate.xs;
@@ -468,6 +469,14 @@ detail::CompensatedNumber GeneralSpline::compensatedDerivativeAt(size_t n, doubl
     //"dydx(x) := dydxi + d2ydx2i*hi + d3ydx3i*hi^2/2! +"
     //"d2ydx2(x) := d2ydx2i + d3ydx3i*hi + d4ydx4i*hi^2/2! +"
     if (n > degree) return CompensatedNumber();
+    if (degree == 1) {
+        for (const auto& bound : {segment->start, segment->end}) {
+            if (bound && xxx == bound->argument) {
+                if (n == 0) return CompensatedNumber(ys->at(bound->knot));
+                return scaledDerivs_.at(bound->knot - (bound->left ? 1 : 0));
+            }
+        }
+    }
     calcIndexAndDeltaFor(xxx);
     auto coefficient = [&](size_t j) {
         return scaledDerivs_.empty() ? CompensatedNumber(derivs->at(index)->at(j)) : scaledDerivs_.at(index * degree + j);

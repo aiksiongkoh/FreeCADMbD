@@ -89,6 +89,7 @@ bool BasicDAEIntegrator::isRedoingFirstStep()
     if (iTry > 100) throw TooManyTriesError("");
     if (!corOK) return true;
     if (truncError > 1.0) return true;
+    if (system->motionBoundary == tnew) return false; // No subsequent step in this history.
     //"Look at the next step size."
     //"Aim for first step size and second step size to be similar in size."
     //"Huge disparity causes poor accuracy for subsequent steps."

@@ -8,6 +8,7 @@
  
 #pragma once
 
+#include <optional>
 #include "Integrator.h"
 #include "FullColumn.h"
 #include "SparseMatrix.h"
@@ -52,6 +53,8 @@ namespace MbD {
         virtual void useQuasiStepStats(std::shared_ptr<SolverStatistics> stats);
 
         SystemSolver* system = nullptr;
+        // Exact solver time of the next prescribed-motion boundary, if any.
+        std::optional<double> motionBoundary;
         double tout = 0.0, hout = 0.0, hmin = 0.0, hmax = 0.0, tstart = 0.0, tend = 0.0;
         std::shared_ptr<BasicIntegrator> integrator;
     };

@@ -73,6 +73,7 @@ target_sources(test_run
 		${CMAKE_CURRENT_SOURCE_DIR}/position_assembly_test.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/bdf_estimator_test.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/motion_frequency_test.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/motion_spline_test.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/physical_time_test.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/force_torque_test.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/symbolic_power_test.cpp

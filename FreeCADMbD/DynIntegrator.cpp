@@ -165,13 +165,15 @@ void DynIntegrator::checkForDiscontinuity()
     system->partsJointsMotionsLimitsForcesTorquesDo([&](std::shared_ptr<Item> item) { 
         tstartNew = item->checkForDynDiscontinuityBetweenand(tprevious, tstartNew); 
         });
+    // A contact strictly before the knot still takes precedence.
+    if (motionBoundary == t && direction * tstartNew > direction * t) tstartNew = t;
     if ((direction * tstartNew) > (direction * t)) {
         //"No discontinuity in step"
         return;
     }
     else {
         checkForOutputThrough(tstartNew);
-        interpolateAt(tstartNew);
+        if (motionBoundary != tstartNew) interpolateAt(tstartNew);
         system->tstartPastsAddFirst(tstart);
         system->tstart = tstartNew;
         system->toutFirst = tout;
@@ -179,6 +181,7 @@ void DynIntegrator::checkForDiscontinuity()
         system->partsJointsMotionsLimitsForcesTorquesDo([&](std::shared_ptr<Item> item) { 
             item->discontinuityAtaddTypeTo(tstartNew, discontinuityTypes); 
             });
+        if (motionBoundary == tstartNew) discontinuityTypes->push_back(MOTION_KNOT);
         throwDiscontinuityError("", discontinuityTypes);
     }
 }
@@ -188,11 +191,32 @@ void DynIntegrator::checkForOutputThrough(double t)
     //"Inclusive of t."
 
     auto tlimit = t;
-    if (direction * tend <= (direction * tlimit)) {
+    const bool atKnot = motionBoundary == t;
+    if (!atKnot && direction * tend <= (direction * tlimit)) {
         integrator->_continue = false;
         tlimit = tend + (0.1 * direction * hout);
     }
-    if (direction * tout > direction * tlimit) return;
+    // Reserve a coincident sample for the outgoing IC solution. Recover the
+    // grid from its origin so repeated addition of hout cannot split a knot
+    // and its sample. Off-grid events never consume an output slot.
+    auto reserveKnotOutput = [&]() {
+        if (!atKnot || std::abs(tout - t) >= 0.5 * hout) return false;
+        const double origin = system->tstartPasts->empty() ? tstart : system->tstartPasts->back();
+        // Scaling the event and interval separately can move their
+        // product by two ulps even when the grid index is adjacent to
+        // the exact integer (e.g. Fourbot at 4.1 seconds).
+        const double index = (t - origin) / hout;
+        const double steps = std::round(index);
+        const double grid = std::fma(steps, hout, origin);
+        if (t != tout && (!std::isfinite(index) ||
+            (std::nextafter(index, steps) != steps && std::nextafter(grid, t) != t)))
+            return false;
+        outputAtMotionBoundary = true;
+        tout = t;
+        if (t != tend) advanceOutputTime();
+        return true;
+    };
+    if (reserveKnotOutput() || direction * tout > direction * tlimit) return;
 
     // Acceleration equations omit the DAE momentum block. Restore both the
     // indices and their cached copies before unpacking another DAE vector.
@@ -230,6 +254,7 @@ void DynIntegrator::checkForOutputThrough(double t)
             }
             system->output();
             advanceOutputTime();
+            if (reserveKnotOutput()) break;
         }
     } catch (...) {
         if (accelerationLayout) restoreNumbering();

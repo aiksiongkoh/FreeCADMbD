@@ -34,6 +34,7 @@
 #include "VelICKineSolver.h"
 #include "AccICKineNewtonRaphson.h"
 #include "DynIntegrator.h"
+#include "MotionSplineEvents.h"
 #include "PosICDragNewtonRaphson.h"
 #include "PosICDragLimitNewtonRaphson.h"
 #include "SimulationStoppingError.h"
@@ -461,23 +462,28 @@ void SystemSolver::runBasicDynamic(bool verifyRestarts)
 {
     if (system) system->requireUsablePreparation();
     const double integrationDirection = tstart <= tend ? 1.0 : -1.0;
+    if (tstart == tend) return;
+    MotionSplineEvents events(*system);
     while (integrationDirection*(tend-tstart) > 0) {
+        auto dynamics = DynIntegrator::With();
+        dynamics->motionBoundary = events.select(tstart, tend);
         try {
-            basicIntegrator = DynIntegrator::With();
+            basicIntegrator = dynamics;
             basicIntegrator->setSystem(this);
             basicIntegrator->run();
             return;
         }
         catch (const DiscontinuityError& ex) {
             if (ex.types().empty() || !std::ranges::all_of(ex.types(), [](auto type) {
-                return type == LIFTOFF || type == TOUCHDOWN || type == REBOUND;
+                return type == LIFTOFF || type == TOUCHDOWN || type == REBOUND || type == MOTION_KNOT;
             })) throw SimulationStoppingError("Unsupported dynamic discontinuity.");
-            // DynIntegrator has placed the physical state at the event and the
-            // joints have changed their active equations. A fresh integrator
-            // discards multistep history belonging to the former equation set.
+            // Never carry BDF history across a contact or a velocity jump.
+            if (std::ranges::find(ex.types(), MOTION_KNOT) != ex.types().end())
+                events.switchToOutgoing();
             const double nextOutput = toutFirst;
             runAllIC(nullptr, verifyRestarts);
             toutFirst = nextOutput;
+            if (dynamics->outputAtMotionBoundary) output();
         }
     }
 }

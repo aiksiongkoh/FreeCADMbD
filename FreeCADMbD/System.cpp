@@ -29,6 +29,7 @@
 #include "PhysicalTime.h"
 #include "ExternalSystem.h"
 #include "PrescribedMotion.h"
+#include "MotionSplineEvents.h"
 #include "SimulationStoppingError.h"
 
 using namespace MbD;
@@ -516,6 +517,12 @@ void System::runScheduled(std::shared_ptr<System> self, ScheduledAnalysis analys
 
 void System::continueScheduled(ScheduledAnalysis analysis, PositionAssemblyAttempt* initial)
 {
+    // At a knot the initial velocity is the one in the direction of travel.
+    std::optional<MotionSplineEvents> initialMotion;
+    if (analysis == ScheduledAnalysis::Dynamic && systemSolver->tstart != systemSolver->tend) {
+        initialMotion.emplace(*this);
+        initialMotion->select(systemSolver->tstart, systemSolver->tend);
+    }
     systemSolver->runAllIC(initial);
     if (initial && initial->outcome != PositionAssemblyAttempt::Outcome::Accepted) return;
     switch (analysis) {
@@ -525,6 +532,7 @@ void System::continueScheduled(ScheduledAnalysis analysis, PositionAssemblyAttem
         break;
     case ScheduledAnalysis::Dynamic:
         externalSystem->outputFor(INITIALCONDITION);
+        initialMotion.reset();
         systemSolver->runBasicDynamic(initial != nullptr);
         break;
     case ScheduledAnalysis::QuasiStatic:

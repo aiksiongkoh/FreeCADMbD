@@ -52,6 +52,18 @@ namespace MbD {
         size_t degree = SIZE_MAX, index = SIZE_MAX;
         double delta = std::numeric_limits<double>::min();
     private:
+        // Symbolic differentiation clones the fitted spline. Its value and
+        // derivatives must choose the same side of a motion knot.
+        friend class MotionSplineEvents;
+        struct Boundary {
+            double argument;
+            size_t knot;
+            bool left;
+        };
+        struct Segment {
+            std::optional<Boundary> start, end;
+        };
+        std::shared_ptr<Segment> segment = std::make_shared<Segment>();
         // Retain physical coefficient exponents and rounding residues.
         // The public double matrix remains available for existing consumers.
         std::vector<detail::CompensatedNumber> scaledDerivs_;

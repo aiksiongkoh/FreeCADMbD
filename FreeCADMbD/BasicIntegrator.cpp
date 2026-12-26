@@ -11,6 +11,7 @@
 #include "StableBackwardDifference.h"
 #include "IntegratorInterface.h"
 #include "SimulationStoppingError.h"
+#include "TooSmallStepSizeError.h"
 
 using namespace MbD;
 
@@ -78,9 +79,19 @@ void BasicIntegrator::calcOperatorMatrix()
     opBDF->calcOperatorMatrix();
 }
 
-double BasicIntegrator::checkedStepTime(double start) const
+double BasicIntegrator::checkedStepTime(double start)
 {
-    const double next = start + direction * hnew;
+    double next = start + direction * hnew;
+    // The transition out of startup can reuse hnew without selecting a
+    // step. Limit here so that inherited steps and retries also land exactly.
+    if (system && system->motionBoundary) {
+        const double boundary = *system->motionBoundary;
+        if (direction * (next - boundary) >= 0.0) {
+            hnew = direction * (boundary - start);
+            if (hnew < system->hmin) throw TooSmallStepSizeError("");
+            next = boundary;
+        }
+    }
     if (!std::isfinite(next) || !(direction * (next - start) > 0.0))
         throw SimulationStoppingError("Integration step cannot advance time in the requested direction.");
     if (system) system->validatePhysicalTimeAdvance(start, next);
