@@ -92,6 +92,34 @@ protected:
     }
 };
 
+TEST_F(ASMTFiles, RejectsUnresolvedCompoundPendulumMarkersDuringLoad)
+{
+    const auto source = read((model.parent_path() / "converted" / "CompoundPendulum.asmt").string());
+    for (const std::string field : {"MarkerI", "MarkerJ"}) {
+        SCOPED_TRACE(field);
+        auto text = source;
+        const auto label = text.find("\t" + field);
+        ASSERT_NE(label, std::string::npos);
+        const auto start = text.find("/CompoundPendulum/", label);
+        ASSERT_NE(start, std::string::npos);
+        text.replace(start, std::string("/CompoundPendulum/").size(), "/Assembly1/");
+        const auto path = text.substr(start, text.find_first_of("\r\n", start) - start);
+        std::ofstream file("unresolved.asmt");
+        file << text;
+        file.close();
+        ASSERT_TRUE(file);
+        try {
+            ASMTAssembly::assemblyFromFile("unresolved.asmt");
+            FAIL() << "Accepted unresolved " << field;
+        } catch (const std::invalid_argument& error) {
+            const std::string message = error.what();
+            EXPECT_NE(message.find(field), std::string::npos);
+            EXPECT_NE(message.find(path), std::string::npos);
+            EXPECT_NE(message.find("MbD_ELEMENT_joint_hinge_1010"), std::string::npos);
+        }
+    }
+}
+
 TEST_F(ASMTFiles, IndependentDestinationsPreserveInputsAndSeparateResults)
 {
     makeModel("short.asmt", "0.02");

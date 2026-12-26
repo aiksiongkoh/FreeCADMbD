@@ -11,6 +11,7 @@
 #include "ASMTAssembly.h"
 #include "EndFrameq.h"
 #include "ForceTorqueData.h"
+#include <stdexcept>
 
 using namespace MbD;
 
@@ -52,18 +53,27 @@ void ASMTItemIJ::setMarkerJ(std::shared_ptr<ASMTMarker> mkrJ)
     markerJ = mkrJ;
 }
 
+namespace {
+std::shared_ptr<ASMTMarker> readMarkerReference(ASMTItemIJ& item, std::vector<std::string>& lines,
+                                               const std::string& field)
+{
+    item.readStringNoSpacesOffTopEqualOrThrow(lines, field);
+    auto path = item.readStringNoSpacesOffTop(lines);
+    auto marker = item.root()->markerAt(path);
+    if (!marker)
+        throw std::invalid_argument("Unresolved " + field + " reference '" + path + "' in '" + item.name + "'.");
+    return marker;
+}
+}
+
 void ASMTItemIJ::readMarkerI(std::vector<std::string> &lines)
 {
-    readStringNoSpacesOffTopEqualOrThrow(lines, "MarkerI");
-    auto markerName = readStringNoSpacesOffTop(lines);
-    markerI = root()->markerAt(markerName);
+    markerI = readMarkerReference(*this, lines, "MarkerI");
 }
 
 void ASMTItemIJ::readMarkerJ(std::vector<std::string> &lines)
 {
-    readStringNoSpacesOffTopEqualOrThrow(lines, "MarkerJ");
-    auto markerName = readStringNoSpacesOffTop(lines);
-    markerJ = root()->markerAt(markerName);
+    markerJ = readMarkerReference(*this, lines, "MarkerJ");
 }
 
 void ASMTItemIJ::readFXonIs(std::vector<std::string> &lines)

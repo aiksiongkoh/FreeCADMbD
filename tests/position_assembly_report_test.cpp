@@ -1,4 +1,5 @@
 #include "ASMTAssembly.h"
+#include "ASMTJoint.h"
 #include "ASMTPart.h"
 #include "PosVelAccData.h"
 #include "AngleZConstraintIeJe.h"
@@ -203,6 +204,51 @@ TEST(PositionAssemblyReport, SchmidtGroundRemainsFixedForAdjacentInitialPosition
                     for (size_t k = 0; k < 3; ++k)
                         EXPECT_NEAR(pose->aAFf->atij(j, k), j == k ? 1.0 : 0.0, 1.0e-10);
             }
+        }
+    }
+}
+
+TEST(PositionAssemblyReport, ConvertedCompoundPendulumKeepsItsHingeFixed)
+{
+    const auto assembly = run("converted/CompoundPendulum", ScalingMode::Automatic);
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    ASSERT_TRUE(assembly->mbdSystem && assembly->mbdSystem->systemSolver);
+    const auto& report = assembly->mbdSystem->systemSolver->lastPositionAssemblyReport();
+    ASSERT_TRUE(report && report->withinTolerance());
+    EXPECT_EQ(report->equations.size(), 6u);
+    ASSERT_EQ(assembly->parts->size(), 1u);
+    ASSERT_EQ(assembly->joints->size(), 1u);
+    const auto& hinge = assembly->joints->front();
+    ASSERT_TRUE(hinge->markerI && hinge->markerJ);
+    const auto& history = assembly->parts->front()->dataSeries;
+    ASSERT_EQ(assembly->times->size(), 2522u); // Input plus 0 to 0.756 s inclusive.
+    ASSERT_EQ(history->size(), assembly->times->size());
+    ASSERT_TRUE(hinge->cFIO && hinge->cTIO);
+    ASSERT_EQ(hinge->cFIO->size(), history->size());
+    ASSERT_EQ(hinge->cTIO->size(), history->size());
+    for (size_t i = 1; i < history->size(); ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_NEAR(assembly->times->at(i), 0.0003 * (i - 1), 1.0e-13);
+        const auto pose = std::dynamic_pointer_cast<PosVelAccData>(history->at(i));
+        ASSERT_TRUE(pose && pose->rFfF && pose->aAFf);
+        for (const auto& vector : {pose->vFfF, pose->omeFfF, pose->aFfF, pose->alpFfF,
+                                   hinge->cFIO->at(i), hinge->cTIO->at(i)}) {
+            ASSERT_TRUE(vector);
+            ASSERT_EQ(vector->size(), 3u);
+            for (double value : *vector) ASSERT_TRUE(std::isfinite(value));
+        }
+        // RefPoint and Marker each contribute half the hinge offset in this file.
+        for (size_t j = 0; j < 3; ++j) {
+            for (size_t k = 0; k < 3; ++k) ASSERT_TRUE(std::isfinite(pose->aAFf->atij(j, k)));
+            const double pivot = pose->rFfF->at(j) + 0.03 * (pose->aAFf->atij(j, 0) + pose->aAFf->atij(j, 1));
+            EXPECT_NEAR(pivot, j == 2 ? 0.235 : 0.0, 1.0e-6);
+        }
+        if (i == 1) {
+            // Gravity torque about the fixed axis, using the parallel-axis theorem.
+            constexpr double mass = 0.35941537558266995;
+            constexpr double inertia = 0.0007802815301969031 + mass * (0.06 * 0.06 + 0.015 * 0.015);
+            const double arm = 0.06 * pose->aAFf->atij(0, 0) - 0.015 * pose->aAFf->atij(0, 1);
+            EXPECT_NEAR(pose->alpFfF->at(2), -mass * 9.807 * arm / inertia, 1.0e-10);
         }
     }
 }
