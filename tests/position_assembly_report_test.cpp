@@ -207,6 +207,43 @@ TEST(PositionAssemblyReport, SchmidtGroundRemainsFixedForAdjacentInitialPosition
     }
 }
 
+class FixedPlanarAssembly : public testing::TestWithParam<const char*> {};
+
+TEST_P(FixedPlanarAssembly, SatisfiesAllConstraintsAndStaysFixed)
+{
+    const auto assembly = run(GetParam(), ScalingMode::Automatic);
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    ASSERT_TRUE(assembly->mbdSystem && assembly->mbdSystem->systemSolver);
+    const auto& report = assembly->mbdSystem->systemSolver->lastPositionAssemblyReport();
+    ASSERT_TRUE(report && report->withinTolerance());
+    ASSERT_EQ(report->equations.size(), 16u);
+    EXPECT_EQ(std::ranges::count(report->equations, PositionRole::Active, &PositionEquation::role), 7);
+    EXPECT_EQ(std::ranges::count(report->equations, PositionRole::Removed, &PositionEquation::role), 9);
+
+    // The fixed joint prescribes the input pose for the entire one-second run.
+    ASSERT_EQ(assembly->parts->size(), 1u);
+    const auto& history = assembly->parts->front()->dataSeries;
+    ASSERT_EQ(assembly->times->size(), 102u); // Input plus 101 scheduled outputs.
+    ASSERT_EQ(history->size(), assembly->times->size());
+    const auto input = std::dynamic_pointer_cast<PosVelAccData>(history->front());
+    ASSERT_TRUE(input && input->rFfF && input->aAFf);
+    for (size_t i = 1; i < history->size(); ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_NEAR(assembly->times->at(i), 0.01 * (i - 1), 1.0e-13);
+        const auto pose = std::dynamic_pointer_cast<PosVelAccData>(history->at(i));
+        ASSERT_TRUE(pose && pose->rFfF && pose->aAFf);
+        for (size_t j = 0; j < 3; ++j) {
+            EXPECT_NEAR(pose->rFfF->at(j), input->rFfF->at(j), PositionAssemblyReport::tolerance);
+            for (size_t k = 0; k < 3; ++k)
+                EXPECT_NEAR(pose->aAFf->atij(j, k), input->aAFf->atij(j, k), PositionAssemblyReport::tolerance);
+        }
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(OriginalAndConverted, FixedPlanarAssembly,
+    testing::Values("fixplnplnpln", "fixplnplnplnNoOffset",
+                    "converted/fixplnplnpln", "converted/fixplnplnplnNoOffset"));
+
 TEST(PositionAssemblyReport, DistinguishesTemporaryReleaseFromNumericalRemoval)
 {
     auto assembly = run("pistonAllowZRotation", ScalingMode::Identity);

@@ -17,10 +17,75 @@
 #include "GESpMatFullPvPosIC.h"
 #include "SimulationStoppingError.h"
 #include "ScaledSumOfSquares.h"
+#include "SparseMatrix.h"
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 
 using namespace MbD;
+
+namespace {
+// Unwind the partial-pivot retry before changing equation numbers.
+struct RebuildForQR final : std::runtime_error {
+    RebuildForQR() : std::runtime_error("Full pivoting left excess position constraints.") {}
+};
+
+// Householder QR with column pivoting on G transpose. Each column is one
+// constraint gradient, stored contiguously. Only the fallback needs this copy.
+std::shared_ptr<std::vector<size_t>> redundantRowsByQR(
+    const SparseMatrix<double>& jacobian, size_t coordinates, size_t essentialEnd, double cutoff)
+{
+    const size_t count = jacobian.size() - coordinates;
+    std::vector<std::vector<double>> columns(count, std::vector<double>(coordinates));
+    std::vector<size_t> rows(count);
+    std::iota(rows.begin(), rows.end(), coordinates);
+    for (size_t j = 0; j < count; ++j) {
+        for (const auto& [i, value] : *jacobian.at(rows[j]))
+            if (i < coordinates) columns[j][i] = value;
+    }
+
+    // Keep essential directions first. Then let translations and rotations
+    // compete on the magnitude left after projecting out earlier directions.
+    size_t rank = 0;
+    for (const size_t end : {essentialEnd, jacobian.size()}) {
+        while (rank < coordinates && rank < count) {
+            size_t pivot = rank;
+            double largest = 0.0;
+            for (size_t j = rank; j < count; ++j) {
+                if (rows[j] >= end) continue;
+                detail::ScaledSumOfSquares sum;
+                for (size_t i = rank; i < coordinates; ++i) sum.add(columns[j][i]);
+                const double norm = sum.norm();
+                if (!std::isfinite(norm))
+                    throw SimulationStoppingError("Nonfinite position constraint gradient.");
+                if (norm > largest) {
+                    largest = norm;
+                    pivot = j;
+                }
+            }
+            if (largest < cutoff) break;
+            std::swap(rows[rank], rows[pivot]);
+            std::swap(columns[rank], columns[pivot]);
+
+            // Scale the reflector by the pivot norm before forming its product.
+            auto& u = columns[rank];
+            for (size_t i = rank; i < coordinates; ++i) u[i] /= largest;
+            u[rank] += std::copysign(1.0, u[rank]);
+            for (size_t j = rank + 1; j < count; ++j) {
+                auto& column = columns[j];
+                double dot = 0.0;
+                for (size_t i = rank; i < coordinates; ++i) dot += u[i] * column[i];
+                const double factor = dot / std::abs(u[rank]);
+                for (size_t i = rank; i < coordinates; ++i) column[i] -= factor * u[i];
+            }
+            ++rank;
+        }
+    }
+    if (rank == count)
+        throw SimulationStoppingError("QR found no redundant position constraints.");
+    return std::make_shared<std::vector<size_t>>(rows.begin() + rank, rows.end());
+}
+}
 
 std::shared_ptr<PosICNewtonRaphson> PosICNewtonRaphson::With()
 {
@@ -38,28 +103,45 @@ void PosICNewtonRaphson::run()
 {
     updates.clear();
     completedUpdates = 0;
+    bool usedQR = false;
+    const auto prepare = [this] {
+        preRun();
+        initializeLocally();
+        initializeGlobally();
+    };
     while (true)
     {
+        std::shared_ptr<std::vector<size_t>> redundantEqnNos;
         try
         {
-            // VectorNewtonRaphson::run();   //Inlined to help debugging
-            preRun();
-            initializeLocally();
-            initializeGlobally();
+            prepare();
             iterate();
             postRun();
             break;
         }
+        catch (const RebuildForQR&)
+        {
+            if (usedQR)
+                throw SimulationStoppingError("Excess position constraints remain after QR recovery.");
+            usedQR = true;
+            // Previous removals may have discarded the best orientation rows.
+            // Restore the saved pose and rebuild all gradients at that pose.
+            system->partsJointsMotionsLimitsDo([&](auto item) { item->setqsu(qsuOld); });
+            system->partsJointsMotionsLimitsDo([](auto item) { item->reactivateRedundantConstraints(); });
+            prepare();
+            fillY();
+            fillPyPx();
+            redundantEqnNos = redundantRowsByQR(*pypx, nqsu, pivotRowLimits->front(),
+                                                matrixSolver->singularPivotTolerance);
+            nSingularMatrixError = 0;
+        }
         catch (const SingularMatrixError& ex)
         {
-            auto redundantEqnNos = ex.getRedundantEqnNos();
-            system->partsJointsMotionsLimitsDo([&](std::shared_ptr<Item> item)
-                                               { item->removeRedundantConstraints(redundantEqnNos); });
-            system->partsJointsMotionsLimitsDo([&](std::shared_ptr<Item> item)
-                                               { item->constraintsReport(); });
-            system->partsJointsMotionsLimitsDo([&](std::shared_ptr<Item> item)
-                                               { item->setqsu(qsuOld); });
+            redundantEqnNos = ex.getRedundantEqnNos();
         }
+        system->partsJointsMotionsLimitsDo([&](auto item) { item->removeRedundantConstraints(redundantEqnNos); });
+        system->partsJointsMotionsLimitsDo([](auto item) { item->constraintsReport(); });
+        system->partsJointsMotionsLimitsDo([&](auto item) { item->setqsu(qsuOld); });
     }
 }
 
@@ -227,6 +309,7 @@ void PosICNewtonRaphson::lookForRedundantConstraintsWillThrow()
     auto posICsolver = GESpMatFullPvPosIC::With();
     posICsolver->system = this;
     dx = posICsolver->solvewithsaveOriginal(pypx, y->negated(), false);
-    // Can throw SingularMatrixError("", redundantEqnNos);
-    // Will be caught in PosICNewtonRaphson::run()
+    // A returned correction cannot establish row independence when there
+    // are more constraints than coordinates, even if every pivot passed.
+    if (n - nqsu > nqsu) throw RebuildForQR();
 }
