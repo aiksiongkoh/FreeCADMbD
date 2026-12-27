@@ -208,8 +208,12 @@ std::string SymbolicParser::scanToken()
 {
     prevEnd = (int)source->tellg();    //Use int because of decrement
     prevEnd--;
-    while (std::isspace(hereChar) || isNextLineTag(hereChar)) {
-        hereChar = source->get();
+    // Quoted ASMT comments separate tokens just like whitespace and <n>.
+    for (;;) {
+        while (std::isspace(hereChar) || isNextLineTag(hereChar))
+            hereChar = source->get();
+        if (hereChar != '"') break;
+        xDoubleQuote();
     }
     if (hereChar == EOF) {
         mark = static_cast<int>(source->str().size());
@@ -222,9 +226,6 @@ std::string SymbolicParser::scanToken()
     }
     else if (std::isdigit(hereChar) || hereChar == '.') {
         xDigit();
-    }
-    else if (hereChar == '\"') {
-        xDoubleQuote();
     }
     else {
         token = std::string(1, static_cast<char>(hereChar));
@@ -289,14 +290,12 @@ void SymbolicParser::xDigit()
 
 void SymbolicParser::xDoubleQuote()
 {
-    tokenType = "comment";
-    if (hereChar != EOF) {
-        auto pos = source->tellg();
-        std::streamoff offset = -1;
-        pos += offset;
-        source->seekg(pos);
-    }
-    *source >> std::quoted(token);
+    // The opening quote is already in hereChar. Include it in std::quoted
+    // so escaped quotes stay inside the comment.
+    mark = static_cast<int>(source->tellg()) - 1;
+    source->unget();
+    if (!(*source >> std::quoted(token)))
+        notify("Unterminated quoted comment");
     hereChar = source->get();
 }
 

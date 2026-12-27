@@ -1,5 +1,8 @@
 #include "ASMTAssembly.h"
+#include "ASMTGeneralMotion.h"
 #include "ASMTJoint.h"
+#include "Constant.h"
+#include "SymbolicParser.h"
 #include "ASMTPart.h"
 #include "PosVelAccData.h"
 #include "AngleZConstraintIeJe.h"
@@ -252,6 +255,95 @@ TEST(PositionAssemblyReport, ConvertedCompoundPendulumKeepsItsHingeFixed)
         }
     }
 }
+
+class RobotMotion : public testing::TestWithParam<const char*> {};
+
+// Evaluate Motion6's arctangent-weighted line segments independently of
+// SymbolicParser and the integration polynomial, including both derivatives.
+struct SpecimenMotion {
+    double y = 0, velocity = 0, acceleration = 0;
+};
+
+SpecimenMotion specimenMotion(double t)
+{
+    constexpr double times[] = {-1000, 4, 5, 14, 15, 1000};
+    constexpr double levels[] = {-0.3, -0.3, 0.6, 0.6, -0.3, -0.3};
+    SpecimenMotion result;
+    for (size_t i = 0; i + 1 < std::size(times); ++i) {
+        const double slope = (levels[i+1] - levels[i]) / (times[i+1] - times[i]);
+        const double line = levels[i] + slope * (t - times[i]);
+        const double a = 1000 * (t - times[i]), b = 1000 * (t - times[i+1]);
+        const double u = 1 / (1 + a*a), v = 1 / (1 + b*b);
+        const double weight = (std::atan(a) - std::atan(b)) / std::numbers::pi;
+        const double rate = 1000 * (u - v) / std::numbers::pi;
+        const double second = -2e6 * (a*u*u - b*v*v) / std::numbers::pi;
+        result.y += line * weight;
+        result.velocity += slope * weight + line * rate;
+        result.acceleration += 2 * slope * rate + line * second;
+    }
+    return result;
+}
+
+TEST_P(RobotMotion, RunsQuotedMotionExpressionsThroughTwentySeconds)
+{
+    const auto assembly = run(GetParam(), ScalingMode::Automatic);
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    ASSERT_EQ(assembly->times->size(), 202u); // Input plus 201 scheduled outputs.
+    ASSERT_EQ(assembly->parts->size(), 12u);
+    ASSERT_EQ(assembly->motions->size(), 6u);
+
+    // Check the actual quoted expression at the start of the ramp independently
+    // of interpolation between integration steps.
+    const auto motion = std::ranges::find_if(*assembly->motions, [](const auto& m) { return m->name == "Motion6"; });
+    ASSERT_NE(motion, assembly->motions->end());
+    const auto general = std::dynamic_pointer_cast<ASMTGeneralMotion>(*motion);
+    ASSERT_TRUE(general);
+    const auto& expression = general->rIJI->at(1);
+    ASSERT_NE(expression.find('"'), std::string::npos);
+    auto parser = SymbolicParser::With();
+    parser->variables->emplace("time", Constant::With(4.0));
+    parser->parseString(expression);
+    EXPECT_NEAR(parser->stack->top()->getValue(), -0.29971333020911, 1.0e-13);
+
+    const auto connectors = assembly->connectorList();
+    ASSERT_EQ(connectors->size(), 17u);
+    const auto specimen = assembly->partNamed("/Peg/specimen");
+    ASSERT_TRUE(specimen && general->cFIO);
+    constexpr double mass = 0.0027553207130286; // kg, zero gravity in both files
+    const auto finiteTriple = [](const auto& v) {
+        return v && v->size() == 3 && std::ranges::all_of(*v, [](double x) { return std::isfinite(x); });
+    };
+    for (size_t i = 1; i < assembly->times->size(); ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_NEAR(assembly->times->at(i), 0.1 * (i - 1), 1.0e-13);
+        for (const auto& part : *assembly->parts) {
+            SCOPED_TRACE(part->name);
+            const auto pose = std::dynamic_pointer_cast<PosVelAccData>(part->dataSeries->at(i));
+            ASSERT_TRUE(pose && pose->aAFf && finiteTriple(pose->rFfF));
+            ASSERT_TRUE(finiteTriple(pose->vFfF) && finiteTriple(pose->omeFfF));
+            ASSERT_TRUE(finiteTriple(pose->aFfF) && finiteTriple(pose->alpFfF));
+            for (size_t j = 0; j < 3; ++j) ASSERT_TRUE(finiteTriple(pose->aAFf->at(j)));
+            if (part == specimen) {
+                const auto expected = specimenMotion(assembly->times->at(i));
+                EXPECT_NEAR(pose->rFfF->at(1), expected.y, 1.0e-10);
+                EXPECT_NEAR(pose->vFfF->at(1), expected.velocity, 1.0e-10);
+                EXPECT_NEAR(pose->aFfF->at(1), expected.acceleration, 1.0e-10);
+                // Force on the assembly marker opposes the specimen force.
+                ASSERT_TRUE(finiteTriple(general->cFIO->at(i)));
+                EXPECT_NEAR(general->cFIO->at(i)->at(1), -mass * expected.acceleration, 1.0e-10);
+                if (i == 1 || i == 201) EXPECT_NEAR(pose->rFfF->at(1), -0.3, 1.0e-6);
+                if (i == 101) EXPECT_NEAR(pose->rFfF->at(1), 0.6, 1.0e-6);
+            }
+        }
+        for (const auto& connector : *connectors) {
+            SCOPED_TRACE(connector->name);
+            ASSERT_TRUE(connector->cFIO && finiteTriple(connector->cFIO->at(i)));
+            ASSERT_TRUE(connector->cTIO && finiteTriple(connector->cTIO->at(i)));
+        }
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(OriginalAndConverted, RobotMotion, testing::Values("robot", "converted/robot"));
 
 class FixedPlanarAssembly : public testing::TestWithParam<const char*> {};
 

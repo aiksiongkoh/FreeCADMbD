@@ -627,6 +627,41 @@ TEST(SymbolicParserContract, PreservesDecimalScientificAndLegacyDoubleNotation) 
     }
 }
 
+TEST(SymbolicParserContract, QuotedCommentsSeparateTokensWithoutChangingTheExpression) {
+    auto parser = SymbolicParser::With();
+    auto time = std::make_shared<SymTime>();
+    parser->variables->insert({"time", time});
+    parser->parseString(R"(-1*("T1, H1: unbound template"<n>time"first""second"+2) "trailing \"quote\"")");
+    auto function = parser->stack->top();
+    time->setValue(3);
+    EXPECT_DOUBLE_EQ(function->getValue(), -5);
+    time->setValue(-1);
+    EXPECT_DOUBLE_EQ(function->getValue(), -1);
+    EXPECT_DOUBLE_EQ(function->differentiateWRT(time)->getValue(), -1);
+
+    parser->parseString(R"("only a comment"<n>)");
+    EXPECT_DOUBLE_EQ(parser->stack->top()->getValue(), 0); // Same as an empty expression.
+    EXPECT_THROW(parser->parseString(R"(1"gap"2)"), SimulationStoppingError);
+    EXPECT_THROW(parser->parseString(R"(2+"missing operand")"), SimulationStoppingError);
+}
+
+TEST(SymbolicParserContract, UnterminatedCommentsReportOpeningQuoteAndAllowRecovery) {
+    auto parser = SymbolicParser::With();
+    for (const std::string input : {"\"missing", "1 + \"missing", "2 \"escaped\\\"", "3 \"escape\\"}) {
+        SCOPED_TRACE(input);
+        try {
+            parser->parseString(input);
+            FAIL() << "Accepted an unterminated comment";
+        } catch (const SimulationStoppingError& error) {
+            const std::string expected = "Unterminated quoted comment at position " + std::to_string(input.find('"'));
+            EXPECT_NE(std::string(error.what()).find(expected), std::string::npos);
+        }
+        EXPECT_TRUE(parser->stack->empty());
+        parser->parseString("1+2");
+        EXPECT_DOUBLE_EQ(parser->stack->top()->getValue(), 3);
+    }
+}
+
 TEST(SymbolicParserContract, RejectsMalformedInputClearsResultsAndRecovers) {
     auto parser = SymbolicParser::With();
     auto time = std::make_shared<SymTime>(); time->setValue(3);

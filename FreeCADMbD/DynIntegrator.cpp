@@ -14,6 +14,9 @@
 
 #include "DynIntegrator.h"
 #include "AccICNewtonRaphson.h"
+#include "AccKineNewtonRaphson.h"
+#include "PosKineNewtonRaphson.h"
+#include "VelKineSolver.h"
 #include "BasicIntegrator.h"
 #include "SystemSolver.h"
 #include "System.h"
@@ -54,6 +57,7 @@ void DynIntegrator::assignEquationNumbers()
         part->ipE = eqnNo;
         eqnNo = eqnNo + 4;
     }
+    const size_t firstCoordinate = eqnNo;
     for (auto part : *parts) {
         part->iqX(eqnNo);
         eqnNo = eqnNo + 3;
@@ -66,6 +70,9 @@ void DynIntegrator::assignEquationNumbers()
     //    uHolder->iu(eqnNo);
     //    eqnNo += 1;
     //}
+    // Count positions and contact parameters, excluding the momentum block.
+    // The kinematic solvers still have to check for singularity.
+    squareKinematics = eqnNo - firstCoordinate == ncon;
     for (auto con : *constraints) {
         con->iG = eqnNo;
         eqnNo += 1;
@@ -186,6 +193,21 @@ void DynIntegrator::checkForDiscontinuity()
     }
 }
 
+void DynIntegrator::recoverOutput()
+{
+    auto solve = [this](const auto& solver) {
+        solver->setSystem(system);
+        solver->run();
+    };
+    if (squareKinematics) {
+        solve(PosKineNewtonRaphson::With());
+        solve(VelKineSolver::With());
+        solve(AccKineNewtonRaphson::With());
+    } else {
+        solve(AccICNewtonRaphson::With());
+    }
+}
+
 void DynIntegrator::checkForOutputThrough(double t)
 {
     //"Inclusive of t."
@@ -218,7 +240,17 @@ void DynIntegrator::checkForOutputThrough(double t)
     };
     if (reserveKnotOutput() || direction * tout > direction * tlimit) return;
 
-    // Acceleration equations omit the DAE momentum block. Restore both the
+    // Live body and contact accelerations can differ from the polynomial
+    // derivative. Save them once per accepted step for exception recovery.
+    FColDsptr acceptedAcceleration;
+    if (neqn != SIZE_MAX) {
+        acceptedAcceleration = FullColumn<double>::With(neqn, 0);
+        system->partsJointsMotionsLimitsDo([&](const auto& item) {
+            item->fillqsuddotlam(acceptedAcceleration);
+        });
+    }
+
+    // Recovery equations omit the DAE momentum block. Restore both the
     // indices and their cached copies before unpacking another DAE vector.
     auto restoreNumbering = [&] {
         assignEquationNumbers();
@@ -226,42 +258,43 @@ void DynIntegrator::checkForOutputThrough(double t)
             item->useEquationNumbers();
         });
     };
-    auto restoreStep = [&] {
+    auto restoreStep = [&](bool failed) {
         system->time(integrator->t);
         auto integ = std::static_pointer_cast<BasicDAEIntegrator>(integrator);
         auto y = integ->y;
         auto ydot = integ->ydot;
-        auto yddot = integrator->yDerivat(2, integrator->t);
+        auto yddot = failed && acceptedAcceleration
+            ? acceptedAcceleration : integrator->yDerivat(2, integrator->t);
         system->partsJointsMotionsLimitsDo([&](std::shared_ptr<Item> item) {
             item->setpqsumu(y);
             item->setpqsumudot(ydot);
             item->setpqsumuddot(yddot);
             });
+        // Rebuild residual and Jacobian caches at the accepted pose on failure.
+        if (failed && acceptedAcceleration) preDAEOutput();
         postDAEOutput();
     };
-    bool accelerationLayout = false;
+    bool recoveryLayout = false;
     try {
         while (direction * tout <= direction * tlimit) {
             interpolateAt(tout);
             // Dense-output-only callers may have no initialized DAE system.
             if (neqn != SIZE_MAX) {
-                auto recovery = AccICNewtonRaphson::With();
-                recovery->setSystem(system);
-                accelerationLayout = true;
-                recovery->run();
+                recoveryLayout = true;
+                recoverOutput();
                 restoreNumbering();
-                accelerationLayout = false;
+                recoveryLayout = false;
             }
             system->output();
             advanceOutputTime();
             if (reserveKnotOutput()) break;
         }
     } catch (...) {
-        if (accelerationLayout) restoreNumbering();
-        restoreStep();
+        if (recoveryLayout) restoreNumbering();
+        restoreStep(true);
         throw;
     }
-    restoreStep();
+    restoreStep(false);
 }
 
 void DynIntegrator::fillF(FColDsptr col)

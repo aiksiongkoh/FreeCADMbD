@@ -72,6 +72,8 @@ namespace MbD {
         bool outputAtMotionBoundary = false;
 
     private:
+        void recoverOutput();
+        bool squareKinematics = false;
         bool translationalMomentumRoundoffActive = false;
     };
 }

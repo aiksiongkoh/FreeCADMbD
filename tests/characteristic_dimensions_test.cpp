@@ -651,6 +651,116 @@ namespace {
         }
     };
 
+    TEST_F(PreparedModel, FailedOutputRestoresAcceptedStateBeforeRetry)
+    {
+        // A zero field provides a failure point after an acceleration update,
+        // when both the contact parameters and multipliers have been written.
+        struct Fault final : MbD::ConstantGravity {
+            bool armed = false;
+            void postAccICIteration() override {
+                if (armed) throw SimulationStoppingError("injected acceleration failure");
+            }
+        };
+        struct Probe final : MbD::DynIntegrator {
+            std::shared_ptr<Fault> fault;
+            bool singular = false, tested = false;
+
+            void interpolateAt(double time) override {
+                DynIntegrator::interpolateAt(time);
+                if (singular) {
+                    // A unit quaternion turning the crank axis perpendicular
+                    // to the revolute joint axis makes the Jacobian singular.
+                    auto part = system->parts()->front();
+                    auto q = part->getqE()->copy();
+                    for (auto& value : *q) value = 0.5;
+                    part->setqE(q);
+                    preDAEOutput();
+                }
+            }
+
+            std::vector<double> state() {
+                auto step = std::static_pointer_cast<MbD::BasicDAEIntegrator>(integrator);
+                std::vector<double> values{tout, step->t, step->h, system->system->mbdTimeValue()};
+                auto append = [&](const auto& v) { values.insert(values.end(), v.begin(), v.end()); };
+                append(*step->y);
+                append(*step->ydot);
+                append(*step->tpast);
+                for (const auto& prior : *step->ypast) if (prior) append(*prior);
+                for (const auto& prior : *step->ydotpast) if (prior) append(*prior);
+                for (auto fill : {&DynIntegrator::fillY, &DynIntegrator::fillYdot, &DynIntegrator::fillF}) {
+                    auto col = MbD::FullColumn<double>::With(neqn, 0);
+                    (this->*fill)(col);
+                    append(*col);
+                }
+                for (const auto& part : *system->parts()) {
+                    append(*part->getqXddot());
+                    append(*part->getqEddot());
+                }
+                for (const auto& frame : system->system->contactEndFrames()) {
+                    append(frame->parameterAccelerations());
+                }
+                auto constraints = system->allConstraints();
+                for (const auto& con : *constraints) {
+                    values.push_back(static_cast<double>(con->iG));
+                    values.push_back(con->aG);
+                }
+                return values;
+            }
+
+            void checkForOutputThrough(double t) override {
+                if (!tested && t >= tout && tout > tstart + hout) {
+                    tested = true;
+                    const auto accepted = state();
+                    singular = !fault;
+                    if (fault) fault->armed = true;
+                    try {
+                        DynIntegrator::checkForOutputThrough(t);
+                        FAIL() << "Expected output recovery failure";
+                    } catch (const SimulationStoppingError& ex) {
+                        EXPECT_NE(std::string(ex.what()).find(singular ? "Singular" : "injected"),
+                                  std::string::npos);
+                    }
+                    singular = false;
+                    if (fault) fault->armed = false;
+                    EXPECT_EQ(state(), accepted);
+                }
+                DynIntegrator::checkForOutputThrough(t);
+            }
+        };
+
+        for (bool contact : {false, true}) {
+            SCOPED_TRACE(contact);
+            model = MbD::System::With();
+            const auto name = contact ? "camfollower_contact" : "rotatingCrank";
+            auto assembly = MbD::ASMTAssembly::assemblyFromFile(
+                std::string(TEST_DATA_PATH) + "/ASMT/" + name + ".asmt");
+            assembly->simulationParameters->tend = 0.16;
+            bind(assembly);
+            auto dyn = std::make_shared<Probe>();
+            dyn->initialize();
+            if (contact) {
+                dyn->fault = std::make_shared<Fault>();
+                dyn->fault->initialize();
+                dyn->fault->gXYZ = column({0, 0, 0});
+                model->addGravity(dyn->fault);
+            }
+            model->nondimensionalize();
+            ASSERT_NO_FATAL_FAILURE(initializeGraph());
+            model->outputFor(MbD::INPUT);
+            auto solver = model->systemSolver;
+            solver->runAllIC();
+            model->outputFor(MbD::INITIALCONDITION);
+            solver->basicIntegrator = dyn;
+            dyn->setSystem(solver.get());
+            dyn->run();
+            model->externalSystem->postMbDrun();
+            ASSERT_TRUE(dyn->tested);
+            ASSERT_EQ(assembly->times->size(), 6u);
+            for (size_t i = 1; i <= 5; ++i)
+                EXPECT_NEAR(assembly->times->at(i), 0.04*(i-1), 1.0e-13);
+        }
+    }
+
     TEST(ContactScaling, NativeParametersAndSpatialDerivativesThroughThirdOrder)
     {
         const MbD::Units units(0.5, 3.0, 4.0, 1.0);
