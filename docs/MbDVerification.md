@@ -46,9 +46,10 @@ correction bound, so a retry can repeat a deterministic failure.
   57 of 72 cases met every measured target, 12 completed with misses and
   three stopped. Check global errors and derived quantities separately.
 * The [earlier ASMT survey](#earlier-independent-checks-and-limits) completed
-  208 of 229 cases. The two empty assemblies now stop cleanly. The other
-  19 noncompletions remain separate model or solver investigations. The
-  full collection was not rerun after the follow-ups.
+  208 of 229 cases. The two empty assemblies now stop cleanly. The
+  [19-case follow-up](ASMT-completion-report.md) is closed. Fifteen files
+  completed directly and four have working converted equivalents. The full
+  collection was not rerun after the follow-ups.
 * The piston step cap applies only to the four-digit regression. The
   unrestricted diagnostic retains the observed angular acceleration error.
   No global step restriction or accuracy guarantee follows from that test.

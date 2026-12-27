@@ -19,6 +19,8 @@ convert their data and rebuild against the updated headers.
 ASMT kinematic, dynamic and quasi-static runs select solver scales automatically.
 Inputs and results remain in SI. See the [run and tolerance contract](docs/MbDNondimensionalization.md)
 and [verification results and known limits](docs/MbDVerification.md).
+The [ASMT completion report](docs/ASMT-completion-report.md) lists the
+working files for 19 cases that previously stopped.
 
 ## Build on Windows with the Microsoft toolchain
 
