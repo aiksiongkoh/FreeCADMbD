@@ -1,0 +1,87 @@
+name: 267-model ASMT round-trip survey
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  survey:
+    name: ${{ matrix.platform }} Release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-msvc-x64
+            runner: windows-2025-vs2026
+            executable: build-vs/Release/asmt_round_trip.exe
+          - platform: linux-x64
+            runner: ubuntu-24.04
+            executable: build/asmt_round_trip
+          - platform: macos-arm64
+            runner: macos-15
+            executable: build/asmt_round_trip
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check survey reporting
+        run: node --test tests/asmt_round_trip.test.mjs
+
+      - name: Build Windows Release
+        if: runner.os == 'Windows'
+        run: |
+          cmake --preset windows-vs -DFREECADMBD_BUILD_TESTS=OFF -DFREECADMBD_BUILD_EXE=OFF
+          cmake --build --preset windows-vs-release --target asmt_round_trip
+
+      - name: Build Linux or macOS Release
+        if: runner.os != 'Windows'
+        run: |
+          export CC=gcc CXX=g++
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            export CC=clang CXX=clang++
+            # Match the regression workflow's ExactPendulum compiler check.
+            if ! "$CXX" -std=c++20 -x c++ - -o "$RUNNER_TEMP/elliptic-check" <<'CPP'
+          #include <cmath>
+          int main() { return std::ellint_1(0.5, 0.25) > std::comp_ellint_1(0.5); }
+          CPP
+            then
+              export CC=gcc-15 CXX=g++-15
+            fi
+          fi
+          "$CXX" --version
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DFREECADMBD_BUILD_TESTS=OFF -DFREECADMBD_BUILD_EXE=OFF
+          cmake --build build --target asmt_round_trip --parallel 2
+
+      - name: Check all 267 ASMT models
+        id: survey
+        env:
+          PROBE: ${{ matrix.executable }}
+        run: |
+          node tests/asmt_round_trip.mjs "$PROBE" round-trip-results
+
+      - name: Publish per-platform summary
+        if: ${{ !cancelled() && steps.survey.outcome != 'skipped' }}
+        run: cat round-trip-results/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Retain model outcomes and diagnostics
+        if: ${{ !cancelled() && steps.survey.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: asmt-round-trip-${{ matrix.platform }}-${{ github.sha }}
+          path: |
+            round-trip-results/summary.md
+            round-trip-results/results.csv
+          retention-days: 90
+          if-no-files-found: error

@@ -502,6 +502,15 @@ TEST_F(ASMTFiles, KeepsPolylineVerticesWithTheirPartWhenWritingInNameOrder)
     EXPECT_EQ(source->reportComparisonWith(saved), "");
 }
 
+TEST_F(ASMTFiles, WritesPortablePlanarJointLabels)
+{
+    auto source = ASMTAssembly::assemblyFromFile((model.parent_path() / "mateproblembobcat.asmt").string());
+    source->outputFile("planar.asmt");
+    EXPECT_NE(read("planar.asmt").find("\n\t\t\tPlanarJoint\n"), std::string::npos);
+    auto saved = ASMTAssembly::assemblyFromFile("planar.asmt");
+    EXPECT_EQ(source->reportComparisonWith(saved), "");
+}
+
 TEST_F(ASMTFiles, RoundTripsMandatoryPointInPlaneOffsets)
 {
     auto source = ASMTAssembly::assemblyFromFile((model.parent_path() / "converted/00camrocker.asmt").string());

@@ -65,9 +65,7 @@ void ASMTJoint::readJointSeries(std::vector<std::string>& lines)
 
 void ASMTJoint::storeOnLevel(std::ofstream& os, size_t level)
 {
-    auto jointType = classname();
-    jointType = jointType.substr(4, jointType.size() - 4);    //Remove ASMT in name
-    storeOnLevelString(os, level, jointType);
+    storeOnLevelString(os, level, classname().substr(4)); // Strip the ASMT prefix.
     storeOnLevelString(os, level + 1, "Name");
     storeOnLevelString(os, level + 2, name);
     ASMTItemIJ::storeOnLevel(os, level);
@@ -75,9 +73,7 @@ void ASMTJoint::storeOnLevel(std::ofstream& os, size_t level)
 
 void ASMTJoint::storeOnTimeSeries(std::ofstream& os)
 {
-    std::string label = typeid(*this).name();
-    label = label.substr(15, label.size() - 15);
-    os << label << "Series\t" << fullName("") << std::endl;
+    os << classname().substr(4) << "Series\t" << fullName("") << std::endl;
     ASMTItemIJ::storeOnTimeSeries(os);
 }
 

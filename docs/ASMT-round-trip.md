@@ -10,6 +10,51 @@ Debug used the same inputs. Original and converted files count separately.
 The eight inputs rejected before the round trip were three legacy models
 and five incomplete MBDyn debug exports.
 
+## Running the survey
+
+Select **Actions → 267-model ASMT round-trip survey → Run workflow**.
+The [manual workflow](../.github/workflows/asmt-round-trip.yml) runs
+Windows MSVC x64, Linux x64 and macOS arm64 Release jobs independently.
+Each platform retains `results.csv` and `summary.md` for 90 days, including
+when a model fails. A failure on one platform lets the other jobs finish.
+
+The [runner](../tests/asmt_round_trip.mjs) uses the inventory above as its
+fixed list of inputs and expected feature and history counts. It runs the
+[C++ probe](../tests/asmt_round_trip.cpp) once per file in a private temporary
+directory. The probe loads, saves, reloads, compares model definitions and
+imported times, and saves again. It does not run a simulation. The runner
+compares CAD blocks by owning part, checks joint offsets, compares imported
+result rows including numeric spelling, and requires byte-identical first
+and second saves on the same platform. Source comparisons normalize line
+endings. Review intentional fixture changes against the inventory before
+updating any expected counts.
+
+Each model has a 60-second timeout. A crash, timeout or mismatch records a
+failure and the runner continues with the remaining inputs. The job fails
+if any model fails. The three jobs do not compare compiler-specific output
+formatting against each other.
+
+Run from the repository root with Node.js 22 or newer. On Windows use
+the Visual Studio toolchain described in the [README](../README.md).
+
+```powershell
+cmake --preset windows-vs
+cmake --build --preset windows-vs-release --target asmt_round_trip
+node --test tests/asmt_round_trip.test.mjs
+node tests/asmt_round_trip.mjs build-vs/Release/asmt_round_trip.exe build-vs/round-trip-results
+```
+
+On Linux or macOS, use a C++20 compiler with the elliptic integrals
+required by the library. On macOS the workflow falls back to GCC 15 if
+Apple Clang lacks these functions.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DFREECADMBD_BUILD_TESTS=OFF -DFREECADMBD_BUILD_EXE=OFF
+cmake --build build --target asmt_round_trip --parallel 2
+node --test tests/asmt_round_trip.test.mjs
+node tests/asmt_round_trip.mjs build/asmt_round_trip build/round-trip-results
+```
+
 ## Previously saved simulation results
 
 Before simulation, [ASMTAssembly](../FreeCADMbD/ASMTAssembly.cpp) can

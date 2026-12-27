@@ -91,6 +91,13 @@ cmake --build build --parallel 2
 ctest --test-dir build --parallel 1 --no-tests=error --output-on-failure
 ```
 
+## Manual ASMT round-trip survey
+
+In GitHub Actions, select **267-model ASMT round-trip survey → Run workflow**.
+The [workflow](.github/workflows/asmt-round-trip.yml) runs on Windows, Linux
+and macOS only when dispatched manually. Each platform publishes a summary
+and a CSV with one row per model. See the [checks and local commands](docs/ASMT-round-trip.md#running-the-survey).
+
 ## Use VS Code or Visual Studio
 
 For **VS Code**, install VS Code with its `code` command on `PATH`, plus the

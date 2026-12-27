@@ -13,6 +13,12 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <typeinfo>
+#if defined(__GNUG__) && !defined(_MSC_VER)
+#include <cstdlib>
+#include <cxxabi.h>
+#include <memory>
+#endif
 #include "SimulationStoppingError.h"
 
 using namespace MbD;
@@ -64,9 +70,18 @@ void ASMTItem::noop()
 
 std::string ASMTItem::classname()
 {
-    const std::string &str = typeid(*this).name();
-    auto answer = str.substr(11, str.size() - 11);
-    return answer;
+    // Joint serialization needs the unqualified class name on every compiler.
+    const char* raw = typeid(*this).name();
+#if defined(__GNUG__) && !defined(_MSC_VER)
+    int status = 0;
+    std::unique_ptr<char, decltype(&std::free)> decoded(
+        abi::__cxa_demangle(raw, nullptr, nullptr, &status), &std::free);
+    if (status != 0) throw SimulationStoppingError("Cannot decode ASMT class name.");
+    raw = decoded.get();
+#endif
+    const std::string qualified(raw);
+    const auto scope = qualified.rfind("::");
+    return scope == std::string::npos ? qualified : qualified.substr(scope + 2);
 }
 
 void ASMTItem::setName(const std::string &str)
