@@ -27,6 +27,8 @@ namespace MbD {
         void outputResults(AnalysisType type) override;
         void updateFromInputState();
 
+    protected:
+        void resolveMotionMarkers(std::string& jointPath);
     };
 }
 

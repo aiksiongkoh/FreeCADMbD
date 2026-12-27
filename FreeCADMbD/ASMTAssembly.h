@@ -211,6 +211,10 @@ namespace MbD {
         void reconstructScheduledInput(std::shared_ptr<System> previous);
 
     private:
+        // Keep the original result rows separate from the solver's calculated samples.
+        std::vector<std::string> importedResultLines;
+        std::vector<std::string> importedResultPaths;
+        std::vector<std::string> resultPaths();
         double synchronizeClock();
         void releaseSolverBindings();
         void verifyReconstructedInput();

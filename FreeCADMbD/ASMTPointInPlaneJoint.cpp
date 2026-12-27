@@ -51,6 +51,8 @@ void ASMTPointInPlaneJoint::storeOnLevel(std::ofstream& os, size_t level)
     storeOnLevelString(os, level + 1, "Name");
     storeOnLevelString(os, level + 2, name);
     ASMTItemIJ::storeOnLevel(os, level);
+    storeOnLevelString(os, level + 1, "offset");
+    storeOnLevelDouble(os, level + 2, offset);
 }
 
 void ASMTPointInPlaneJoint::storeOnTimeSeries(std::ofstream& os)

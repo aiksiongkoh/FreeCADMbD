@@ -90,6 +90,7 @@ void PlanarJoint::verifyFixedGeometry()
             << "'. Signed gap = " << gap * length << " m, required offset = " << offset * length
             << " m, normalized distance error = " << distanceError
             << ", normal alignment errors = (" << x << ", " << y
-            << "), tolerance = " << PositionAssemblyReport::tolerance << ".";
+            << "), tolerance = " << PositionAssemblyReport::tolerance
+            << ". Check the marker orientations and signed offset in metres. An omitted offset defaults to zero.";
     throw SimulationStoppingError(message.str());
 }

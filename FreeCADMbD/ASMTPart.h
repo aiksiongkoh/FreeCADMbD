@@ -40,10 +40,12 @@ namespace MbD {
         void storeOnLevelMassMarker(std::ofstream& os, size_t level) const;
         void storeOnTimeSeries(std::ofstream& os) override;
 
-        //std::shared_ptr<std::vector<std::shared_ptr<ASMTFeature>>> featureOrder;
         std::shared_ptr<std::vector<std::shared_ptr<PosVelAccData>>> partSeries;
         std::shared_ptr<ASMTPrincipalMassMarker> principalMassMarker = nullptr;
 
+    private:
+        // CAD definitions are preserved as text, indented relative to FeatureOrder.
+        std::vector<std::string> featureOrderLines;
     };
 }
 

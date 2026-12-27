@@ -84,9 +84,6 @@
 #include "Units.h"
 #include "EulerAngles.h"
 #include <set>
-#if __GNUC__ >= 8
-#include <filesystem>
-#endif
 namespace
 {
     // Keep floating-point tokens distinct from integer fields without adding
@@ -273,6 +270,72 @@ namespace
         return line == FreeCADMotionHeader || line == OndselSolverHeader || line == FreeCADMbDHeader;
     }
 
+    std::string trimmed(const std::string& line)
+    {
+        const auto first = line.find_first_not_of(" \t\r\n");
+        return first == std::string::npos ? "" : line.substr(first, line.find_last_not_of(" \t\r\n") - first + 1);
+    }
+
+    [[noreturn]] void unsupportedItem(const std::string& section, const std::vector<std::string>& lines)
+    {
+        const auto type = trimmed(lines.at(0));
+        std::string message = "Unsupported ASMT item '" + type + "' in " + section;
+        if (lines.size() >= 3 && trimmed(lines[1]) == "Name")
+            message += " named '" + trimmed(lines[2]) + "'";
+        if (type == "CurveCurveContact")
+            message += ". Migrate to IntermittentCurveCurveContact under GeneralConstraintSets. "
+                       "Specify InitiallyInContact and preserve coeffRestitution.";
+        throw MbD::SimulationStoppingError(message);
+    }
+
+    [[noreturn]] void ambiguousPath(const std::string& kind, const std::string& path)
+    {
+        throw std::invalid_argument("Ambiguous ASMT " + kind + " reference '" + path +
+            "'. Rename duplicate objects and update their references.");
+    }
+
+    template<class T>
+    void requireDistinctPaths(const std::vector<std::shared_ptr<T>>& items, const std::string& kind)
+    {
+        std::set<std::string> paths;
+        for (const auto& item : items) {
+            const auto path = item->fullName("");
+            if (!paths.insert(path).second) ambiguousPath(kind, path);
+        }
+    }
+
+    // Collections can also be built or renamed after parsing.
+    template<class T>
+    std::shared_ptr<T> uniqueAt(const std::vector<std::shared_ptr<T>>& items,
+                                const std::string& path, const std::string& kind)
+    {
+        std::shared_ptr<T> found;
+        for (const auto& item : items) {
+            if (item->fullName("") != path) continue;
+            if (found) ambiguousPath(kind, path);
+            found = item;
+        }
+        return found;
+    }
+
+    auto allMarkers(const MbD::ASMTAssembly& assembly)
+    {
+        auto markers = assembly.markerList();
+        for (const auto& part : *assembly.parts) {
+            const auto local = part->markerList();
+            markers->insert(markers->end(), local->begin(), local->end());
+            if (part->principalMassMarker) markers->push_back(part->principalMassMarker);
+        }
+        return markers;
+    }
+
+    std::string unknownSeriesTarget(const std::string& header, const std::string& path)
+    {
+        const auto type = header.substr(0, header.find_first_of(" \t"));
+        return "Unknown ASMT series target '" + path + "' in " + type +
+            ". Check the model path or regenerate the saved results.";
+    }
+
     // Validate the assembly text before the legacy readers consume it. Some
     // readers discard whitespace, and others use assertions: neither establishes
     // the file's nesting contract in both Debug and Release builds.
@@ -317,7 +380,7 @@ namespace
             bool part = false, series = false;
             size_t tableLevel = 0;
             bool table = false;
-            std::string valueField;
+            std::string valueField, section;
             for (size_t i = 0; i < lines.size(); ++i) {
                 const auto label = trimmed(lines[i]);
                 if (remaining) {
@@ -387,8 +450,17 @@ namespace
                     remaining = label == "RotationMatrix" ? 3 : 1;
                     valueField = label;
                 }
-                else fail(i, "unsupported field or item '" + label + "'");
+                else {
+                    auto reason = "unsupported field or item '" + label + "'";
+                    if (!section.empty()) reason += " in " + section;
+                    if (i + 2 < lines.size() && trimmed(lines[i + 1]) == "Name")
+                        reason += " named '" + trimmed(lines[i + 2]) + "'";
+                    fail(i, reason);
+                }
                 check(i, level, label);
+                if (level == 1 || (level == 2 && (label == "Joints" || label == "Motions" ||
+                    label == "Limits" || label == "GeneralConstraintSets")))
+                    section = label;
                 if (level == 2 && label == "Limits") {
                     if (limitsSeen || next == std::size(required) || required[next] != "GeneralConstraintSets")
                         fail(i, "unexpected Limits");
@@ -407,11 +479,6 @@ namespace
 
     private:
         const std::vector<std::string>& lines;
-        static std::string trimmed(const std::string& line)
-        {
-            const auto first = line.find_first_not_of(" \t\r\n");
-            return first == std::string::npos ? "" : line.substr(first, line.find_last_not_of(" \t\r\n") - first + 1);
-        }
         [[noreturn]] void fail(size_t index, const std::string& reason) const
         {
             // parseASMT receives the body after the file header and Assembly.
@@ -428,6 +495,24 @@ namespace
                 fail(index, label + ": expected " + std::to_string(level) + " leading tabs, found " + std::to_string(actual));
         }
     };
+
+    std::string positionFailureDetail(const MbD::PositionAssemblyAttempt& attempt)
+    {
+        const auto& report = attempt.report;
+        if (!report || !report->worst || !report->violations) return {};
+        const auto& row = report->equations.at(*report->worst);
+        std::ostringstream out;
+        out.imbue(std::locale::classic());
+        out << std::setprecision(17) << ". Largest normalized constraint error at '" << row.owner
+            << "' (" << row.residual.kind << ", equation " << row.slot + 1;
+        if (row.role == MbD::PositionRole::Removed) out << ", removed as redundant";
+        out << "). Residual = " << row.errorSI;
+        if (row.residual.unit == MbD::PositionUnit::Metre) out << " m";
+        if (row.residual.unit == MbD::PositionUnit::Radian) out << " rad";
+        out << ", normalized error = " << row.normalizedError
+            << ", tolerance = " << report->tolerance << ". Check marker placement and conflicting constraints.";
+        return out.str();
+    }
 
     double signum(double value)
     {
@@ -1007,7 +1092,13 @@ std::shared_ptr<ASMTAssembly> ASMTAssembly::assemblyFromFile(const std::string &
     auto assembly = ASMTAssembly::With();
     assembly->readStringNoSpacesOffTopEqualOrThrow(lines, "Assembly");
     assembly->setinFileName(fileName);
-    assembly->parseASMT(lines);
+    try {
+        assembly->parseASMT(lines);
+    } catch (const std::invalid_argument& error) {
+        throw std::invalid_argument(fileName + ": " + error.what());
+    } catch (const SimulationStoppingError& error) {
+        throw SimulationStoppingError(fileName + ": " + error.what());
+    }
     return assembly;
 }
 
@@ -1047,7 +1138,7 @@ std::vector<std::string> ASMTAssembly::linesFromFile(const std::string &fileName
                   << std::filesystem::absolute(fileName) << "\n";
         std::cout << "Current working directory: "
                   << std::filesystem::current_path() << "\n";
-        throw std::invalid_argument("File not found.");
+        throw std::invalid_argument("Cannot open ASMT input '" + fileName + "'.");
     }
     std::string line;
     std::vector<std::string> lines;
@@ -1058,10 +1149,14 @@ std::vector<std::string> ASMTAssembly::linesFromFile(const std::string &fileName
     }
     if (lines.empty() || !isASMTHeader(lines.front()))
     {
-        throw std::invalid_argument("Invalid ASMT file header.");
+        std::string message = fileName + ": Invalid ASMT file header at line 1. "
+            "Expected FreeCADMbD, OndselSolver or the freeCAD motion simulation header.";
+        if (!lines.empty() && lines.front().find("MotionSim Workbench") != std::string::npos)
+            message += " Convert the MotionSim Workbench model to ASMT before loading it.";
+        throw std::invalid_argument(message);
     }
     if (lines.size() < 2 || lines[1] != "Assembly")
-        throw std::invalid_argument("ASMT format error at line 2: expected unindented Assembly");
+        throw std::invalid_argument(fileName + ": ASMT format error at line 2: expected unindented Assembly");
     lines.erase(lines.begin());
     return lines;
 }
@@ -1143,9 +1238,12 @@ void ASMTAssembly::parseASMT(std::vector<std::string> &lines)
     readRefCurves(lines);
     readRefSurfaces(lines);
     readParts(lines);
+    requireDistinctPaths(*parts, "part");
+    requireDistinctPaths(*allMarkers(*this), "marker");
     readKinematicIJs(lines);
     readConstraintSets(lines);
     readForcesTorques(lines);
+    requireDistinctPaths(*forcesTorques, "force or torque");
     readConstantGravity(lines);
     readSimulationParameters(lines);
     readAnimationParameters(lines);
@@ -1193,18 +1291,22 @@ void ASMTAssembly::readKinematicIJs(std::vector<std::string> &lines)
     lines.erase(lines.begin(), it);
 }
 
-void ASMTAssembly::readKinematicIJ(std::vector<std::string> &)
+void ASMTAssembly::readKinematicIJ(std::vector<std::string> &lines)
 {
-    throw SimulationStoppingError("To be implemented.");
+    unsupportedItem("KinematicIJs", lines);
 }
 
 void ASMTAssembly::readConstraintSets(std::vector<std::string> &lines)
 {
     consumeHeader(lines, "\tConstraintSets");
     readJoints(lines);
+    requireDistinctPaths(*joints, "joint");
     readMotions(lines);
+    requireDistinctPaths(*motions, "motion");
     readLimits(lines);
+    requireDistinctPaths(*limits, "limit");
     readGeneralConstraintSets(lines);
+    requireDistinctPaths(*constraintSets, "general constraint");
 }
 
 void ASMTAssembly::readJoints(std::vector<std::string> &lines)
@@ -1310,7 +1412,7 @@ void ASMTAssembly::readJoints(std::vector<std::string> &lines)
         }
         else
         {
-            throw SimulationStoppingError("To be implemented.");
+            unsupportedItem("Joints", jointsLines);
         }
         jointsLines.erase(jointsLines.begin());
         joint->owner = this;
@@ -1351,7 +1453,7 @@ void ASMTAssembly::readMotions(std::vector<std::string> &lines)
         }
         else
         {
-            throw SimulationStoppingError("To be implemented.");
+            unsupportedItem("Motions", motionsLines);
         }
         motionsLines.erase(motionsLines.begin());
         motion->owner = this;
@@ -1385,7 +1487,7 @@ void ASMTAssembly::readLimits(std::vector<std::string> &lines)
         }
         else
         {
-            throw SimulationStoppingError("To be implemented.");
+            unsupportedItem("Limits", limitsLines);
         }
         limitsLines.erase(limitsLines.begin());
         limit->owner = this;
@@ -1410,7 +1512,7 @@ void ASMTAssembly::readGeneralConstraintSets(std::vector<std::string> &lines)
         else if (generalConstraintSetsLines.front() == "\t\t\tIntermittentCurveCurveContact")
             contact = ASMTIntermittentCurveCurveContact::With();
         else
-            throw SimulationStoppingError("Unsupported general constraint set: " + generalConstraintSetsLines.front());
+            unsupportedItem("GeneralConstraintSets", generalConstraintSetsLines);
         generalConstraintSetsLines.erase(generalConstraintSetsLines.begin());
         contact->owner = this;
         contact->parseASMT(generalConstraintSetsLines);
@@ -1438,7 +1540,7 @@ void ASMTAssembly::readForcesTorques(std::vector<std::string> &lines)
         }
         else
         {
-            throw SimulationStoppingError("To be implemented.");
+            unsupportedItem("ForceTorques", forcesTorquesLines);
         }
 
         forcesTorquesLines.erase(forcesTorquesLines.begin());
@@ -1473,53 +1575,97 @@ void ASMTAssembly::readAnimationParameters(std::vector<std::string> &lines)
     animationParameters->parseASMT(lines);
 }
 
+std::vector<std::string> ASMTAssembly::resultPaths()
+{
+    std::vector<std::string> paths{fullName("")};
+    auto append = [&](const std::string& kind, const auto& items) {
+        for (const auto& item : itemsByName(*items))
+            paths.push_back(kind + item->fullName(""));
+    };
+    append("part", parts);
+    append("joint", joints);
+    append("contact", constraintSets);
+    append("motion", motions);
+    append("force", forcesTorques);
+    return paths;
+}
+
 void ASMTAssembly::readSeries(std::vector<std::string> &lines)
 {
-    while (!lines.empty() && (lines[0].find("Series") != std::string::npos))
+    // The readers consume the rows and normalize input samples. Preserve the
+    // original labels, precision and order only after successful parsing.
+    importedResultLines.clear();
+    importedResultPaths.clear();
+    const bool hasHistory = !lines.empty() && lines.front() == "TimeSeries";
+    std::vector<std::string> original;
+    if (hasHistory) original = lines;
+    // Several header types (including AllowRotation) write the same motion data.
+    std::set<std::pair<std::string, std::string>> targets;
+    constexpr std::string_view suffix = "Series";
+    while (!lines.empty())
     {
-        if (lines[0].find("TimeSeries") != std::string::npos)
+        const auto& header = lines.front();
+        const auto pos = header.find(suffix);
+        if (pos == std::string::npos) break;
+        const auto end = pos + suffix.size();
+        const auto type = header.substr(0, end);
+        const auto path = readString(header.substr(end));
+        auto claim = [&](const std::string& kind) {
+            if (!targets.emplace(kind, path).second)
+                throw std::invalid_argument("Duplicate ASMT " + type + " target '" + path +
+                    "'. Keep only one result series per object.");
+        };
+        if (type == "TimeSeries")
         {
+            claim("Time");
             readTimeSeries(lines);
         }
-        else if (lines[0].find("AssemblySeries") != std::string::npos)
+        else if (type.ends_with("AssemblySeries"))
         {
+            claim("Assembly");
             readAssemblySeries(lines);
         }
-        else if (lines[0].find("PartSeries") != std::string::npos)
+        else if (type.ends_with("PartSeries"))
         {
+            claim("Part");
             readPartSeries(lines);
         }
-        else if (lines[0].find("ContactSeries") != std::string::npos)
+        else if (type.ends_with("ContactSeries"))
         {
-            const auto pos = lines[0].find("ContactSeries");
-            const auto seriesName = readString(lines[0].substr(pos + 13));
-            const auto it = std::find_if(constraintSets->begin(), constraintSets->end(), [&](const auto& item) {
-                return item->fullName("") == seriesName;
-            });
-            auto contact = it == constraintSets->end() ? nullptr : std::dynamic_pointer_cast<ASMTContact>(*it);
-            if (!contact) throw SimulationStoppingError("Unknown ASMT contact series: " + seriesName);
+            claim("Contact");
+            auto contact = std::dynamic_pointer_cast<ASMTContact>(uniqueAt(*constraintSets, path, "general constraint"));
+            if (!contact) throw SimulationStoppingError(unknownSeriesTarget(header, path));
             contact->readJointSeries(lines);
         }
-        else if (lines[0].find("JointSeries") != std::string::npos)
+        else if (type.ends_with("JointSeries"))
         {
+            claim("Joint");
             readJointSeries(lines);
         }
-        else if (lines[0].find("MotionSeries") != std::string::npos)
+        else if (type.ends_with("MotionSeries"))
         {
+            claim("Motion");
             readMotionSeries(lines);
         }
-        else if (lines[0].find("ForceTorqueSeries") != std::string::npos)
+        else if (type.ends_with("ForceTorqueSeries"))
         {
+            claim("ForceTorque");
             readForceTorqueSeries(lines);
         }
-        else if (lines[0].find("AllowRotationSeries") != std::string::npos)
+        else if (type.ends_with("AllowRotationSeries"))
         {
+            claim("Motion");
             readAllowRotationSeries(lines);
         }
         else
         {
-            throw SimulationStoppingError("To be implemented.");
+            unsupportedItem("TimeSeries", lines);
         }
+    }
+    if (hasHistory) {
+        original.resize(original.size() - lines.size());
+        importedResultPaths = resultPaths();
+        importedResultLines = std::move(original);
     }
 }
 
@@ -1667,11 +1813,9 @@ void ASMTAssembly::readPartSeries(std::vector<std::string> &lines)
     if (pos == std::string::npos) throw std::invalid_argument("Expected ASMT " + substr);
     str.erase(0, pos + substr.length());
     auto seriesName = readString(str);
-    auto it = std::find_if(parts->begin(), parts->end(), [&](const std::shared_ptr<ASMTPart> &prt)
-                           { return prt->fullName("") == seriesName; });
-    if (it == parts->end()) throw std::invalid_argument("Unknown ASMT series target: " + seriesName);
-    auto part = *it;
-    part->readPartSeries(lines);
+    auto target = uniqueAt(*parts, seriesName, "part");
+    if (!target) throw std::invalid_argument(unknownSeriesTarget(lines.front(), seriesName));
+    target->readPartSeries(lines);
 }
 
 void ASMTAssembly::readJointSeries(std::vector<std::string> &lines)
@@ -1684,11 +1828,9 @@ void ASMTAssembly::readJointSeries(std::vector<std::string> &lines)
     if (pos == std::string::npos) throw std::invalid_argument("Expected ASMT " + substr);
     str.erase(0, pos + substr.length());
     auto seriesName = readString(str);
-    auto it = std::find_if(joints->begin(), joints->end(), [&](const std::shared_ptr<ASMTJoint> &jt)
-                           { return jt->fullName("") == seriesName; });
-    if (it == joints->end()) throw std::invalid_argument("Unknown ASMT series target: " + seriesName);
-    auto joint = *it;
-    joint->readJointSeries(lines);
+    auto target = uniqueAt(*joints, seriesName, "joint");
+    if (!target) throw std::invalid_argument(unknownSeriesTarget(lines.front(), seriesName));
+    target->readJointSeries(lines);
 }
 
 void ASMTAssembly::readMotionSeriesMany(std::vector<std::string> &lines)
@@ -1710,11 +1852,9 @@ void ASMTAssembly::readMotionSeries(std::vector<std::string> &lines)
     if (pos == std::string::npos) throw std::invalid_argument("Expected ASMT " + substr);
     str.erase(0, pos + substr.length());
     auto seriesName = readString(str);
-    auto it = std::find_if(motions->begin(), motions->end(), [&](const std::shared_ptr<ASMTMotion> &jt)
-                           { return jt->fullName("") == seriesName; });
-    if (it == motions->end()) throw std::invalid_argument("Unknown ASMT series target: " + seriesName);
-    auto motion = *it;
-    motion->readMotionSeries(lines);
+    auto target = uniqueAt(*motions, seriesName, "motion");
+    if (!target) throw std::invalid_argument(unknownSeriesTarget(lines.front(), seriesName));
+    target->readMotionSeries(lines);
 }
 
 void ASMTAssembly::readForceTorqueSeries(std::vector<std::string> &lines)
@@ -1727,11 +1867,9 @@ void ASMTAssembly::readForceTorqueSeries(std::vector<std::string> &lines)
     if (pos == std::string::npos) throw std::invalid_argument("Expected ASMT " + substr);
     str.erase(0, pos + substr.length());
     auto seriesName = readString(str);
-    auto it = std::find_if(forcesTorques->begin(), forcesTorques->end(), [&](const std::shared_ptr<ASMTForceTorque> &jt)
-                           { return jt->fullName("") == seriesName; });
-    if (it == forcesTorques->end()) throw std::invalid_argument("Unknown ASMT series target: " + seriesName);
-    auto forcesTorque = *it;
-    forcesTorque->readForceTorqueSeries(lines);
+    auto target = uniqueAt(*forcesTorques, seriesName, "force or torque");
+    if (!target) throw std::invalid_argument(unknownSeriesTarget(lines.front(), seriesName));
+    target->readForceTorqueSeries(lines);
 }
 
 void ASMTAssembly::readAllowRotationSeries(std::vector<std::string> &lines)
@@ -1744,11 +1882,9 @@ void ASMTAssembly::readAllowRotationSeries(std::vector<std::string> &lines)
     if (pos == std::string::npos) throw std::invalid_argument("Expected ASMT " + substr);
     str.erase(0, pos + substr.length());
     auto seriesName = readString(str);
-    auto it = std::find_if(motions->begin(), motions->end(), [&](const std::shared_ptr<ASMTMotion> &jt)
-                           { return jt->fullName("") == seriesName; });
-    if (it == motions->end()) throw std::invalid_argument("Unknown ASMT series target: " + seriesName);
-    auto motion = *it;
-    motion->readAllowRotationSeries(lines);
+    auto target = uniqueAt(*motions, seriesName, "motion");
+    if (!target) throw std::invalid_argument(unknownSeriesTarget(lines.front(), seriesName));
+    target->readAllowRotationSeries(lines);
 }
 
 void ASMTAssembly::runDraggingLog(const std::string &fileName)
@@ -2070,6 +2206,10 @@ void ASMTAssembly::clearSimulationResults()
 {
     const auto connectors = connectorList();
     ASMTSpatialContainer::clearSimulationResults();
+    // Do not re-export stale history after a clear or a failed rerun. Keep
+    // itimes and dataSeriesIn available for the solver's reference checks.
+    importedResultLines.clear();
+    importedResultPaths.clear();
     times->clear();
     for (const auto& part : *parts)
         part->clearSimulationResults();
@@ -2125,6 +2265,7 @@ void ASMTAssembly::runWithPositionRetry(ScheduledAnalysis analysis, ScalingMode 
         message += ")";
         if (std::string(error.what()) != reason(attempts.back().outcome))
             message += std::string(". ") + error.what();
+        message += positionFailureDetail(attempts.back());
         throw SimulationStoppingError(message);
     }
 }
@@ -2238,61 +2379,33 @@ std::shared_ptr<ASMTSpatialContainer> ASMTAssembly::spatialContainerAt(std::shar
 {
     if ((self->fullName("")) == longname)
         return self;
-    auto it = std::find_if(parts->begin(), parts->end(), [&](const std::shared_ptr<ASMTPart> &prt)
-                           { return prt->fullName("") == longname; });
-    auto part = *it;
-    return part;
+    return partNamed(longname);
 }
 
 std::shared_ptr<ASMTPart> ASMTAssembly::partAt(const std::string &longname) const
 {
-    for (auto part : *parts)
-    {
-        if (part->fullName("") == longname)
-        {
-            return part;
-        }
-    }
-    return nullptr;
+    return uniqueAt(*parts, longname, "part");
 }
 
 std::shared_ptr<ASMTMarker> ASMTAssembly::markerAt(std::string &longname) const
 {
-    const auto assemblyMarkers = markerList();
-    for (auto marker : *assemblyMarkers)
-        if (marker->fullName("") == longname) return marker;
-    for (auto part : *parts)
-    {
-        const auto partMarkers = part->markerList();
-        for (auto marker : *partMarkers)
-            if (marker->fullName("") == longname) return marker;
-        if (part->principalMassMarker->fullName("") == longname)
-            return part->principalMassMarker;
-    }
-    return nullptr;
+    return uniqueAt(*allMarkers(*this), longname, "marker");
 }
 std::shared_ptr<ASMTJoint> ASMTAssembly::jointAt(std::string &longname) const
 {
-    auto it = std::find_if(joints->begin(), joints->end(), [&](const std::shared_ptr<ASMTJoint> &jt)
-                           { return jt->fullName("") == longname; });
-    auto joint = *it;
-    return joint;
+    return uniqueAt(*joints, longname, "joint");
 }
 
 std::shared_ptr<ASMTMotion> ASMTAssembly::motionAt(std::string &longname) const
 {
-    auto it = std::find_if(motions->begin(), motions->end(), [&](const std::shared_ptr<ASMTMotion> &mt)
-                           { return mt->fullName("") == longname; });
-    auto motion = *it;
-    return motion;
+    if (auto item = uniqueAt(*motions, longname, "motion")) return item;
+    throw std::invalid_argument("Unknown ASMT motion '" + longname + "'.");
 }
 
 std::shared_ptr<ASMTForceTorque> ASMTAssembly::forceTorqueAt(std::string &longname) const
 {
-    auto it = std::find_if(forcesTorques->begin(), forcesTorques->end(), [&](const std::shared_ptr<ASMTForceTorque> &mt)
-                           { return mt->fullName("") == longname; });
-    auto forceTorque = *it;
-    return forceTorque;
+    if (auto item = uniqueAt(*forcesTorques, longname, "force or torque")) return item;
+    throw std::invalid_argument("Unknown ASMT force or torque '" + longname + "'.");
 }
 
 FColDsptr ASMTAssembly::rOcmO()
@@ -2537,20 +2650,23 @@ void ASMTAssembly::setAnimationParameters(std::shared_ptr<ASMTAnimationParameter
 
 std::shared_ptr<ASMTPart> ASMTAssembly::partNamed(std::string partName) const
 {
-    auto it = std::find_if(parts->begin(), parts->end(), [&](const std::shared_ptr<ASMTPart> &prt)
-                           { return prt->fullName("") == partName; });
-    auto part = *it;
-    return part;
+    if (auto part = partAt(partName)) return part;
+    throw std::invalid_argument("Unknown ASMT part '" + partName + "'.");
 }
 
 std::shared_ptr<ASMTPart> ASMTAssembly::partPartialNamed(std::string partialName) const
 {
-    auto it = std::find_if(parts->begin(), parts->end(), [&](const std::shared_ptr<ASMTPart> &prt)
-                           {
-        auto fullName = prt->fullName("");
-        return fullName.find(partialName) != std::string::npos; });
-    auto part = *it;
-    return part;
+    std::shared_ptr<ASMTPart> found;
+    for (const auto& part : *parts) {
+        const auto path = part->fullName("");
+        if (path.find(partialName) == std::string::npos) continue;
+        if (found)
+            throw std::invalid_argument("Ambiguous ASMT partial part reference '" + partialName +
+                "' matches '" + found->fullName("") + "' and '" + path + "'. Use a unique path.");
+        found = part;
+    }
+    if (!found) throw std::invalid_argument("No ASMT part matches '" + partialName + "'.");
+    return found;
 }
 
 void ASMTAssembly::storeOnLevelNotes(std::ofstream &os, size_t level)
@@ -2582,6 +2698,11 @@ void ASMTAssembly::storeOnLevelConstraintSets(std::ofstream &os, size_t level)
     storeOnLevelString(os, level, "ConstraintSets");
     storeOnLevelJoints(os, level + 1);
     storeOnLevelMotions(os, level + 1);
+    if (!limits->empty()) {
+        storeOnLevelString(os, level + 1, "Limits");
+        for (const auto& limit : itemsByName(*limits))
+            limit->storeOnLevel(os, level + 2);
+    }
     storeOnLevelGeneralConstraintSets(os, level + 1);
 }
 
@@ -2621,8 +2742,14 @@ void ASMTAssembly::storeOnLevelGeneralConstraintSets(std::ofstream &os, size_t l
 
 void ASMTAssembly::storeOnTimeSeries(std::ofstream &os)
 {
-    if (times->empty())
+    if (times->empty()) {
+        if (lastSimulationState == SimulationState::NotStarted && !itimes->empty() &&
+            !importedResultLines.empty() && importedResultPaths == resultPaths()) {
+            for (const auto& line : importedResultLines)
+                os << line << '\n';
+        }
         return;
+    }
     os << "TimeSeries" << std::endl;
     os << "Number\tInput\t";
     auto n = times->size();

@@ -8,7 +8,6 @@
 
 #include "ASMTAllowRotation.h"
 #include "ASMTAssembly.h"
-#include "ASMTJoint.h"
 #include "AllowZRotation.h"
 
 using namespace MbD;
@@ -39,17 +38,7 @@ void ASMTAllowRotation::readMotionJoint(std::vector<std::string> &lines)
 
 void ASMTAllowRotation::initMarkers()
 {
-    if (motionJoint == "")
-    {
-        assert(markerI->name != "");
-        assert(markerJ->name != "");
-    }
-    else
-    {
-        auto jt = root()->jointAt(motionJoint);
-        markerI = jt->markerI;
-        markerJ = jt->markerJ;
-    }
+    resolveMotionMarkers(motionJoint);
 }
 
 std::shared_ptr<ConstraintSet> ASMTAllowRotation::mbdClassNew()

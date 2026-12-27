@@ -97,6 +97,30 @@ calculation within 3.1 × 10⁻¹¹ m/s² in both scaling modes. The tests use
 legacy position and moment checkpoints. Both cams stayed loaded at the
 sampled times. These runs do not establish lift-off or impact behavior.
 
+## Diagnosing a model that stops
+
+- For an unsupported item, check its section and type against the converted
+  examples above. A legacy contact needs a change of section and contact
+  settings as well as a new type name.
+- For an unresolved reference, check the full path from the assembly down
+  to the named joint or marker. If the error names a result series, check
+  whether the target was renamed or deleted after the results were saved.
+  Regenerate stale results from the corrected model.
+- For an ambiguous reference, check for duplicate full paths within the
+  reported object type. Two parts can each have a marker called `Marker1`.
+  Two markers on the same part cannot share that name, even on different
+  reference points. The principal mass marker also counts. Rename one
+  object and update its references. Keep only one saved result series
+  per target, even if the series headers have different type prefixes.
+- For a fixed planar joint, check the marker orientations and the signed
+  offset in metres. An omitted offset means zero.
+- When position assembly fails and the final report has violations, start
+  with the equation with the largest normalized error. Compare the normalized
+  error with the reported tolerance. The residual uses metres, radians or
+  dimensionless units according to the equation. A constraint removed as
+  redundant still has to agree with the solution. Check the other constraints
+  on the same bodies before deciding which input to correct.
+
 ## Evidence and repeatable checks
 
 Windows Release reruns used scheduled dynamics, automatic scaling, position

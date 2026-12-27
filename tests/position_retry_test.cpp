@@ -336,7 +336,16 @@ TEST(PositionRetry, RejectsBothInvalidCandidatesAndRetiresTheGraph)
         EXPECT_GT(attempt.report->violations, 0u);
     }
     EXPECT_FALSE(a->positionAttempts().back().retryable());
-    EXPECT_NE(a->simulationErrorMessage().find("safeguarded"), std::string::npos);
+    const auto& report = *a->positionAttempts().back().report;
+    ASSERT_TRUE(report.worst);
+    const auto& worst = report.equations.at(*report.worst);
+    const auto message = a->simulationErrorMessage();
+    EXPECT_NE(message.find("safeguarded"), std::string::npos);
+    EXPECT_NE(message.find(worst.owner), std::string::npos);
+    EXPECT_NE(message.find(worst.residual.kind), std::string::npos);
+    EXPECT_NE(message.find("equation " + std::to_string(worst.slot + 1)), std::string::npos);
+    EXPECT_NE(message.find("normalized error"), std::string::npos);
+    EXPECT_NE(message.find("tolerance"), std::string::npos);
     EXPECT_EQ(a->inputs, 1u);
     EXPECT_EQ(a->comparisons, 1u);
     EXPECT_EQ(a->solved, 0u);

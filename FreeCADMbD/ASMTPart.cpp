@@ -7,7 +7,7 @@
  ***************************************************************************/
 #include <fstream>
 
-#include <algorithm>
+#include <stdexcept>
 #include <sstream>
 #include "ASMTPart.h"
 #include "ASMTPrincipalMassMarker.h"
@@ -73,24 +73,18 @@ void ASMTPart::parseASMT(std::vector<std::string> &lines)
 
 void ASMTPart::readFeatureOrder(std::vector<std::string> &lines)
 {
+    const auto depth = lines.at(0).find_first_not_of('\t');
     readStringNoSpacesOffTopEqualOrThrow(lines, "FeatureOrder");
-    // featureOrder = std::make_shared<std::vector<std::shared_ptr<ASMTRefPoint>>>();
-    auto it = std::find_if(lines.begin(), lines.end(), [](const std::string &s)
-                           { return s.find("PrincipalMassMarker") != std::string::npos; });
-    // std::vector<std::string> featureOrderLines(lines.begin(), it);
-    // while (!featureOrderLines.empty()) {
-    //     if (featureOrderLines[0] == (leadingTabs + "\tExtrusion")) {
-    //         featureOrderLines.erase(featureOrderLines.begin());
-    //         auto extrusion = ASMTExtrusion::With();
-    //         extrusion->owner = this;
-    //         extrusion->parseASMT(featureOrderLines);
-    //         featureOrder->push_back(extrusion);
-    //     }
-    //     else {
-    //         throw SimulationStoppingError("To be implemented.");
-    //     }
-    // }
-    lines.erase(lines.begin(), it);
+    const std::string childIndent(depth + 1, '\t');
+    auto end = lines.begin();
+    featureOrderLines.clear();
+    while (end != lines.end() && end->starts_with(childIndent)) {
+        featureOrderLines.push_back(end->substr(depth));
+        ++end;
+    }
+    if (end == lines.end() || *end != std::string(depth, '\t') + "PrincipalMassMarker")
+        throw std::invalid_argument("Expected PrincipalMassMarker after FeatureOrder in '" + fullName("") + "'.");
+    lines.erase(lines.begin(), end);
 }
 
 void ASMTPart::readPrincipalMassMarker(std::vector<std::string> &lines)
@@ -339,6 +333,10 @@ void ASMTPart::storeOnLevel(std::ofstream &os, size_t level)
     storeOnLevelVelocity(os, level + 1);
     storeOnLevelOmega(os, level + 1);
     storeOnLevelString(os, level + 1, "FeatureOrder");
+    for (const auto& line : featureOrderLines) {
+        storeOnLevelTabs(os, level + 1);
+        os << line << '\n';
+    }
     storeOnLevelMassMarker(os, level + 1);
     storeOnLevelRefPoints(os, level + 1);
     storeOnLevelRefCurves(os, level + 1);

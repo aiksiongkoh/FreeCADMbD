@@ -170,7 +170,8 @@ void ASMTSpatialContainer::readRefSurfaces(std::vector<std::string> &lines)
 
 void ASMTSpatialContainer::readRefSurface(std::vector<std::string> &)
 {
-    throw SimulationStoppingError("To be implemented.");
+    throw SimulationStoppingError("Unsupported ASMT RefSurface in '" + fullName("") +
+        "'. Surface geometry cannot be loaded from RefSurfaces.");
 }
 
 void ASMTSpatialContainer::readXs(std::vector<std::string> &lines)

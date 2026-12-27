@@ -8,7 +8,6 @@
 
 #include "ASMTLimit.h"
 #include "ASMTAssembly.h"
-#include "ASMTJoint.h"
 #include "SymbolicParser.h"
 #include "BasicUserFunction.h"
 #include "Constant.h"
@@ -18,19 +17,14 @@ using namespace MbD;
 
 void ASMTLimit::initMarkers()
 {
-    if (motionJoint == "") {
-        assert(markerI->name != "");
-        assert(markerJ->name != "");
-    }
-    else {
-        auto jt = root()->jointAt(motionJoint);
-        markerI = jt->markerI;
-        markerJ = jt->markerJ;
-    }
+    resolveMotionMarkers(motionJoint);
 }
 
 void ASMTLimit::storeOnLevel(std::ofstream& os, size_t level)
 {
+    if (!markerI || !markerJ)
+        initMarkers();
+    storeOnLevelName(os, level + 1);
     ASMTItemIJ::storeOnLevel(os, level);
     storeOnLevelString(os, level + 1, "MotionJoint");
     storeOnLevelString(os, level + 2, motionJoint);

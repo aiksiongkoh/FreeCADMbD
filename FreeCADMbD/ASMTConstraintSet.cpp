@@ -6,8 +6,10 @@
  *   See LICENSE file for details about copyright.                         *
  ***************************************************************************/
 
+#include <stdexcept>
 #include "ASMTConstraintSet.h"
 #include "ASMTAssembly.h"
+#include "ASMTJoint.h"
 #include "ASMTMarker.h"
 #include "FullMatrix.h"
 #include "EndFrameq.h"
@@ -23,6 +25,21 @@ std::shared_ptr<ASMTConstraintSet> ASMTConstraintSet::With()
     auto inst = std::make_shared<ASMTConstraintSet>();
     inst->initialize();
     return inst;
+}
+
+void ASMTConstraintSet::resolveMotionMarkers(std::string& jointPath)
+{
+    if (!jointPath.empty()) {
+        const auto joint = root()->jointAt(jointPath);
+        if (!joint)
+            throw std::invalid_argument("Unresolved MotionJoint reference '" + jointPath + "' in '" +
+                fullName("") + "'. Check the full joint path under Joints.");
+        markerI = joint->markerI;
+        markerJ = joint->markerJ;
+    }
+    if (!markerI || !markerJ)
+        throw std::invalid_argument("Missing marker pair in '" + fullName("") +
+            "'. Specify both MarkerI and MarkerJ or a valid MotionJoint.");
 }
 
 void ASMTConstraintSet::createMbD()

@@ -85,8 +85,8 @@ std::enable_shared_from_this<ASMTItem>
       |  |- MbD::ASMTRefPoint
       |  `- MbD::ASMTRefSurface
       `- MbD::ASMTSpatialContainer (velocity3D, omega3D, acceleration3D, alpha3D, refPoints, refCurves, refSurfaces, vxs, vys, vzs, omexs, omeys, omezs, axs, ays, azs, alpxs, alpys, alpzs, invxs, invys, invzs, inomexs, inomeys, inomezs, inaxs, inays, inazs, inalpxs, inalpys, inalpzs, inputState, initiallyAssembledState)
-         |- MbD::ASMTAssembly (inFileName, outFileName, notes, parts, kinematicIJs, constraintSets, joints, motions, limits, forcesTorques, constantGravity, simulationParameters, animationParameters, itimes, times, asmtTime, mbdSystem, mbdynItem, assemblyInput, assemblyInitial, attempts, lastSimulationState, lastSimulationError)
-         `- MbD::ASMTPart (partSeries, principalMassMarker)
+         |- MbD::ASMTAssembly (inFileName, outFileName, notes, parts, kinematicIJs, constraintSets, joints, motions, limits, forcesTorques, constantGravity, simulationParameters, animationParameters, itimes, times, asmtTime, mbdSystem, mbdynItem, importedResultLines, importedResultPaths, assemblyInput, assemblyInitial, attempts, lastSimulationState, lastSimulationError)
+         `- MbD::ASMTPart (partSeries, principalMassMarker, featureOrderLines)
 
 std::enable_shared_from_this<Item>
 `- MbD::Item (name, owner)

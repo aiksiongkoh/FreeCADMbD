@@ -61,7 +61,8 @@ std::shared_ptr<ASMTMarker> readMarkerReference(ASMTItemIJ& item, std::vector<st
     auto path = item.readStringNoSpacesOffTop(lines);
     auto marker = item.root()->markerAt(path);
     if (!marker)
-        throw std::invalid_argument("Unresolved " + field + " reference '" + path + "' in '" + item.name + "'.");
+        throw std::invalid_argument("Unresolved " + field + " reference '" + path + "' in '" +
+            item.fullName("") + "'. Check the assembly, part and marker names in the path.");
     return marker;
 }
 }

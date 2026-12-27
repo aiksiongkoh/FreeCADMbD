@@ -9,7 +9,6 @@
 
 #include "ASMTMotion.h"
 #include "ASMTAssembly.h"
-#include "ASMTJoint.h"
 #include "SimulationStoppingError.h"
 #include "PrescribedMotion.h"
 
@@ -108,15 +107,7 @@ void ASMTMotion::readAllowRotationSeries(std::vector<std::string>& lines)
 
 void ASMTMotion::initMarkers()
 {
-    if (motionJoint == "") {
-        assert(markerI->name != "");
-        assert(markerJ->name != "");
-    }
-    else {
-        auto jt = root()->jointAt(motionJoint);
-        markerI = jt->markerI;
-        markerJ = jt->markerJ;
-    }
+    resolveMotionMarkers(motionJoint);
 }
 
 void ASMTMotion::storeOnLevel(std::ofstream&, size_t)

@@ -452,6 +452,7 @@ TEST_P(FixedToFixedPlanar, RejectsMissingOffsetAndEachMisalignedAxisBeforeSolvin
         EXPECT_NE(message.find("Mate:26"), std::string::npos);
         EXPECT_NE(message.find("required offset"), std::string::npos);
         EXPECT_NE(message.find("normal alignment"), std::string::npos);
+        EXPECT_NE(message.find("omitted offset defaults to zero"), std::string::npos);
         ASSERT_EQ(assembly->positionAttempts().size(), 1u);
         const auto& attempt = assembly->positionAttempts().front();
         EXPECT_EQ(attempt.outcome, PositionAssemblyAttempt::Outcome::NotStarted);
