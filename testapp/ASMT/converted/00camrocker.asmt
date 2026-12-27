@@ -1,0 +1,664 @@
+freeCAD: 3D CAD with Motion Simulation  by  askoh.com
+Assembly
+	Notes
+		(Text string: '' runs: (Core.RunArray runs: #() values: #()))
+	Name
+		Assembly1
+	Position3D
+		0.0 	0.0 	0.0
+	RotationMatrix
+		1.0 	0.0 	0.0
+		0.0 	1.0 	0.0
+		0.0 	0.0 	1.0
+	Velocity3D
+		0.0 	0.0 	0.0
+	Omega3D
+		0.0 	0.0 	0.0
+	RefPoints
+		RefPoint
+			Position3D
+				0.0 	0.0 	0.0
+			RotationMatrix
+				1.0 	0.0 	0.0
+				0.0 	1.0 	0.0
+				0.0 	0.0 	1.0
+			Markers
+				Marker
+					Name
+						CamPivot
+					Position3D
+						0.0 	0.0 	0.0
+					RotationMatrix
+						1.0 	0.0 	0.0
+						0.0 	1.0 	0.0
+						0.0 	0.0 	1.0
+		RefPoint
+			Position3D
+				0.0 	0.0 	0.0
+			RotationMatrix
+				1.0 	0.0 	0.0
+				0.0 	1.0 	0.0
+				0.0 	0.0 	1.0
+			Markers
+				Marker
+					Name
+						FollowerGuide
+					Position3D
+						0.0 	1.0 	0.0
+					RotationMatrix
+						1.0 	0.0 	0.0
+						0.0 	2.2204460492503e-16	-1.0
+						0.0 	1.0 	2.2204460492503e-16
+		RefPoint
+			Position3D
+				0.0 	0.0 	0.0
+			RotationMatrix
+				1.0 	0.0 	0.0
+				0.0 	1.0 	0.0
+				0.0 	0.0 	1.0
+			Markers
+				Marker
+					Name
+						PlungerGuide
+					Position3D
+						0.93627463183346 	1.0033110016545 	-0.05
+					RotationMatrix
+						1.0 	0.0 	0.0
+						0.0 	2.2204460492503e-16	-1.0
+						0.0 	1.0 	2.2204460492503e-16
+		RefPoint
+			Position3D
+				0.0 	0.0 	0.0
+			RotationMatrix
+				1.0 	0.0 	0.0
+				0.0 	1.0 	0.0
+				0.0 	0.0 	1.0
+			Markers
+				Marker
+					Name
+						RockerPivot
+					Position3D
+						0.46031640610428 	0.87370735333385 	0.0
+					RotationMatrix
+						1.0 	0.0 	0.0
+						0.0 	1.0 	0.0
+						0.0 	0.0 	1.0
+	RefCurves
+	RefSurfaces
+	Parts
+		Part
+			Name
+				Cam
+			Position3D
+				0.27061064461131 	-0.23960598744954 	-0.1
+			RotationMatrix
+				1.0 	1.1102230246252e-16	1.1102230246252e-16
+				-1.1102230246252e-16	1.0 	-1.1102230246252e-16
+				-1.1102230246252e-16	1.1102230246252e-16	1.0
+			Velocity3D
+				1.5054888198552 	1.7002968261882 	-1.9040747058733e-17
+			Omega3D
+				3.4878684980086e-16	-3.4878684980086e-16	6.2831853071796
+			FeatureOrder
+				Extrusion
+					zStart
+						0.0
+					zEnd
+						0.1
+					Sketch
+						Name
+							Sketch1
+						Position3D
+							0.0 	0.0 	0.0
+						RotationMatrix
+							1.0 	0.0 	0.0
+							0.0 	1.0 	0.0
+							0.0 	0.0 	1.0
+						Graphics
+							Polyline
+								Position2D
+									-0.23001399333607 	0.17871101053669
+								Angle
+									0.0
+								Vertices
+								Number	1	2	3	4	5	6	7	8	9	10	11	12	13	14
+								x	0.0 	0.078444643277093 	0.13162185717846 	0.14938325897306 	0.14414379352174 	0.10217495680176 	0.033896656917594 	-0.020803421295784 	-0.083245971072198 	-0.10477747255792 	-0.10712822497053 	-0.092210480462875 	-0.056801587775266 	0.0
+								y	0.0 	0.035352023960837 	0.093782260360229 	0.14856550173472 	0.20561125441651 	0.25103739614623 	0.26462943643182 	0.24111690124818 	0.18867923292151 	0.13310134731258 	0.076886786806243 	0.031545611921107 	1.8273970508986e-4	0.0
+			PrincipalMassMarker
+				Name
+					MassMarker
+				Position3D
+					-0.21481512760136 	0.30919521929731 	0.05
+				RotationMatrix
+					0.68092561187761 	-0.73235258659276 	0.0
+					0.73235258659276 	0.68092561187761 	0.0
+					0.0 	0.0 	1.0
+				Mass
+					0.045901837098519
+				MomentOfInertias
+					1.7018936246469e-4	2.5710854574224e-4	3.5079484637606e-4
+				Density
+					10.0
+			RefPoints
+				RefPoint
+					Position3D
+						-0.23001399333607 	0.17871101053669 	0.1
+					RotationMatrix
+						1.0 	-5.5511151231258e-17	1.1102230246252e-16
+						-5.5511151231258e-17	1.0 	-1.1102230246252e-16
+						1.1102230246252e-16	-1.1102230246252e-16	1.0
+					Markers
+						Marker
+							Name
+								Marker1
+							Position3D
+								-0.040596651275237 	0.060894976912855 	-8.6578806764084e-18
+							RotationMatrix
+								1.0 	-1.1102230246252e-16	2.2204460492503e-16
+								-1.1102230246252e-16	1.0 	-2.2204460492503e-16
+								2.2204460492503e-16	-2.2204460492503e-16	1.0
+			RefCurves
+				RefCurve
+					Position3D
+						-0.23001399333607 	0.17871101053669 	0.1
+					RotationMatrix
+						1.0 	-1.2325951644078e-32	2.4651903288157e-32
+						-1.2325951644078e-32	1.0 	0.0
+						3.6977854932235e-32	0.0 	1.0
+					GeneralSpline
+						Order
+							5
+						DataPoints
+						Number	1	2	3	4	5	6	7	8	9	10	11	12	13	14
+						s	-1.0 	-0.84615384615385 	-0.69230769230769 	-0.53846153846154 	-0.38461538461538 	-0.23076923076923 	-0.076923076923077 	0.076923076923077 	0.23076923076923 	0.38461538461538 	0.53846153846154 	0.69230769230769 	0.84615384615385 	1.0
+						x	0.0 	0.078444643277093 	0.13162185717846 	0.14938325897306 	0.14414379352174 	0.10217495680176 	0.033896656917594 	-0.020803421295784 	-0.083245971072198 	-0.10477747255792 	-0.10712822497053 	-0.092210480462875 	-0.056801587775266 	0.0
+						y	0.0 	0.035352023960837 	0.093782260360229 	0.14856550173472 	0.20561125441651 	0.25103739614623 	0.26462943643182 	0.24111690124818 	0.18867923292151 	0.13310134731258 	0.076886786806243 	0.031545611921107 	1.8273970508986e-4	0.0
+						z	0.0 	0.0 	0.0 	0.0 	0.0 	0.0 	0.0 	0.0 	0.0 	0.0 	0.0 	0.0 	0.0 	0.0
+					CurveMarkers
+						CurveMarker
+							Name
+								Marker2
+							s
+								0.034326981082448
+			RefSurfaces
+		Part
+			Name
+				Follower1
+			Position3D
+				4.439250309477e-4	0.25043536979281 	-0.1
+			RotationMatrix
+				1.0 	2.0252896582029e-16	-4.3140830754274e-32
+				-2.0252896582029e-16	1.0 	-1.7716460853578e-16
+				2.4651903288157e-32	1.7716460853578e-16	1.0
+			Velocity3D
+				-1.3965845689389e-21	0.937435861636 	3.1241271362154e-33
+			Omega3D
+				1.1362986671885e-32	-9.6010260517537e-32	8.8817841970012e-16
+			FeatureOrder
+				Extrusion
+					zStart
+						0.0
+					zEnd
+						0.1
+					Sketch
+						Name
+							Sketch1
+						Position3D
+							0.0 	0.0 	0.0
+						RotationMatrix
+							1.0 	0.0 	0.0
+							0.0 	1.0 	0.0
+							0.0 	0.0 	1.0
+						Graphics
+							Ellipse
+								Position2D
+									-4.4392503094753e-4	-1.5724144360463e-6
+								Angle
+									0.0
+								xRadius
+									0.069720491419535
+								yRadius
+									0.069720491419535
+			PrincipalMassMarker
+				Name
+					MassMarker
+				Position3D
+					-4.4392503094755e-4	-1.5724144360628e-6	0.05
+				RotationMatrix
+					-1.9515639104739e-17	1.0 	2.5587171270658e-17
+					-1.0 	-1.9515639104739e-17	-3.9031278209478e-17
+					-3.9031278209478e-17	-2.5587171270658e-17	1.0
+				Mass
+					0.014881630826698
+				MomentOfInertias
+					3.0027191368188e-5	3.0027191368188e-5	3.5251664691881e-5
+				Density
+					10.0
+			RefPoints
+				RefPoint
+					Position3D
+						-4.4392503094753e-4	-1.5724144360463e-6	0.1
+					RotationMatrix
+						1.0 	0.0 	0.0
+						0.0 	1.0 	0.0
+						0.0 	0.0 	1.0
+					Markers
+						Marker
+							Name
+								Marker2
+							Position3D
+								0.0 	0.0 	0.0
+							RotationMatrix
+								1.0 	4.3674447957083e-48	1.7392037480592e-32
+								4.3674447957083e-48	1.0 	0.0
+								1.7392037480592e-32	0.0 	1.0
+			RefCurves
+				RefCurve
+					Position3D
+						-4.4392503094753e-4	-1.5724144360463e-6	0.1
+					RotationMatrix
+						1.0 	2.4505656033726e-321	0.0
+						2.4505656033726e-321	1.0 	0.0
+						0.0 	0.0 	1.0
+					GeneralSpline
+						Order
+							5
+						DataPoints
+						Number	1	2	3	4	5	6	7	8	9	10	11	12	13	14	15	16	17
+						s	-1.0 	-0.875 	-0.75 	-0.625 	-0.5 	-0.375 	-0.25 	-0.125 	0.0 	0.125 	0.25 	0.375 	0.5 	0.625 	0.75 	0.875 	1.0
+						x	0.069720491419535 	0.064413335019137 	0.049299832270411 	0.026680876962608 	4.269007839199e-18	-0.026680876962608 	-0.049299832270411 	-0.064413335019137 	-0.069720491419535 	-0.064413335019137 	-0.049299832270411 	-0.026680876962608 	-1.2807023517597e-17	0.026680876962608 	0.049299832270411 	0.064413335019137 	0.069720491419535
+						y	0.0 	0.026680876962608 	0.049299832270411 	0.064413335019137 	0.069720491419535 	0.064413335019137 	0.049299832270411 	0.026680876962608 	8.5380156783981e-18	-0.026680876962608 	-0.049299832270411 	-0.064413335019137 	-0.069720491419535 	-0.064413335019137 	-0.049299832270411 	-0.026680876962608 	0.0
+						z	0.0 	0.0 	0.0 	0.0 	0.0 	0.0 	0.0 	0.0 	0.0 	0.0 	0.0 	0.0 	0.0 	0.0 	0.0 	0.0 	0.0
+					CurveMarkers
+						CurveMarker
+							Name
+								Marker1
+							s
+								0.67102545765324
+			RefSurfaces
+		Part
+			Name
+				Follower2
+			Position3D
+				-0.1561773151355 	0.18018934318448 	-0.1
+			RotationMatrix
+				1.0 	0.0 	0.0
+				0.0 	1.0 	-1.1102230246252e-16
+				0.0 	1.1102230246252e-16	1.0
+			Velocity3D
+				0.0 	0.937435861636 	0.0
+			Omega3D
+				0.0 	0.0 	0.0
+			FeatureOrder
+				Extrusion
+					zStart
+						0.0
+					zEnd
+						0.1
+					Sketch
+						Name
+							Sketch1
+						Position3D
+							0.0 	0.0 	0.0
+						RotationMatrix
+							1.0 	0.0 	0.0
+							0.0 	1.0 	0.0
+							0.0 	0.0 	1.0
+						Graphics
+							Rectangle
+								Position2D
+									0.1261773151355 	0.070244454193891
+								Angle
+									0.0
+								xLength
+									0.056781045751634
+								yLength
+									0.63026960784314
+			PrincipalMassMarker
+				Name
+					MassMarker
+				Position3D
+					0.15456783801132 	0.38537925811546 	0.05
+				RotationMatrix
+					0.0 	0.0 	1.0
+					1.0 	0.0 	0.0
+					0.0 	1.0 	0.0
+				Mass
+					0.035787367438806
+				MomentOfInertias
+					3.943793884315e-5	0.0011942956257292 	0.0012145032992841
+				Density
+					10.0
+			RefPoints
+				RefPoint
+					Position3D
+						0.1261773151355 	0.070244454193891 	0.1
+					RotationMatrix
+						1.0 	0.0 	0.0
+						0.0 	1.0 	0.0
+						0.0 	0.0 	1.0
+					Markers
+						Marker
+							Name
+								Marker1
+							Position3D
+								0.03 	0.0 	0.0
+							RotationMatrix
+								1.0 	0.0 	0.0
+								0.0 	1.0 	0.0
+								0.0 	0.0 	1.0
+				RefPoint
+					Position3D
+						0.1261773151355 	0.070244454193891 	0.1
+					RotationMatrix
+						1.0 	0.0 	0.0
+						0.0 	1.0 	0.0
+						0.0 	0.0 	1.0
+					Markers
+						Marker
+							Name
+								Marker2
+							Position3D
+								0.03 	0.65 	-8.604228440845e-17
+							RotationMatrix
+								1.0 	0.0 	0.0
+								0.0 	2.2204460492503e-16	-1.0
+								0.0 	1.0 	2.2204460492503e-16
+			RefCurves
+			RefSurfaces
+		Part
+			Name
+				Plunger
+			Position3D
+				-0.059658350707569 	0.85062417879484 	-0.65423490189509
+			RotationMatrix
+				1.0 	-1.1102230246252e-16	0.0
+				1.2325951644078e-32	1.1102230246252e-16	-1.0
+				1.1102230246252e-16	1.0 	1.1102230246252e-16
+			Velocity3D
+				0.0 	-0.96879888560498 	0.0
+			Omega3D
+				0.0 	0.0 	0.0
+			FeatureOrder
+				Extrusion
+					zStart
+						0.0
+					zEnd
+						1.0
+					Sketch
+						Name
+							Sketch1
+						Position3D
+							0.0 	0.0 	0.0
+						RotationMatrix
+							1.0 	0.0 	0.0
+							0.0 	1.0 	0.0
+							0.0 	0.0 	1.0
+						Graphics
+							Ellipse
+								Position2D
+									0.99593298254103 	0.60423490189509
+								Angle
+									0.0
+								xRadius
+									0.026814547928405
+								yRadius
+									0.026814547928405
+			PrincipalMassMarker
+				Name
+					MassMarker
+				Position3D
+					0.99593298254103 	0.60423490189509 	0.5
+				RotationMatrix
+					2.2204460492503e-16	1.0 	1.1102230246252e-16
+					-2.4651903288157e-32	-1.1102230246252e-16	1.0
+					1.0 	-2.2204460492503e-16	0.0
+				Mass
+					0.022012562729351
+				MomentOfInertias
+					7.7129371131926e-6	0.0018382366960025 	0.0018382366960025
+				Density
+					10.0
+			RefPoints
+				RefPoint
+					Position3D
+						0.99593298254103 	0.60423490189509 	1.0
+					RotationMatrix
+						1.0 	-3.2526065174565e-19	0.0
+						-3.2526065174565e-19	1.0 	2.7755575615629e-17
+						0.0 	2.7755575615629e-17	1.0
+					Markers
+						Marker
+							Name
+								Marker1
+							Position3D
+								2.2204460492503e-16	8.3266726846887e-17	-1.0
+							RotationMatrix
+								1.0 	1.1069704181077e-16	-3.611118645728e-35
+								-1.1134756311426e-16	1.0 	1.3877787807814e-16
+								9.2444637330587e-33	-8.3266726846887e-17	1.0
+			RefCurves
+			RefSurfaces
+		Part
+			Name
+				Rocker
+			Position3D
+				-0.13380224367437 	0.040651143641166 	-0.1
+			RotationMatrix
+				0.99858788763358 	0.053124671024957 	-6.9388939039072e-18
+				-0.053124671024957 	0.99858788763358 	1.7780915628762e-17
+				6.9388939039072e-18	-1.7618285302889e-17	1.0
+			Velocity3D
+				-1.6912975479823 	1.2061988181468 	-9.6105460730975e-17
+			Omega3D
+				-6.9388939039072e-18	-1.7152078368721e-16	-2.0302322079878
+			FeatureOrder
+				Extrusion
+					zStart
+						0.0
+					zEnd
+						0.1
+					Sketch
+						Name
+							Sketch1
+						Position3D
+							0.0 	0.0 	0.0
+						RotationMatrix
+							1.0 	0.0 	0.0
+							0.0 	1.0 	0.0
+							0.0 	0.0 	1.0
+						Graphics
+							Rectangle
+								Position2D
+									0.13116381184998 	0.84556583325073
+								Angle
+									0.0
+								xLength
+									0.83795462276264
+								yLength
+									0.042456367553307
+			PrincipalMassMarker
+				Name
+					MassMarker
+				Position3D
+					0.5501411232313 	0.86679401702738 	0.05
+				RotationMatrix
+					1.0 	0.0 	-1.1102230246252e-16
+					-1.1102230246252e-16	0.0 	-1.0
+					0.0 	1.0 	0.0
+				Mass
+					0.035576509457004
+				MomentOfInertias
+					3.4991107320469e-5	0.0020870677416726 	0.0021113708167805
+				Density
+					10.0
+			RefPoints
+				RefPoint
+					Position3D
+						0.13116381184998 	0.84556583325073 	0.1
+					RotationMatrix
+						1.0 	0.0 	0.0
+						0.0 	1.0 	0.0
+						0.0 	0.0 	1.0
+					Markers
+						Marker
+							Name
+								Marker1
+							Position3D
+								0.015641819624903 	0.020110910946303 	2.2651303296595e-19
+							RotationMatrix
+								1.0 	-9.3480679540951e-19	1.6629953679953e-33
+								-1.2225141248552e-34	2.2181350014414e-16	-1.0
+								-9.3480679540951e-19	1.0 	2.2227570970593e-16
+				RefPoint
+					Position3D
+						0.13116381184998 	0.84556583325073 	0.1
+					RotationMatrix
+						1.0 	0.0 	0.0
+						0.0 	1.0 	0.0
+						0.0 	0.0 	1.0
+					Markers
+						Marker
+							Name
+								Marker2
+							Position3D
+								0.81337462049494 	0.020110910946303 	-6.0545962791123e-18
+							RotationMatrix
+								1.0 	-9.3480679540951e-19	1.6629953679953e-33
+								-1.2225141248552e-34	2.2181350014414e-16	-1.0
+								-9.3480679540951e-19	1.0 	2.2227570970593e-16
+				RefPoint
+					Position3D
+						0.13116381184998 	0.84556583325073 	0.1
+					RotationMatrix
+						1.0 	0.0 	0.0
+						0.0 	1.0 	0.0
+						0.0 	0.0 	1.0
+					Markers
+						Marker
+							Name
+								Marker3
+							Position3D
+								0.41786003855097 	0.017876365285603 	-2.9792852874574e-18
+							RotationMatrix
+								1.0 	-1.2225141248552e-34	-9.3480679540951e-19
+								-1.2225141248552e-34	1.0 	-2.3110478089502e-19
+								-9.3480679540951e-19	-2.3110478089502e-19	1.0
+			RefCurves
+			RefSurfaces
+	KinematicIJs
+	ConstraintSets
+		Joints
+			FixedJoint
+				Name
+					Fix1
+				MarkerI
+					/Assembly1/Follower2/Marker1
+				MarkerJ
+					/Assembly1/Follower1/Marker2
+			PointInPlaneJoint
+				Name
+					InPlane1
+				MarkerI
+					/Assembly1/Rocker/Marker1
+				MarkerJ
+					/Assembly1/Follower2/Marker2
+				offset
+					0.0
+			PointInPlaneJoint
+				Name
+					InPlane2
+				MarkerI
+					/Assembly1/Rocker/Marker2
+				MarkerJ
+					/Assembly1/Plunger/Marker1
+				offset
+					0.0
+			RevoluteJoint
+				Name
+					Rev1
+				MarkerI
+					/Assembly1/RockerPivot
+				MarkerJ
+					/Assembly1/Rocker/Marker3
+			RevoluteJoint
+				Name
+					Rev2
+				MarkerI
+					/Assembly1/CamPivot
+				MarkerJ
+					/Assembly1/Cam/Marker1
+			TranslationalJoint
+				Name
+					Trans1
+				MarkerI
+					/Assembly1/FollowerGuide
+				MarkerJ
+					/Assembly1/Follower2/Marker2
+			TranslationalJoint
+				Name
+					Trans2
+				MarkerI
+					/Assembly1/PlungerGuide
+				MarkerJ
+					/Assembly1/Plunger/Marker1
+		Motions
+			RotationalMotion
+				Name
+					Motion1
+				MotionJoint
+					/Assembly1/Rev2
+				RotationZ
+					2.0*pi*time
+		GeneralConstraintSets
+			IntermittentCurveCurveContact
+				Name
+					CVCV1
+				MarkerI
+					/Assembly1/Cam/Marker2
+				MarkerJ
+					/Assembly1/Follower1/Marker1
+				InitiallyInContact
+					true
+				coeffRestitution
+					0.0
+	ForceTorques
+		InLineForceTorque
+			Name
+				SpringDamper1
+			MarkerI
+				/Assembly1/FollowerGuide
+			MarkerJ
+				/Assembly1/Follower2/Marker2
+			tension
+				(0.0 + 10.0*(rIJ(self) + (-0.5)) + 0.0*vrIJ(self))
+			twist
+				0
+	ConstantGravity
+		0.0 	-9.81 	0.0
+	SimulationParameters
+		tstart
+			0.0
+		tend
+			1.0
+		hmin
+			1.0e-9
+		hmax
+			0.05
+		hout
+			0.01
+		errorTol
+			1.0e-6
+	AnimationParameters
+		nframe
+			101
+		icurrent
+			1
+		istart
+			1
+		iend
+			101
+		isForward
+			true
+		framesPerSecond
+			30

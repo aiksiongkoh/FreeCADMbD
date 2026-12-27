@@ -63,6 +63,7 @@ target_sources(test_run
 		${CMAKE_CURRENT_SOURCE_DIR}/array_boundary_test.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/vector_clone_test.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/contact_test.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/spline_cam_test.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/asmt_marker_test.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/asmt_file_test.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/characteristic_dimensions_test.cpp

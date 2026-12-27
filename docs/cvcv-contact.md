@@ -143,6 +143,23 @@ their initial parameters, body properties, four-second duration, and restitution
 of 0.5. It uses `IntermittentCurveCurveContact` under `GeneralConstraintSets`.
 The original model and its stored reference results remain unchanged.
 
+[`converted/00camrocker.asmt`](../testapp/ASMT/converted/00camrocker.asmt)
+uses the same intermittent contact binding for the cam and roller. It starts
+in contact with zero restitution and retains the original degree-five profiles,
+spring, one-second drive and simulation settings. The legacy results remain in
+[`00camrocker.asmt`](../testapp/ASMT/00camrocker.asmt).
+
+The [spline cam regressions](../tests/spline_cam_test.cpp) run both files in
+identity and automatic scaling. The legacy rocker results give useful position
+checkpoints, but their plunger acceleration disagrees with the rocker geometry.
+For rocker angle θ, a vertical guide at horizontal distance Δx from the pivot
+intersects a plane at local height h at
+`y = y_pivot + Δx tan(θ) + h sec(θ)`. The test differentiates this relation
+twice in time for both sliders. Vertical force balance on the plunger,
+moment balance about the rocker pivot and vertical force balance on the
+spring-loaded follower then give the expected cam load. These runs cover
+loaded contact over one revolution. They do not exercise rebound.
+
 ## ASMT cam-follower example
 
 [`camfollower_contact.asmt`](../testapp/ASMT/camfollower_contact.asmt) contains a
