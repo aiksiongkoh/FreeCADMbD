@@ -1,6 +1,7 @@
 #include "ASMTAssembly.h"
 #include "ASMTGeneralMotion.h"
 #include "ASMTJoint.h"
+#include "ASMTPlanarJoint.h"
 #include "Constant.h"
 #include "SymbolicParser.h"
 #include "ASMTPart.h"
@@ -11,6 +12,7 @@
 #include "DistancexyConstraintIeJe.h"
 #include "Part.h"
 #include "PartFrame.h"
+#include "PlanarJoint.h"
 #include "PositionAssemblyObservation.h"
 #include "RedundantConstraint.h"
 #include "SystemSolver.h"
@@ -344,6 +346,140 @@ TEST_P(RobotMotion, RunsQuotedMotionExpressionsThroughTwentySeconds)
 }
 
 INSTANTIATE_TEST_SUITE_P(OriginalAndConverted, RobotMotion, testing::Values("robot", "converted/robot"));
+
+TEST(PositionAssemblyReport, PlanarOffsetPreservesSignedPhysicalGapInBothModes)
+{
+    for (auto mode : {ScalingMode::Identity, ScalingMode::Automatic}) {
+        SCOPED_TRACE(mode == ScalingMode::Identity ? "identity" : "automatic");
+        auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/planarbug.asmt");
+        ASSERT_EQ(assembly->joints->size(), 1u);
+        auto joint = std::dynamic_pointer_cast<ASMTPlanarJoint>(assembly->joints->front());
+        ASSERT_TRUE(joint);
+        constexpr double gap = -0.0508; // Two inches along negative ground Z.
+        joint->offset = gap;
+        assembly->runScheduled(ScheduledAnalysis::Dynamic, mode);
+        ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+        EXPECT_EQ(joint->offset, gap);
+        ASSERT_TRUE(assembly->mbdSystem && assembly->mbdSystem->mbdUnits);
+        EXPECT_EQ(assembly->mbdSystem->mbdUnits->length == 1.0, mode == ScalingMode::Identity);
+
+        // Both markers are at their frame origins and marker I is aligned with ground.
+        ASSERT_EQ(assembly->parts->size(), 1u);
+        const auto& history = assembly->parts->front()->dataSeries;
+        ASSERT_EQ(history->size(), 12u); // Input plus 11 scheduled outputs.
+        for (size_t i = 1; i < history->size(); ++i) {
+            SCOPED_TRACE(i);
+            const auto pose = std::dynamic_pointer_cast<PosVelAccData>(history->at(i));
+            ASSERT_TRUE(pose && pose->rFfF);
+            EXPECT_NEAR(pose->rFfF->at(2), gap, PositionAssemblyReport::tolerance);
+        }
+    }
+}
+
+class FixedToFixedPlanar : public testing::TestWithParam<ScalingMode> {};
+
+TEST_P(FixedToFixedPlanar, ExcludesSatisfiedJointAndPreservesTirePosition)
+{
+    for (bool converted : {false, true}) {
+        const auto* file = converted ? "converted/mateproblembobcat" : "mateproblembobcat";
+        SCOPED_TRACE(file);
+        auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/" + file + ".asmt");
+        ASSERT_EQ(assembly->joints->size(), 4u);
+        auto tire = std::dynamic_pointer_cast<ASMTPlanarJoint>(assembly->joints->at(1));
+        auto fixed = std::dynamic_pointer_cast<ASMTPlanarJoint>(assembly->joints->at(2));
+        ASSERT_TRUE(tire && fixed);
+        if (converted) {
+            // Run the converted file exactly as loaded, including both signed offsets.
+            ASSERT_DOUBLE_EQ(tire->offset, -0.0508);
+            ASSERT_DOUBLE_EQ(fixed->offset, 0.1905);
+        } else {
+            // The legacy file omits both offsets.
+            tire->offset = -0.0508;
+            fixed->offset = 0.1905;
+        }
+        assembly->runScheduledWithPositionRetry(ScheduledAnalysis::Dynamic, GetParam());
+        ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+        auto joint = std::dynamic_pointer_cast<PlanarJoint>(fixed->mbdObject);
+        ASSERT_TRUE(joint && joint->constraints);
+        EXPECT_TRUE(joint->constraints->empty());
+        const auto& report = assembly->mbdSystem->systemSolver->lastPositionAssemblyReport();
+        ASSERT_TRUE(report && report->withinTolerance());
+        ASSERT_EQ(assembly->parts->size(), 2u);
+        const auto& history = assembly->parts->front()->dataSeries;
+        ASSERT_EQ(history->size(), 102u);
+        ASSERT_EQ(assembly->times->size(), history->size());
+        ASSERT_TRUE(fixed->cFIO && fixed->cTIO);
+        ASSERT_EQ(fixed->cFIO->size(), history->size());
+        ASSERT_EQ(fixed->cTIO->size(), history->size());
+        const auto input = std::dynamic_pointer_cast<PosVelAccData>(history->front());
+        ASSERT_TRUE(input && input->rFfF);
+        for (size_t i = 1; i < history->size(); ++i) {
+            SCOPED_TRACE(i);
+            EXPECT_NEAR(assembly->times->at(i), 0.01 * (i - 1), 1.0e-13);
+            const auto pose = std::dynamic_pointer_cast<PosVelAccData>(history->at(i));
+            ASSERT_TRUE(pose && pose->rFfF);
+            ASSERT_TRUE(fixed->cFIO->at(i) && fixed->cTIO->at(i));
+            for (size_t k = 0; k < 3; ++k) {
+                EXPECT_NEAR(pose->rFfF->at(k), input->rFfF->at(k), PositionAssemblyReport::tolerance);
+                EXPECT_EQ(fixed->cFIO->at(i)->at(k), 0.0);
+                EXPECT_EQ(fixed->cTIO->at(i)->at(k), 0.0);
+            }
+        }
+    }
+}
+
+TEST_P(FixedToFixedPlanar, RejectsMissingOffsetAndEachMisalignedAxisBeforeSolving)
+{
+    enum class Fault { MissingOffset, TangentX, TangentY };
+    for (auto fault : {Fault::MissingOffset, Fault::TangentX, Fault::TangentY}) {
+        SCOPED_TRACE(static_cast<int>(fault));
+        auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/mateproblembobcat.asmt");
+        ASSERT_EQ(assembly->joints->size(), 4u);
+        auto fixed = std::dynamic_pointer_cast<ASMTPlanarJoint>(assembly->joints->at(2));
+        ASSERT_TRUE(fixed && fixed->markerJ);
+        if (fault != Fault::MissingOffset) {
+            fixed->offset = 0.1905;
+            // I's normal points along -Y. Align one tangent of J with +Y.
+            if (fault == Fault::TangentX)
+                fixed->markerJ->setRotationMatrix(0, -1, 0, 1, 0, 0, 0, 0, 1);
+            else
+                fixed->markerJ->setRotationMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
+        }
+        assembly->runScheduledWithPositionRetry(ScheduledAnalysis::Dynamic, GetParam());
+        EXPECT_FALSE(assembly->simulationSucceeded());
+        const auto message = assembly->simulationErrorMessage();
+        EXPECT_NE(message.find("Inconsistent fixed-to-fixed planar joint"), std::string::npos) << message;
+        EXPECT_NE(message.find("Mate:26"), std::string::npos);
+        EXPECT_NE(message.find("required offset"), std::string::npos);
+        EXPECT_NE(message.find("normal alignment"), std::string::npos);
+        ASSERT_EQ(assembly->positionAttempts().size(), 1u);
+        const auto& attempt = assembly->positionAttempts().front();
+        EXPECT_EQ(attempt.outcome, PositionAssemblyAttempt::Outcome::NotStarted);
+        EXPECT_EQ(attempt.updates, 0u);
+    }
+}
+
+TEST_P(FixedToFixedPlanar, UsesPhysicalReferenceLengthForDistanceTolerance)
+{
+    for (double fraction : {0.5, 2.0}) {
+        SCOPED_TRACE(fraction);
+        auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/mateproblembobcat.asmt");
+        auto fixed = std::dynamic_pointer_cast<ASMTPlanarJoint>(assembly->joints->at(2));
+        ASSERT_TRUE(fixed);
+        // The Bobcat geometric reference is about 0.312 m in either mode.
+        fixed->offset = 0.1905 + fraction * 0.312 * PositionAssemblyReport::tolerance;
+        assembly->runScheduled(ScheduledAnalysis::Dynamic, GetParam());
+        if (fraction < 1.0)
+            EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+        else {
+            EXPECT_FALSE(assembly->simulationSucceeded());
+            EXPECT_NE(assembly->simulationErrorMessage().find("normalized distance error"), std::string::npos);
+        }
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(BothScalingModes, FixedToFixedPlanar,
+    testing::Values(ScalingMode::Identity, ScalingMode::Automatic));
 
 class FixedPlanarAssembly : public testing::TestWithParam<const char*> {};
 

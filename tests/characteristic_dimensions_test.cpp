@@ -25,6 +25,9 @@
 #include "GearJoint.h"
 #include "RackPinJoint.h"
 #include "ScrewJoint.h"
+#include "PlanarJoint.h"
+#include "LineInPlaneJoint.h"
+#include "PointInPlaneJoint.h"
 #include "GearConstraintIeJe.h"
 #include "RackPinConstraintIeJe.h"
 #include "ScrewConstraintIeJe.h"
@@ -3468,6 +3471,23 @@ namespace {
         }
     }
 
+    TEST(InPlaneJointScaling, ConvertsSignedOffsetOnceBeforeConstraintCreation)
+    {
+        auto units = std::make_shared<MbD::Units>(0.25, 2.0, 0.5, 1.0);
+        auto check = [&](const std::shared_ptr<MbD::InPlaneJoint>& joint, double offset) {
+            joint->offset = offset;
+            EXPECT_THROW(joint->nondimensionalize(nullptr), SimulationStoppingError);
+            EXPECT_EQ(joint->offset, offset);
+            joint->nondimensionalize(units);
+            EXPECT_EQ(joint->offset, 2.0 * offset);
+            EXPECT_THROW(joint->nondimensionalize(units), SimulationStoppingError);
+            EXPECT_EQ(joint->offset, 2.0 * offset);
+        };
+        check(MbD::PlanarJoint::With(), -0.125);
+        check(MbD::LineInPlaneJoint::With(), 0.25);
+        check(MbD::PointInPlaneJoint::With(), 0.125);
+    }
+
     class TransmissionScaling : public SystemDimensions
     {
     protected:
@@ -3627,6 +3647,7 @@ namespace {
         check(gear);
         check(MbD::RackPinJoint::With());
         check(MbD::ScrewJoint::With());
+        check(MbD::PlanarJoint::With());
     }
 
     class CompoundJointScaling : public SystemDimensions

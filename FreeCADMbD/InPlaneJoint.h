@@ -13,16 +13,19 @@
 namespace MbD {
     class InPlaneJoint : public JointIJ
     {
-        //offset
     public:
         InPlaneJoint() {}
         InPlaneJoint(const std::string& str) : JointIJ(str) {}
         
+        void nondimensionalize(const std::shared_ptr<Units>& units) override;
         virtual void initializeGlobally();
 
         void createInPlaneConstraint();
 
         double offset = 0.0;
+
+    private:
+        bool nondimensionalized = false;
     };
 }
 

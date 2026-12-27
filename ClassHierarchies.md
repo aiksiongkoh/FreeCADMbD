@@ -141,7 +141,7 @@ std::enable_shared_from_this<Item>
    |  |  |  |- MbD::CylindricalJoint
    |  |  |  |- MbD::PointInLineJoint
    |  |  |  `- MbD::TranslationalJoint
-   |  |  |- MbD::InPlaneJoint (offset)
+   |  |  |- MbD::InPlaneJoint (offset, nondimensionalized)
    |  |  |  |- MbD::LineInPlaneJoint
    |  |  |  |- MbD::PlanarJoint
    |  |  |  `- MbD::PointInPlaneJoint

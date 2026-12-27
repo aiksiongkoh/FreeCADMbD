@@ -269,6 +269,8 @@ Assembly
 					/mateproblem.iam/complete tire:2/Mate:10(2 in)|(Planar):MarkerI
 				MarkerJ
 					/mateproblem.iam/Mate:10(2 in)|(Planar):MarkerJ
+				offset
+					-0.0508
 			PlanarJoint
 				Name
 					Mate:26(7.5 in)|(Planar)
@@ -276,6 +278,8 @@ Assembly
 					/mateproblem.iam/Mate:26(7.5 in)|(Planar):MarkerI
 				MarkerJ
 					/mateproblem.iam/Mate:26(7.5 in)|(Planar):MarkerJ
+				offset
+					0.1905
 			CylindricalJoint
 				Name
 					Mate:4(Cylindrical)

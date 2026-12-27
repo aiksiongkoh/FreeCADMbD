@@ -22,6 +22,9 @@ namespace MbD {
 
         void initializeGlobally() override;
 
+    private:
+        void verifyFixedGeometry();
+
     };
 }
 

@@ -12,6 +12,14 @@
 
 using namespace MbD;
 
+void InPlaneJoint::nondimensionalize(const std::shared_ptr<Units>& units)
+{
+    if (nondimensionalized || !constraints || !constraints->empty())
+        throw SimulationStoppingError("Joint '" + name + "' must be converted once before constraint creation.");
+    offset = scaledLength(offset, units);
+    nondimensionalized = true;
+}
+
 void InPlaneJoint::initializeGlobally()
 {
     //Subclasses must implement.
