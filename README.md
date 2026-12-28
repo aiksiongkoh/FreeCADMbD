@@ -22,9 +22,11 @@ and [verification results and known limits](docs/MbDVerification.md).
 The [ASMT completion report](docs/ASMT-completion-report.md) lists the
 working files for 19 cases that previously stopped.
 The [ASMT round-trip survey](docs/ASMT-round-trip.md) covers 267 models
-and explains when saving preserves imported simulation results. After
-changing model parameters, rerun the simulation or call
-`clearSimulationResults()` before saving to avoid exporting stale results.
+and explains when saving preserves simulation results. After editing
+simulation inputs, rerun the model to save fresh results.
+The [simulation investigation](docs/ASMT-simulation-survey.md) compares
+runs before and after reloading and lists the remaining exceptions and
+working alternatives.
 
 ## Build on Windows with the Microsoft toolchain
 

@@ -161,6 +161,8 @@ further differences in retained geometry, mass properties, motion or force expre
 simulation settings or animation settings beyond the changes above.
 Whitespace, numeric spelling and line endings were outside that comparison.
 
-This checks the direct model writer before simulation. The separate
+The [simulation investigation](ASMT-simulation-survey.md) separately
+compares scheduled runs before and after a save and reload.
+This survey checks the direct model writer before simulation. The separate
 simulation-results writer reuses original input text. The survey did not
 execute simulations, test that second writer or validate physical behavior.
