@@ -4,7 +4,9 @@
 #include "GESpMatParPvMarkoFast.h"
 #include "GESpMatParPvPrecise.h"
 
+#include <array>
 #include <limits>
+#include <map>
 #include <string>
 
 using namespace MbD;
@@ -208,6 +210,120 @@ TEST(SparseElimination, RejectsEmptyDimensionsBeforeAndAfterValidSolves)
             EXPECT_DOUBLE_EQ(solution->at(0), 3.0);
         }
     }
+}
+
+namespace {
+    void checkPivotOrder(const std::shared_ptr<GESpMatParPv>& solver,
+                         const SpMatDsptr& matrix, ListD rhs,
+                         const std::array<size_t, 4>& order)
+    {
+        SCOPED_TRACE(typeid(*solver).name());
+        for (bool save : {false, true}) {
+            SCOPED_TRACE(save);
+            auto b = std::make_shared<FullColumn<double>>(rhs);
+            solver->preSolvewithsaveOriginal(matrix, b, save);
+            // Track the conditioned rows, since only the precise solver records rowOrder.
+            const auto& rows = *solver->matrixA;
+            const std::array<SpRowDsptr, 4> original{rows.at(0), rows.at(1), rows.at(2), rows.at(3)};
+            for (size_t p = 0; p < order.size(); ++p) {
+                solver->doPivoting(p);
+                ASSERT_EQ(rows.at(p), original.at(order[p])) << "pivot " << p;
+                solver->forwardEliminateWithPivot(p);
+            }
+            solver->backSubstituteIntoDU();
+            const std::array<double, 4> expected{2, 3, 5, 7};
+            for (size_t i = 0; i < expected.size(); ++i) {
+                EXPECT_EQ(solver->answerX->at(i), expected.at(i));
+                if (save) EXPECT_EQ(b->at(i), rhs.begin()[i]);
+            }
+        }
+    }
+}
+
+TEST(SparseElimination, EqualScaledScoresKeepFirstRowFoundFromBottom)
+{
+    auto matrix = std::make_shared<SparseMatrix<double>>(4, 4);
+    matrix->atijput(0, 0, 1);  matrix->atijput(0, 3, 1);
+    matrix->atijput(1, 1, 1);
+    matrix->atijput(2, 0, -2); matrix->atijput(2, 2, 2);
+    matrix->atijput(3, 3, 1);
+    // Rows 3 and 1 lack column 0. Rows 2 and 0 tie after scaling.
+    const ListD rhs{9, 3, 6, 7};
+    const std::array<size_t, 4> order{2, 1, 0, 3};
+    checkPivotOrder(GESpMatParPvMarko::With(), matrix, rhs, order);
+    checkPivotOrder(GESpMatParPvMarkoFast::With(), matrix, rhs, order);
+    checkPivotOrder(GESpMatParPvPrecise::With(), matrix, rhs, order);
+}
+
+TEST(SparseElimination, MarkowitzAndPreciseRetainDistinctPivotOrders)
+{
+    auto matrix = std::make_shared<SparseMatrix<double>>(4, 4);
+    matrix->atijput(0, 1, 1);
+    for (size_t j = 0; j < 4; ++j) matrix->atijput(1, j, 1);
+    matrix->atijput(2, 2, 1);
+    matrix->atijput(3, 0, 1); matrix->atijput(3, 3, 2);
+    // Row 1 has the larger scaled magnitude (1 vs 1/2), but its four entries
+    // give it a lower Markowitz score than row 3 (1/16 vs 1/8).
+    const ListD rhs{3, 17, 5, 16};
+    checkPivotOrder(GESpMatParPvMarko::With(), matrix, rhs, {3, 0, 2, 1});
+    checkPivotOrder(GESpMatParPvMarkoFast::With(), matrix, rhs, {3, 0, 2, 1});
+    checkPivotOrder(GESpMatParPvPrecise::With(), matrix, rhs, {1, 0, 2, 3});
+}
+
+TEST(SparseElimination, OrderedUpdatesPreserveGapsAndExplicitZeros)
+{
+    using Entries = std::map<size_t, double>;
+    const std::shared_ptr<GESpMatParPv> solvers[] = {
+        GESpMatParPvMarko::With(), GESpMatParPvMarkoFast::With(), GESpMatParPvPrecise::With()
+    };
+    for (const auto& solver : solvers) {
+        SCOPED_TRACE(typeid(*solver).name());
+        // Start after pivot selection so conditioning cannot remove the stored zero.
+        auto matrix = std::make_shared<SparseMatrix<double>>(8, 8);
+        const auto entries = [&](size_t i) -> Entries& { return *matrix->at(i); };
+        const Entries pivot{{1, 2}, {2, 3}, {4, 0}, {6, 5}};
+        entries(1) = pivot;
+        entries(2) = {{1, -2}, {4, 2}, {6, 1}, {7, -2}};
+        entries(3) = {{1, 4}, {2, 6}, {3, -1}, {5, 7}};
+        entries(4) = {{1, 1}};
+        auto rhs = std::make_shared<FullColumn<double>>(ListD{0, 4, 1, 10, 3, 0, 0, 0});
+        solver->matrixA = matrix;
+        solver->rightHandSideB = rhs;
+        solver->rowPositionsOfNonZerosInPivotColumn =
+            std::make_shared<std::vector<size_t>>(std::initializer_list<size_t>{4, 3, 2});
+        solver->markowitzPivotColCount = 3;
+
+        solver->forwardEliminateWithPivot(1);
+
+        // Factors -1, 2 and 1/2 exercise insertion before, between and after existing columns.
+        EXPECT_EQ(entries(1), pivot);
+        EXPECT_EQ(entries(2), (Entries{{2, 3}, {4, 2}, {6, 6}, {7, -2}}));
+        EXPECT_EQ(entries(3), (Entries{{2, 0}, {3, -1}, {4, 0}, {5, 7}, {6, -10}}));
+        EXPECT_EQ(entries(4), (Entries{{2, -1.5}, {4, 0}, {6, -2.5}}));
+        EXPECT_EQ(rhs->at(1), 4);
+        EXPECT_EQ(rhs->at(2), 5);
+        EXPECT_EQ(rhs->at(3), 2);
+        EXPECT_EQ(rhs->at(4), 1);
+    }
+}
+
+TEST(SparseElimination, DiagonalPivotOnlyRemovesPivotColumnAndUpdatesRightHandSide)
+{
+    auto solver = GESpMatParPvMarkoFast::With();
+    auto matrix = std::make_shared<SparseMatrix<double>>(2, 2);
+    matrix->atijput(0, 0, 2);
+    matrix->atijput(1, 0, 4);
+    matrix->atijput(1, 1, 3);
+    solver->matrixA = matrix;
+    solver->rightHandSideB = std::make_shared<FullColumn<double>>(ListD{4, 2});
+    solver->rowPositionsOfNonZerosInPivotColumn = std::make_shared<std::vector<size_t>>(1, 1);
+    solver->markowitzPivotColCount = 1;
+
+    solver->forwardEliminateWithPivot(0);
+
+    ASSERT_EQ(matrix->at(1)->size(), 1u);
+    EXPECT_EQ(matrix->at(1)->at(1), 3);
+    EXPECT_EQ(solver->rightHandSideB->at(1), -6);
 }
 
 TEST(ArrayNaNContract, MarkowitzSolversReportNaNAndRecoverWithValidInput)

@@ -130,6 +130,27 @@ namespace MbD {
     {
         if (first > this->size() || count > this->size() - first)
             throw SimulationStoppingError("Matrix block exceeds destination rows.");
+        if (count == 0) return;
+        if (count <= 4) {
+            const void* local[4];
+            for (size_t i = 0; i < count; ++i) {
+                const auto& row = checkedRow(first + i);
+                for (size_t j = 0; j < i; ++j)
+                    if (row.get() == local[j])
+                        throw SimulationStoppingError("Matrix block writes require populated distinct destination rows.");
+                local[i] = row.get();
+            }
+            // Pad with a touched row so null rows outside the block remain legal.
+            for (size_t i = count; i < 4; ++i) local[i] = local[0];
+            for (size_t i = 0; i < this->size(); ++i) {
+                if (i >= first && i - first < count) continue;
+                const auto candidate = (*this)[i].get();
+                if (candidate == local[0] || candidate == local[1] ||
+                    candidate == local[2] || candidate == local[3])
+                    throw SimulationStoppingError("Matrix block write would modify a shared row outside the block.");
+            }
+            return;
+        }
         std::unordered_set<const void*> rows;
         rows.reserve(count);
         for (size_t k = 0; k < count; ++k) {

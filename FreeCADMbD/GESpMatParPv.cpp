@@ -41,11 +41,17 @@ void GESpMatParPv::forwardEliminateWithPivot(size_t p)
         auto aip = rowi->at(p);
         rowi->erase(p);
         auto factor = aip / app;
+        // Pivot entries are in ascending column order, so the destination never needs to rewind.
+        auto pos = rowi->begin();
         for (auto keyValue : *elementsInPivotRow)
         {
             auto j = keyValue->first;
             auto apj = keyValue->second;
-            (*rowi)[j] -= factor * apj;
+            while (pos != rowi->end() && pos->first < j) ++pos;
+            if (pos == rowi->end() || pos->first != j)
+                pos = rowi->emplace_hint(pos, j, 0.0);
+            pos->second -= factor * apj;
+            ++pos;
         }
         rightHandSideB->at(i) -= bp * factor;
     }

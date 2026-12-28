@@ -30,18 +30,17 @@ void GESpMatParPvPrecise::doPivoting(size_t p)
     int i;    //Use int because of decrement
     size_t rowPivoti;
     double aip, mag, max;
-    SpRowDsptr spRowi;
     rowPositionsOfNonZerosInPivotColumn->clear();
     auto lookForFirstNonZeroInPivotCol = true;
     i = (int)m - 1;
     while (lookForFirstNonZeroInPivotCol) {
-        spRowi = matrixA->at(i);
-        if (spRowi->find(p) == spRowi->end()) {
+        const auto& spRowi = matrixA->at(i);
+        if (const auto it = spRowi->find(p); it == spRowi->end()) {
             if (i <= (int)p) throwSingularMatrixError("GESpMatParPvPrecise::doPivoting");    //Use int because i can be negative
         }
         else {
             markowitzPivotColCount = 0;
-            aip = spRowi->at(p);
+            aip = it->second;
             mag = aip * rowScalings->at(i);
             if (mag < 0) mag = -mag;
             max = mag;
@@ -51,12 +50,12 @@ void GESpMatParPvPrecise::doPivoting(size_t p)
         i--;
     }
     while (i >= (int)p) { //Use int because i can be negative
-        spRowi = matrixA->at(i);
-        if (spRowi->find(p) == spRowi->end()) {
+        const auto& spRowi = matrixA->at(i);
+        if (const auto it = spRowi->find(p); it == spRowi->end()) {
             aip = std::numeric_limits<double>::min();
         }
         else {
-            aip = spRowi->at(p);
+            aip = it->second;
             markowitzPivotColCount++;
             mag = aip * rowScalings->at(i);
             if (mag < 0) mag = -mag;

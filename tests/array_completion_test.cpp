@@ -308,6 +308,86 @@ TEST(ArrayCompletionContract, SparseBlockWritesRejectAliasesAndSupportValidAssem
     EXPECT_TRUE(transposed.isZero());
 }
 
+namespace {
+    template<class Matrix>
+    void checkWritableRows()
+    {
+        // Exercise every small block size and the first size using the hash set.
+        for (size_t count = 1; count <= 5; ++count) {
+            SCOPED_TRACE(count);
+            Matrix target(count + 2, 1);
+            auto source = std::make_shared<FullMatrix<double>>(count, 1);
+            for (size_t i = 0; i < count; ++i) {
+                (*target.at(i + 1))[0] = 10.0;
+                source->atijput(i, 0, i + 1.0);
+            }
+            auto expectUnchanged = [&] {
+                for (size_t i = 1; i <= count; ++i)
+                    EXPECT_EQ(target.at(i)->at(0), 10.0);
+            };
+
+            // An alias on either side of the block would change an untouched row.
+            for (size_t outside : {size_t{0}, count + 1}) {
+                for (size_t inside = 1; inside <= count; ++inside) {
+                    SCOPED_TRACE(outside);
+                    SCOPED_TRACE(inside);
+                    target.at(outside) = target.at(inside);
+                    EXPECT_THROW(target.atijplusFullMatrix(1, 0, source), SimulationStoppingError);
+                    target.at(outside).reset();
+                    expectUnchanged();
+                }
+            }
+            const auto last = target.at(count);
+            if (count > 1) {
+                target.at(count) = target.at(1);
+                EXPECT_THROW(target.atijplusFullMatrix(1, 0, source), SimulationStoppingError);
+                target.at(count) = last;
+                expectUnchanged();
+            }
+            target.at(count).reset();
+            EXPECT_THROW(target.atijplusFullMatrix(1, 0, source), SimulationStoppingError);
+            target.at(count) = last;
+            expectUnchanged();
+
+            // Null rows outside a valid block must not match unused pointer slots.
+            ASSERT_NO_THROW(target.atijplusFullMatrix(1, 0, source));
+            for (size_t i = 1; i <= count; ++i)
+                EXPECT_EQ(target.at(i)->at(0), 10.0 + i);
+        }
+    }
+}
+
+TEST(ArrayCompletionContract, DenseWritableRowsValidateBeforeMutation)
+{
+    checkWritableRows<FullMatrix<double>>();
+}
+
+TEST(ArrayCompletionContract, SparseWritableRowsValidateBeforeMutation)
+{
+    checkWritableRows<SparseMatrix<double>>();
+}
+
+TEST(ArrayCompletionContract, InvalidFourthSparseRowRejectsWholeColumnWrite)
+{
+    SparseMatrix<double> target(4, 2);
+    (*target.at(3))[2] = 7.0; // Invalid stored index, beyond the logical width.
+    auto column = FullColumn<double>::With(4, 1.0);
+    EXPECT_THROW(target.atijplusFullColumn(0, 0, column), SimulationStoppingError);
+    for (size_t i = 0; i < 3; ++i) EXPECT_TRUE(target.at(i)->empty());
+    EXPECT_EQ(target.at(3)->size(), 1u);
+    EXPECT_EQ(target.at(3)->at(2), 7.0);
+}
+
+TEST(ArrayCompletionContract, EmptyColumnWritesStillCheckRowBounds)
+{
+    FullMatrix<double> target(4, 1);
+    auto empty = FullColumn<double>::With(0, 0.0);
+    EXPECT_NO_THROW(target.atijputFullColumn(4, 0, empty));
+    EXPECT_THROW(target.atijputFullColumn(5, 0, empty), SimulationStoppingError);
+    EXPECT_THROW(target.atijputFullColumn(std::numeric_limits<size_t>::max(), 0, empty),
+                 SimulationStoppingError);
+}
+
 TEST(ArrayCompletionContract, GenericPrintingHandlesShortDerivedNames)
 {
     struct X : Array<double> {};
