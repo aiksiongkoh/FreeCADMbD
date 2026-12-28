@@ -23,6 +23,7 @@
 #include "Units.h"
 
 #include <gtest/gtest.h>
+#include <functional>
 #include <numbers>
 
 namespace {
@@ -36,6 +37,7 @@ public:
     using ASMTAssembly::reconstructScheduledInput;
     bool stop = true;
     bool restrictIterations = false;
+    std::function<void(size_t)> onSample;
     size_t publications = 0, comparisons = 0;
 
     void compareResults2(AnalysisType type) override
@@ -51,6 +53,8 @@ public:
             ++publications;
             if (stop) throw SimulationStoppingError("Stopped at INPUT");
             if (restrictIterations) regression::restrictPositionIterations(*mbdSystem);
+        } else if (onSample) {
+            onSample(times->size() - 1);
         }
     }
 
@@ -64,6 +68,35 @@ public:
         return a;
     }
 };
+
+TEST(FrameReuse, LaterUpdatesPreservePublishedPartSnapshots)
+{
+    for (auto mode : {ScalingMode::Identity, ScalingMode::Automatic}) {
+        auto a = InputAssembly::read("pistonKineXY");
+        a->stop = false;
+        // Copy values at publication without retaining any solver storage.
+        auto sample = [&](size_t i) {
+            std::vector<double> values{a->times->at(i)};
+            for (const auto& part : *a->parts) {
+                auto data = std::dynamic_pointer_cast<PosVelAccData>(part->dataSeries->at(i));
+                if (!data) throw std::runtime_error("Missing part snapshot");
+                for (const auto& column : {data->rFfF, data->vFfF, data->omeFfF, data->aFfF, data->alpFfF})
+                    values.insert(values.end(), column->begin(), column->end());
+                for (const auto& row : *data->aAFf)
+                    values.insert(values.end(), row->begin(), row->end());
+            }
+            return values;
+        };
+        std::vector<std::vector<double>> published;
+        a->onSample = [&](size_t i) { published.push_back(sample(i)); };
+        a->runScheduledWithPositionRetry(ScheduledAnalysis::Kinematic, mode);
+        ASSERT_TRUE(a->simulationSucceeded()) << a->simulationErrorMessage();
+        ASSERT_GT(published.size(), 2u);
+        ASSERT_EQ(published.size() + 1, a->times->size());
+        for (size_t i = 0; i < published.size(); ++i)
+            EXPECT_EQ(published[i], sample(i + 1)) << "output " << i;
+    }
+}
 
 TEST(ScheduledReconstruction, RebuildsFromResolvedSIStartAndRebindsMotion)
 {

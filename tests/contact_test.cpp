@@ -10,6 +10,7 @@
 #include "GeneralSpline.h"
 #include "EndFrames.h"
 #include "EndFrameqs.h"
+#include "MarkerFrameq.h"
 #include "CVCVContact.h"
 #include "IntermittentCVCVContact.h"
 #include "CurveCurveSeparation.h"
@@ -386,6 +387,126 @@ namespace {
             applyRates(rates);
         }
     }
+}
+
+TEST(FrameReuse, UniqueProductsAreReusedAndRetainedProductsAreDetached) {
+    MarkerFrameq marker;
+    auto frame = EndFrameq::With();
+    frame->setMarkerFrame(&marker);
+    marker.prOmOpE = FullMatrix<double>::With(3, 4);
+    marker.pAOmpE = std::make_shared<FullColumn<FMatDsptr>>(4);
+    for (size_t i = 0; i < 4; ++i) {
+        marker.pAOmpE->at(i) = FullMatrix<double>::identitysptr(3);
+        for (size_t j = 0; j < 3; ++j)
+            marker.prOmOpE->at(j)->at(i) = 10 * i + j;
+    }
+    marker.rOmO = col({5, 6, 7});
+    marker.aAOm = FullMatrix<double>::With({{0,-1,0}, {1,0,0}, {0,0,1}});
+    frame->rmem = col({1, 2, 3});
+    frame->aAme = FullMatrix<double>::With({{1,0,0}, {0,0,-1}, {0,1,0}});
+    frame->simUpdateAll();
+
+    // Weak observers do not prevent reuse.
+    std::weak_ptr<FullColumn<double>> position = frame->rOeO;
+    std::weak_ptr<FullMatrix<double>> rotation = frame->aAOe;
+    std::weak_ptr<FullMatrix<double>> derivative = frame->pAOepE->at(0);
+    frame->simUpdateAll();
+    EXPECT_EQ(position.lock(), frame->rOeO);
+    EXPECT_EQ(rotation.lock(), frame->aAOe);
+    EXPECT_EQ(derivative.lock(), frame->pAOepE->at(0));
+
+    auto savedPosition = frame->rOeO;
+    auto savedRotation = frame->aAOe;
+    auto savedDerivative = frame->pAOepE->at(0);
+    auto savedRow = frame->pAOepE->at(1)->at(1);
+    frame->rmem->at(1) = 4;
+    frame->aAme = FullMatrix<double>::identitysptr(3);
+    frame->simUpdateAll();
+    EXPECT_EQ(savedPosition->at(0), 3);
+    EXPECT_EQ(frame->rOeO->at(0), 1);
+    EXPECT_EQ(savedRotation->atij(0, 2), 1);
+    EXPECT_EQ(frame->aAOe->atij(0, 2), 0);
+    EXPECT_EQ(savedDerivative->atij(1, 2), -1);
+    EXPECT_EQ(savedRow->at(2), -1);
+    for (size_t i = 0; i < 4; ++i) {
+        EXPECT_EQ(frame->pAOepE->at(i)->atij(1, 2), 0);
+        EXPECT_EQ(frame->prOeOpE->atij(1, i), 10 * i + 5);
+    }
+
+    // Products can be replaced, but the live derivative block must reject aliased rows.
+    frame->aAOe->at(0) = frame->aAOe->at(1);
+    frame->simUpdateAll();
+    EXPECT_NE(frame->aAOe->at(0), frame->aAOe->at(1));
+    EXPECT_EQ(frame->aAOe->atij(0, 1), -1);
+    frame->prOeOpE->at(0) = frame->prOeOpE->at(1);
+    EXPECT_THROW(frame->simUpdateAll(), SimulationStoppingError);
+}
+
+TEST(FrameReuse, SharedInputsAndDamagedDestinationRowsUseCheckedProducts) {
+    MarkerFrameq marker;
+    auto frame = EndFrame::With();
+    frame->setMarkerFrame(&marker);
+    marker.rOmO = col({1, 2, 3});
+    frame->rmem = col({4, 5, 6});
+    frame->aAme = FullMatrix<double>::With({{0,-1,0}, {1,0,0}, {0,0,1}});
+    frame->rOeO = marker.rOmO;
+    frame->aAOe = marker.aAOm;
+    frame->simUpdateAll();
+    EXPECT_EQ(marker.rOmO->at(0), 1);
+    EXPECT_EQ(marker.aAOm->atij(0, 0), 1);
+    EXPECT_EQ(frame->rOeO->at(0), 5);
+    EXPECT_EQ(frame->aAOe->atij(0, 1), -1);
+
+    frame->aAOe->at(1).reset();
+    frame->simUpdateAll();
+    EXPECT_EQ(frame->aAOe->atij(1, 0), 1);
+    marker.aAOm->at(1).reset();
+    EXPECT_THROW(frame->simUpdateAll(), SimulationStoppingError);
+}
+
+TEST(FrameReuse, MovingAndStationaryContactsRestoreAcceptedGeometry) {
+    Roller r;
+    r.initialize();
+    for (const auto& frame : {r.roller, r.track}) {
+        frame->setParameters({0});
+        frame->setParameterRates({2});
+        frame->setParameterAccelerations({-3});
+        frame->simUpdateAll();
+        frame->postDynStep();
+        auto position = frame->rOeO;
+        auto rotation = frame->aAOe;
+        frame->setParameters({0.75});
+        frame->setParameterRates({-1});
+        frame->setParameterAccelerations({5});
+        frame->postDynOutput();
+        EXPECT_NE(position->at(0), frame->rOeO->at(0));
+        frame->restoreAcceptedState();
+        EXPECT_EQ(frame->parameters().at(0), 0);
+        EXPECT_EQ(frame->parameterRates().at(0), 2);
+        EXPECT_EQ(frame->parameterAccelerations().at(0), -3);
+        for (size_t i = 0; i < 3; ++i) {
+            EXPECT_EQ(frame->rOeO->at(i), position->at(i));
+            for (size_t j = 0; j < 3; ++j)
+                EXPECT_EQ(frame->aAOe->atij(i, j), rotation->atij(i, j));
+        }
+    }
+
+    auto marker = dynamic_cast<MarkerFrameq*>(r.roller->markerFrame);
+    ASSERT_NE(marker, nullptr);
+    auto position = marker->rOmO;
+    auto rotation = marker->aAOm;
+    auto row = marker->pAOmpE->at(1)->at(2);
+    auto contactPosition = r.roller->rOeO;
+    r.part->setqX(col({4, 5, 6}));
+    r.part->setqE(col({0, 0, 1, 0}));
+    r.part->postPosICIteration();
+    EXPECT_EQ(position->at(0), 0);
+    EXPECT_EQ(marker->rOmO->at(0), 4);
+    EXPECT_EQ(rotation->atij(0, 0), 1);
+    EXPECT_EQ(marker->aAOm->atij(0, 0), -1);
+    EXPECT_NE(marker->pAOmpE->at(1)->at(2), row);
+    EXPECT_EQ(contactPosition->at(0), 1);
+    EXPECT_EQ(r.roller->rOeO->at(0), 3);
 }
 
 TEST(VelocityVector, FactorySelectsEndpointCoordinateHierarchy) {

@@ -13,6 +13,7 @@
 #include "EndFrame.h"
 #include "SpatialContainerFrame.h"
 #include "MarkerFrame.h"
+#include "FrameProducts.h"
 #include "MarkerFrameq.h"
 #include "EndFrameq.h"
 #include "EndFramet.h"
@@ -81,8 +82,8 @@ void EndFrame::simUpdateAll()
 {
     if (contactState_) contactState_->updateLocalFrame();
     // rOeO = rOmO + aAOm*rmem; aAOe = aAOm*aAme;
-    rOeO = markerFrame->rOmO->plusFullColumn(markerFrame->aAOm->timesFullColumn(rmem));
-    aAOe = markerFrame->aAOm->timesFullMatrix(aAme);
+    detail::frame::updatePosition(rOeO, markerFrame->rOmO, markerFrame->aAOm, rmem);
+    detail::frame::updateRotation(aAOe, markerFrame->aAOm, aAme);
 }
 
 void EndFrame::fillContactEndFrames(std::set<EndFrame *> efrms)

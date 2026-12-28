@@ -820,6 +820,7 @@ set(FREECADMBD_HEADERS
 )
 
 target_sources(FreeCADMbD PRIVATE
+        FrameProducts.h
         MotionEvaluation.h
         "${FREECADMBD_SRC}"
         "${FREECADMBD_HEADERS}")

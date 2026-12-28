@@ -9,6 +9,7 @@
 #include<algorithm>
 
 #include "MarkerFrameq.h"
+#include "FrameProducts.h"
 #include "MarkerFrame.h"
 #include "PartFrame.h"
  //#include "EndFrame.h"
@@ -82,14 +83,20 @@ void MarkerFrameq::simUpdateAll()
     auto prtFrmPtr = static_cast<PartFrame*>(partFrame);
     auto rOpO = prtFrmPtr->rOpO();
     auto aAOp = prtFrmPtr->aAOp();
-    rOmO = rOpO->plusFullColumn(aAOp->timesFullColumn(rpmp));
-    aAOm = aAOp->timesFullMatrix(aApm);
+    detail::frame::updatePosition(rOmO, rOpO, aAOp, rpmp);
+    detail::frame::updateRotation(aAOm, aAOp, aApm);
     auto pAOppE = prtFrmPtr->pAOppE();
+    const bool direct = detail::frame::reusable(prOmOpE, 4);
     for (size_t i = 0; i < 4; i++)
     {
-        auto pAOppEi = pAOppE->at(i);
-        prOmOpE->atijputFullColumn(0, i, pAOppEi->timesFullColumn(rpmp));
-        pAOmpE->at(i) = pAOppEi->timesFullMatrix(aApm);
+        const auto& pAOppEi = pAOppE->at(i);
+        if (direct && detail::frame::hasShape(pAOppEi, 3)) {
+            for (size_t j = 0; j < 3; ++j)
+                prOmOpE->at(j)->at(i) = pAOppEi->at(j)->timesFullColumn(rpmp.get());
+        } else {
+            prOmOpE->atijputFullColumn(0, i, pAOppEi->timesFullColumn(rpmp));
+        }
+        detail::frame::updateRotation(pAOmpE->at(i), pAOppEi, aApm);
     }
 }
 

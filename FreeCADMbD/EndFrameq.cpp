@@ -12,6 +12,7 @@
 
 #include "EndFrameq.h"
 #include "EndFrameqt.h"
+#include "FrameProducts.h"
 #include "Variable.h"
 #include "MarkerFrameq.h"
 #include "EndFrameqccq.h"
@@ -92,12 +93,21 @@ void EndFrameq::simUpdateAll()
     // aAOe = aAOm*aAme;
     EndFrame::simUpdateAll();
     auto mkrFrmqc = static_cast<MarkerFrameq *>(markerFrame);
+    const auto& originDerivative = mkrFrmqc->prOmOpE;
+    const bool direct = detail::frame::reusable(prOeOpE, 4) &&
+                        detail::frame::hasShape(originDerivative, 4);
     for (size_t i = 0; i < 4; i++)
     {
-        auto prOmOpEi = mkrFrmqc->prOmOpE->column(i);
-        auto pAOmpEi = mkrFrmqc->pAOmpE->at(i);
-        prOeOpE->atijputFullColumn(0, i, prOmOpEi->plusFullColumn(pAOmpEi->timesFullColumn(rmem)));
-        pAOepE->atiput(i, pAOmpEi->timesFullMatrix(aAme));
+        const auto& pAOmpEi = mkrFrmqc->pAOmpE->at(i);
+        if (direct && detail::frame::hasShape(pAOmpEi, 3)) {
+            for (size_t j = 0; j < 3; ++j)
+                prOeOpE->at(j)->at(i) = originDerivative->at(j)->at(i) +
+                                        pAOmpEi->at(j)->timesFullColumn(rmem.get());
+        } else {
+            auto column = originDerivative->column(i);
+            prOeOpE->atijputFullColumn(0, i, column->plusFullColumn(pAOmpEi->timesFullColumn(rmem)));
+        }
+        detail::frame::updateRotation(pAOepE->at(i), pAOmpEi, aAme);
     }
 }
 
