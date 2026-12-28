@@ -230,39 +230,4 @@ testapp/ASMT/torsionSprDmpTol8.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,1,0,yes,3,3,1,1
 testapp/ASMT/torsionTol8.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,1,0,yes,3,3,1,10,101
 testapp/ASMT/torsionXX.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,1,0,yes,3,3,1,10,101
 testapp/ASMT/wobpump.asmt,OK,match,0,0,0,0,0,0,0,1,0,0,1,0,yes,14,14,1,37,51
-testapp/MBDyn/CrankSlider2debug1.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,0,0,0
-testapp/MBDyn/CrankSlider2debug2.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,1,12,301
-testapp/MBDyn/General force using Rod joint/Bungee/MBDCasedebug1.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,0,0,0
-testapp/MBDyn/General force using Rod joint/Bungee/MBDCasedebug2.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,1,0,yes,0,0,1,5,401
-testapp/MBDyn/General force using Rod joint/Bungee/MBDCasedebug3.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,1,0,yes,0,0,1,5,401
-testapp/MBDyn/InitialConditionsdebug1.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,0,0,0
-testapp/MBDyn/InitialConditionsdebug2.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,1,2,301
-testapp/MBDyn/MBDynCase2debug1.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,0,0,0
-testapp/MBDyn/MBDynCase2debug2.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,1,12,301
-testapp/MBDyn/MBDynCase5origdebug1.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,1,yes,0,0,0,0,0
-testapp/MBDyn/MBDynCase5origdebug2.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,1,yes,0,0,1,28,401
-testapp/MBDyn/MBDynCase8origdebug1.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,1,yes,0,0,0,0,0
-testapp/MBDyn/MBDynCase8origdebug2.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,1,yes,0,0,1,24,315
-testapp/MBDyn/MBDynCase9origdebug1.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,1,yes,0,0,0,0,0
-testapp/MBDyn/MBDynCase9origdebug2.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,1,yes,0,0,1,45,45
-testapp/MBDyn/SingleRigidPendulum07-02-2024/MBDCaseOndseldebug1.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,0,0,0
-testapp/MBDyn/SingleRigidPendulum07-02-2024/MBDCaseOndseldebug2.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,1,5,101
-testapp/MBDyn/SphericalHingedebug1.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,0,0,0
-testapp/MBDyn/SphericalHingedebug2.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,1,5,301
-testapp/MBDyn/bugdebug1.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,0,0,0
-testapp/MBDyn/bugdebug2.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,1,6,4001
-testapp/MBDyn/markersdebug1.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,0,0,0
-testapp/MBDyn/markersdebug2.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,1,0,yes,0,0,1,4,101
-testapp/MBDyn/penduBeamdebug1.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,0,0,0
-testapp/MBDyn/penduBeamdebug2.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,1,5,4001
-testapp/MBDyn/penduPointMass8debug1.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,0,0,0
-testapp/MBDyn/penduPointMass8debug2.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,1,5,101
-testapp/MBDyn/penduPointMassdebug1.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,0,0,0
-testapp/MBDyn/penduRod5deg2debug1.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,0,0,0
-testapp/MBDyn/penduRod5deg2debug2.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,1,5,401
-testapp/MBDyn/penduRod5degdebug1.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,0,0,0
-testapp/MBDyn/penduRod5degdebug2.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,1,5,101
-testapp/MBDyn/penduRod90degdebug1.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,0,0,0
-testapp/MBDyn/penduRod90degdebug2.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,1,5,101
-testapp/MBDyn/simplePendulum2debug1.asmt,OK,match,0,0,0,0,0,0,0,0,0,0,0,0,yes,0,0,0,0,0
 testapp/legacy/TreePuller2.asmt,OK,match,0,0,0,0,0,0,0,1,0,0,1,1,yes,6,6,0,0,0

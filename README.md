@@ -21,7 +21,7 @@ Inputs and results remain in SI. See the [run and tolerance contract](docs/MbDNo
 and [verification results and known limits](docs/MbDVerification.md).
 The [ASMT completion report](docs/ASMT-completion-report.md) lists the
 working files for 19 cases that previously stopped.
-The [ASMT round-trip survey](docs/ASMT-round-trip.md) covers 267 models
+The [ASMT round-trip survey](docs/ASMT-round-trip.md) covers 232 models
 and explains when saving preserves simulation results. After editing
 simulation inputs, rerun the model to save fresh results.
 The [simulation investigation](docs/ASMT-simulation-survey.md) compares
@@ -95,7 +95,7 @@ ctest --test-dir build --parallel 1 --no-tests=error --output-on-failure
 
 ## Manual ASMT round-trip survey
 
-In GitHub Actions, select **267-model ASMT round-trip survey → Run workflow**.
+In GitHub Actions, select **232-model ASMT round-trip survey → Run workflow**.
 The [workflow](.github/workflows/asmt-round-trip.yml) runs on Windows, Linux
 and macOS only when dispatched manually. Each platform publishes a summary
 and a CSV with one row per model. See the [checks and local commands](docs/ASMT-round-trip.md#running-the-survey).

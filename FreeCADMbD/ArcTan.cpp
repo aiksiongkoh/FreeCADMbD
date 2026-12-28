@@ -7,6 +7,7 @@
  ***************************************************************************/
  
 #include "ArcTan.h"
+#include "MotionEvaluation.h"
 #include "SimulationStoppingError.h"
 #include "Constant.h"
 #include "SymbolicEvaluation.h"
@@ -90,6 +91,11 @@ public:
 private:
     bool weighted_;
 };
+}
+
+bool MbD::detail::isArcTanDerivative(const Symbolic& expression)
+{
+    return typeid(expression) == typeid(ArcTanDerivativeTerm);
 }
 
 bool MbD::detail::arcTanDerivativeValue(const Symsptr& expression, ScaledNumber& result)

@@ -10,6 +10,7 @@
 #include <memory>
 
 #include "EndFrameqt.h"
+#include "MotionEvaluation.h"
 #include "Variable.h"
 #include "MarkerFrameq.h"
 #include "EndFrameqccq.h"
@@ -49,6 +50,7 @@ std::shared_ptr<EndFrameqt> EndFrameqt::With(const std::string &str)
 
 void EndFrameqt::initialize()
 {
+    detail::MotionEvaluation::invalidate();
     EndFrameq::initialize();
     rmem = std::make_shared<FullColumn<double>>(3);
     prmempt = std::make_shared<FullColumn<double>>(3);
@@ -73,6 +75,7 @@ void EndFrameqt::initializeLocally()
 
 void EndFrameqt::clearPrescribedTranslation()
 {
+    detail::MotionEvaluation::invalidate();
     prmemptBlks.reset();
     pprmemptptBlks.reset();
     rmem->zeroSelf();
@@ -82,6 +85,7 @@ void EndFrameqt::clearPrescribedTranslation()
 
 void EndFrameqt::clearPrescribedRotation()
 {
+    detail::MotionEvaluation::invalidate();
     eulerAnglesDDotBlks.reset();
     eulerAnglesDotBlks.reset();
     // The previous matrices can still be shared with the old Euler objects.
@@ -92,6 +96,7 @@ void EndFrameqt::clearPrescribedRotation()
 
 void EndFrameqt::initializeGlobally()
 {
+    detail::MotionEvaluation::invalidate();
     if (!rmemBlks && (prmemptBlks || pprmemptptBlks)) clearPrescribedTranslation();
     if (!eulerAnglesBlks && eulerAnglesDotBlks) clearPrescribedRotation();
     EndFrameq::initializeGlobally();
@@ -154,12 +159,7 @@ void EndFrameqt::simUpdateAll()
 {
     // rOeO = rOmO + aAOm*rmem(t)
     // aAOe = aAOm*aAme(t);
-    evalrmem();
-    if (eulerAnglesBlks) evalAme();
-    if (prmemptBlks) evalprmempt();
-    if (pprmemptptBlks) evalpprmemptpt();
-    if (eulerAnglesDotBlks) evalpAmept();
-    if (eulerAnglesDDotBlks) evalppAmeptpt();
+    detail::MotionEvaluation::update(*this);
     EndFrameq::simUpdateAll();
     const auto aAOm = markerFrame->aAOm;
     prOeOpt = aAOm->timesFullColumn(prmempt);

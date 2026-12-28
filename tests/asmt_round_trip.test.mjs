@@ -5,12 +5,12 @@ import { inventory, verify } from './asmt_round_trip.mjs';
 
 const baseline = readFileSync(new URL('../docs/ASMT-round-trip.csv', import.meta.url), 'utf8');
 
-test('inventory requires 267 distinct repository paths with complete counts', () => {
+test('inventory requires 232 distinct repository paths with complete counts', () => {
   const models = inventory(baseline);
-  assert.equal(models.length, 267);
+  assert.equal(models.length, 232);
   assert.deepEqual(models.reduce((a, x) => a.map((v, i) => v + x.expected[i]), [0, 0, 0, 0, 0]),
-    [722, 722, 197, 2319, 29744]);
-  assert.throws(() => inventory(baseline.split('\n').slice(0, 267).join('\n')), /267-model/);
+    [722, 722, 180, 2141, 18069]);
+  assert.throws(() => inventory(baseline.split('\n').slice(0, 232).join('\n')), /232-model/);
   assert.throws(() => inventory(baseline.replace(models[1].model, models[0].model)), /duplicate/);
   assert.throws(() => inventory(baseline.replace(models[0].model, '../escape.asmt')), /Invalid/);
   assert.throws(() => inventory(baseline.replace('time_samples_preserved', 'unknown')), /inventory/);

@@ -38,8 +38,6 @@
 #include <ASMTForceTorqueInLine.h>
 #include <ASMTForceTorqueGeneral.h>
 #include <ASMTGeneralMotion.h>
-#include <MBDynSystem.h>
-#include <MBDynRodJoint.h>
 #include <ForceTorqueData.h>
 #include <PosVelAccData.h>
 #include <ASMTCVCVContact.h>
@@ -2298,112 +2296,6 @@ TEST(FreeCADMbD, asmtStrictIndentationWriterRoundTrip)
             }
         }
         std::filesystem::remove(path);
-    }
-}
-
-TEST(FreeCADMbD, mbdynRodForceResultExport)
-{
-    const std::vector<std::string> models{
-        "/MBDyn/markers.mbd",
-        "/MBDyn/General force using Rod joint/Bungee/MBDCase.mbd"};
-    for (const auto& model : models) {
-        SCOPED_TRACE(model);
-        auto system = MBDynSystem::fromFile(std::string(TEST_DATA_PATH) + model);
-        // Avoid MBDynSystem::runDYNAMIC's companion-file writes beside fixtures.
-        system->createASMT();
-        auto assembly = system->asmtAssembly();
-        const auto end = assembly->simulationParameters->tend;
-        const auto expectedCount = static_cast<size_t>(std::llround(
-            (end - assembly->simulationParameters->tstart) / assembly->simulationParameters->hout)) + 2;
-        assembly->runDYNAMIC();
-        ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
-        ASSERT_TRUE(assembly->mbdSystem && assembly->mbdSystem->selectedDimensions());
-        ASSERT_EQ(assembly->positionAttempts().size(), 1u);
-        ASSERT_EQ(expectedCount, assembly->times->size());
-        EXPECT_NEAR(end, assembly->times->back(), 1.0e-12);
-        size_t rodCount = 0;
-        for (const auto& joint : *system->joints) {
-            auto rod = std::dynamic_pointer_cast<MBDynRodJoint>(joint);
-            if (!rod) continue;
-            ++rodCount;
-            auto force = std::dynamic_pointer_cast<ASMTForceTorqueInLine>(rod->asmtItem);
-            ASSERT_NE(nullptr, force);
-            ASSERT_EQ(expectedCount, force->dataSeries->size());
-            double peakForce = 0.0;
-            auto markerPosition = [](const std::shared_ptr<ASMTMarker>& marker, size_t i) {
-                // Only bodies have sampled poses. Marker/ref-point offsets are
-                // fixed data, so do not ask them for nonexistent sampled poses.
-                auto* ref = static_cast<ASMTRefItem*>(marker->owner);
-                auto* body = ref->partOrAssembly();
-                auto local = ref->position3D->plusFullColumn(ref->rotationMatrix->timesFullColumn(marker->position3D));
-                // Use the recorded matrix, avoiding a lossy reconstruction from
-                // Bryant angles near the bungee model's Euler singularity.
-                auto pose = std::static_pointer_cast<PosVelAccData>(body->dataSeries->at(i));
-                return pose->rFfF->plusFullColumn(pose->aAFf->timesFullColumn(local));
-            };
-            for (size_t i = 0; i < expectedCount; ++i) {
-                SCOPED_TRACE(::testing::Message() << "sample=" << i);
-                // Independent constitutive check: F_I = k(l-l0) (r_J-r_I)/l.
-                // The zero-twist rod has no applied couple at its marker.
-                auto delta = markerPosition(force->markerJ, i)->minusFullColumn(markerPosition(force->markerI, i));
-                auto length = delta->length();
-                ASSERT_PRED2(regression::finiteGreaterThan, length, 0.0);
-                auto analytic = delta->times(rod->stiffness * (length - rod->rodLength) / length);
-                auto data = std::dynamic_pointer_cast<ForceTorqueData>(force->dataSeries->at(i));
-                ASSERT_NE(nullptr, data);
-                const auto magnitude = analytic->length();
-                ASSERT_TRUE(std::isfinite(magnitude));
-                for (size_t axis = 0; axis < 3; ++axis) {
-                    EXPECT_NEAR(analytic->at(axis), data->aFIO->at(axis), 1.0e-6 * std::max(1.0, magnitude));
-                    EXPECT_NEAR(0.0, data->aTIO->at(axis), 1.0e-12);
-                }
-                regression::recordMaximum(peakForce, data->aFIO->length());
-            }
-            if (model.find("Bungee") != std::string::npos) EXPECT_GT(peakForce, 1.0);
-
-            const auto file = std::filesystem::current_path() / "mbdyn-rod-force-export-test.asmt";
-            std::string firstExport;
-            for (int repeat = 0; repeat < 2; ++repeat) {
-                // The serializer must rebuild these caches from actual records;
-                // neither empty caches nor repeated exports may lose samples.
-                if (repeat == 0) { force->cFIO->clear(); force->cTIO->clear(); }
-                { std::ofstream os(file); os << std::setprecision(17); force->storeOnTimeSeries(os); }
-                std::ifstream input(file);
-                std::string text((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
-                if (repeat == 0) firstExport = text; else EXPECT_EQ(firstExport, text);
-                std::istringstream rows(text);
-                std::string line;
-                ASSERT_TRUE(static_cast<bool>(std::getline(rows, line))); // Series header.
-                const std::array<std::string, 6> labels{"FXonI", "FYonI", "FZonI", "TXonI", "TYonI", "TZonI"};
-                for (size_t row = 0; row < labels.size(); ++row) {
-                    ASSERT_TRUE(static_cast<bool>(std::getline(rows, line)));
-                    std::istringstream values(line);
-                    std::string label;
-                    values >> label;
-                    EXPECT_EQ(labels[row], label);
-                    double value;
-                    size_t count = 0;
-                    while (values >> value) {
-                        ASSERT_LT(count, expectedCount);
-                        EXPECT_TRUE(std::isfinite(value));
-                        auto record = std::static_pointer_cast<ForceTorqueData>(force->dataSeries->at(count));
-                        const auto reference = row < 3 ? record->aFIO->at(row) : record->aTIO->at(row - 3);
-                        EXPECT_DOUBLE_EQ(reference, value);
-                        ++count;
-                    }
-                    EXPECT_EQ(expectedCount, count);
-                }
-            }
-            std::filesystem::remove(file);
-        }
-        ASSERT_EQ(1u, rodCount);
-        const auto file = std::filesystem::current_path() / "mbdyn-rod-assembly-export-test.asmt";
-        assembly->outputFile(file.string());
-        auto loaded = ASMTAssembly::assemblyFromFile(file.string());
-        ASSERT_EQ(1u, loaded->forcesTorques->size());
-        EXPECT_EQ(expectedCount, loaded->forcesTorques->front()->dataSeriesIn->size());
-        EXPECT_EQ(expectedCount, loaded->itimes->size());
-        std::filesystem::remove(file);
     }
 }
 

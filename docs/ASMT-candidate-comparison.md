@@ -1,8 +1,8 @@
 # MbD candidate dimensions against the ASMT survey
 
-The [per-file results](ASMT-candidate-comparison.csv) cover all 287 tracked
-ASMT files. **273 files reached the query. All 273 agreed on mass and length,
-and 271 agreed on time.** The two time differences are exports of one drive
+The [per-file results](ASMT-candidate-comparison.csv) cover the 247 retained
+ASMT files from the original survey. **238 files reached the query. All 238 agreed on mass and length,
+and 236 agreed on time.** The two time differences are exports of one drive
 that the independent survey missed. No scale was installed and no simulation
 was advanced.
 
@@ -10,12 +10,12 @@ was advanced.
 
 | Outcome | Primary | Converted | Total |
 | --- | ---: | ---: | ---: |
-| Scales and compared counts agree | 153 | 112 | 265 |
+| Scales and compared counts agree | 118 | 112 | 230 |
 | Scales agree, fewer connector endpoints | 4 | 2 | 6 |
 | Different recognized drive and time | 1 | 1 | 2 |
-| File parsing failed | 8 | 0 | 8 |
+| File parsing failed | 3 | 0 | 3 |
 | MbD construction failed | 3 | 3 | 6 |
-| Total | 169 | 118 | 287 |
+| Total | 129 | 118 | 247 |
 
 The primary group excludes `testapp/ASMT/converted`. Both groups contain
 related examples and snapshots. These counts describe files.
@@ -60,14 +60,13 @@ the survey baseline and the multi-axis recognition rule.
 
 ## Files that could not be compared
 
-The same 14 files produced the same failure stage and exception text in
+The same nine files produced the same failure stage and exception text in
 Release and Debug. None failed inside candidateDimensions().
 
 | Files | Stage and observed input |
 | --- | --- |
 | 2 | Parsing stopped with "To be implemented." on 00camrocker and camfollower. Both contain legacy CurveCurveContact entries under Joints. |
 | 1 | CompoundPendulum failed header validation. Its converted counterpart loaded. |
-| 5 | MBDyn cosine-half and sine-forever drive snapshots and simplePendulumdebug1 reported "invalid vector subscript". Each GeneralMotion lacks the components expected by the reader. |
 | 4 | Both exports of TreePuller1152026 and TreePullerInitialVel failed building expressions containing exp. |
 | 2 | Both robot exports failed building a motion containing legacy quoted text. No motions were removed for this survey. |
 
@@ -90,9 +89,9 @@ difference among matching scale triples was below 4.1e-13. Separate checks
 compared body, eligible mass, radius, endpoint and recognized drive counts.
 CSV diagnostics retain the first 100 characters of exception text.
 
-Across 97 primary files with both an eligible stored history and a successful
+Across 81 primary files with both an eligible stored history and a successful
 query, the candidate was closer to the [recorded rate time](ASMT-time-scales.md)
-than the output interval in 88. Median factors from unity were 1.579 for
+than the output interval in 79. Median factors from unity were 1.579 for
 candidate time and 5.184 for the output interval. These results describe
 motion magnitude. Conditioning, integration accuracy, step acceptance and
 performance under nonidentity scaling remain untested.

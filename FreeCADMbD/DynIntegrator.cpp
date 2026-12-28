@@ -13,6 +13,7 @@
 #include <limits>
 
 #include "DynIntegrator.h"
+#include "MotionEvaluation.h"
 #include "AccICNewtonRaphson.h"
 #include "AccKineNewtonRaphson.h"
 #include "PosKineNewtonRaphson.h"
@@ -277,13 +278,16 @@ void DynIntegrator::checkForOutputThrough(double t)
     bool recoveryLayout = false;
     try {
         while (direction * tout <= direction * tlimit) {
-            interpolateAt(tout);
-            // Dense-output-only callers may have no initialized DAE system.
-            if (neqn != SIZE_MAX) {
-                recoveryLayout = true;
-                recoverOutput();
-                restoreNumbering();
-                recoveryLayout = false;
+            {
+                detail::MotionEvaluation output;
+                interpolateAt(tout);
+                // Dense-output-only callers may have no initialized DAE system.
+                if (neqn != SIZE_MAX) {
+                    recoveryLayout = true;
+                    recoverOutput();
+                    restoreNumbering();
+                    recoveryLayout = false;
+                }
             }
             system->output();
             advanceOutputTime();

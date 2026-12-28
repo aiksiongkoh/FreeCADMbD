@@ -15,7 +15,6 @@
 #include "../FreeCADMbD/CADSystem.h"
 #include "../FreeCADMbD/GESpMatParPvPrecise.h"
 #include "../FreeCADMbD/ASMTAssembly.h"
-#include "../FreeCADMbD/MBDynSystem.h"
 #include "../FreeCADMbD/MomentOfInertiaSolver.h"
 
 using namespace MbD;
@@ -34,26 +33,14 @@ static int runApplication(int argc, char *argv[])
     if (argc > 1)
     {
         std::string infilename = argv[1];
+        if (!infilename.ends_with(".asmt"))
+        {
+            std::cerr << "Expected an .asmt input file: " << infilename << std::endl;
+            return 1;
+        }
         if (argc > 2)
-        {
-            std::string outfilename = argv[2];
-            if (infilename.find(".asmt") != std::string::npos)
-            {
-                return simulationExitCode(*ASMTAssembly::readWriteDynFile(infilename, outfilename));
-            }
-            return 0;
-        }
-        if (infilename.find(".asmt") != std::string::npos)
-        {
-            return simulationExitCode(*ASMTAssembly::readWriteDynFile(infilename));
-        }
-        else if (infilename.find(".mbd") != std::string::npos)
-        {
-            auto model = MBDynSystem::fromFile(infilename);
-            model->runDYNAMIC();
-            return simulationExitCode(*model->asmtAssembly());
-        }
-        return 0;
+            return simulationExitCode(*ASMTAssembly::readWriteDynFile(infilename, argv[2]));
+        return simulationExitCode(*ASMTAssembly::readWriteDynFile(infilename));
     }
     switch (0)
     {
@@ -96,27 +83,15 @@ static int runApplication(int argc, char *argv[])
         ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/RevCylJt.asmt");
         ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/CylSphJt.asmt");
         ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/SphSphJt.asmt");
-        MBDynSystem::runDynFile(std::string(TEST_DATA_PATH) + "/MBDyn/MBDynCase(Cosine-half drive).mbd");
-        MBDynSystem::runDynFile(std::string(TEST_DATA_PATH) + "/MBDyn/MBDynCase(Sine-forever drive).mbd");
-        MBDynSystem::runDynFile(std::string(TEST_DATA_PATH) + "/MBDyn/MBDynCase9orig.mbd"); // SimulationStoppingError
-        MBDynSystem::runDynFile(std::string(TEST_DATA_PATH) + "/MBDyn/MBDynCase8orig.mbd"); // Incompatible geometry at t=3.15
-        MBDynSystem::runDynFile(std::string(TEST_DATA_PATH) + "/MBDyn/MBDynCase5orig.mbd"); // Test Product::integrateWRT
         ASMTAssembly::readWriteDynFile(std::string(TEST_DATA_PATH) + "/ASMT/Gears.asmt");
         ASMTAssembly::readWriteDynFile(std::string(TEST_DATA_PATH) + "/ASMT/anglejoint.asmt");
         ASMTAssembly::readWriteDynFile(std::string(TEST_DATA_PATH) + "/ASMT/constvel.asmt");
         ASMTAssembly::readWriteDynFile(std::string(TEST_DATA_PATH) + "/ASMT/rackscrew.asmt");
         ASMTAssembly::readWriteDynFile(std::string(TEST_DATA_PATH) + "/ASMT/planarbug.asmt");
-        MBDynSystem::runDynFile(std::string(TEST_DATA_PATH) + "/MBDyn/InitialConditions.mbd");
-        MBDynSystem::runDynFile(std::string(TEST_DATA_PATH) + "/MBDyn/SphericalHinge.mbd");
         ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/cirpendu2.asmt"); // Under constrained. Testing ICKine.
         ASMTAssembly::runDynFile(std::string(TEST_DATA_PATH) + "/ASMT/quasikine.asmt"); // Under constrained. Testing ICKine.
         ASMTAssembly::readWriteDynFile(std::string(TEST_DATA_PATH) + "/ASMT/piston.asmt");
-        // MBDynSystem::runDynFile(std::string(TEST_DATA_PATH) + "/MBDyn/MBDynCaseDebug2.mbd");
         // return 0;
-        MBDynSystem::runDynFile(std::string(TEST_DATA_PATH) + "/MBDyn/MBDynCase2.mbd");
-        // MBDynSystem::runDynFile(std::string(TEST_DATA_PATH) + "/MBDyn/MBDynCase.mbd");    //Very large but works
-        MBDynSystem::runDynFile(std::string(TEST_DATA_PATH) + "/MBDyn/CrankSlider2.mbd");
-        // MBDynSystem::runDynFile(std::string(TEST_DATA_PATH) + "/MBDyn/crank_slider.mbd");    //Needs integration of product
         ////ASMTAssembly::runSinglePendulumSuperSimplified();    //Mass is missing
         ////ASMTAssembly::runSinglePendulumSuperSimplified2();    //DOF has infinite acceleration due to zero mass and inertias
         ASMTAssembly::runSinglePendulumSimplified();

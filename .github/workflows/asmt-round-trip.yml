@@ -1,4 +1,4 @@
-name: 267-model ASMT round-trip survey
+name: 232-model ASMT round-trip survey
 
 on:
   workflow_dispatch:
@@ -64,7 +64,7 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DFREECADMBD_BUILD_TESTS=OFF -DFREECADMBD_BUILD_EXE=OFF
           cmake --build build --target asmt_round_trip --parallel 2
 
-      - name: Check all 267 ASMT models
+      - name: Check all 232 ASMT models
         id: survey
         env:
           PROBE: ${{ matrix.executable }}

@@ -1,7 +1,16 @@
 #include <gtest/gtest.h>
 
 #include "ASMTAssembly.h"
+#include "AssemblyFrame.h"
+#include "Constant.h"
+#include "EndFrameqt.h"
+#include "EndFramet.h"
+#include "MarkerFrameq.h"
+#include "MotionEvaluation.h"
+#include "Part.h"
+#include "PartFrame.h"
 #include "ASMTPart.h"
+#include "ArcTan.h"
 #include "DynIntegrator.h"
 #include "FullMotion.h"
 #include "GeneralSpline.h"
@@ -16,6 +25,221 @@
 
 namespace {
 using namespace MbD;
+
+class MotionReuse : public testing::Test {
+protected:
+    std::shared_ptr<System> model = System::With();
+    std::shared_ptr<Part> body = Part::With();
+    MkrFrmsptr ground, moving;
+    std::shared_ptr<EndFramet> fixed = EndFramet::With("fixed");
+    std::shared_ptr<EndFrameqt> mobile = EndFrameqt::With("moving");
+
+    void SetUp() override
+    {
+        body->name = "body";
+        body->m = 2;
+        body->aJ = DiagonalMatrix<double>::With({1, 1, 1});
+        auto column = [](std::initializer_list<double> x) {
+            return std::make_shared<FullColumn<double>>(x);
+        };
+        body->setqX(column({0, 0, 0}));
+        body->setqE(column({0, 0, 0, 1}));
+        body->setqXdot(column({0, 0, 0}));
+        body->setomeOpO(column({0, 0, 0}));
+        model->addPart(body);
+        ground = model->asmFrame->createMarkerFrame("g");
+        model->asmFrame->addMarkerFrame(ground);
+        moving = body->partFrame->createMarkerFrame("m");
+        body->partFrame->addMarkerFrame(moving);
+        model->systemSolver->initialize();
+        do {
+            model->initializeLocally();
+            model->initializeGlobally();
+        } while (model->hasChanged);
+        model->partsJointsMotionsLimitsForcesTorquesDo([](auto item) { item->postInput(); });
+        fixed->setMarkerFrame(ground.get());
+        mobile->setMarkerFrame(moving.get());
+        model->mbdTimeValue(0.5);
+    }
+
+    template<class Frame>
+    void prescribe(Frame& frame, Symsptr expression)
+    {
+        frame.rmemBlks = FullColumn<Symsptr>::With(3, expression);
+        frame.eulerAnglesBlks = EulerAngles<Symsptr>::With(3, Constant::With(0));
+        frame.eulerAnglesBlks->at(2) = model->time;
+        frame.initializeLocally();
+        frame.initializeGlobally();
+    }
+};
+
+TEST_F(MotionReuse, OnlyLocalValuesRepeatAtTheExactClockTime)
+{
+    auto check = [&](auto& frame) {
+        prescribe(frame, Symbolic::times(model->time, model->time));
+        detail::MotionEvaluation attempt;
+        for (double t : {0.5, std::nextafter(0.5, 1.0), 0.75, 0.125, 0.5}) {
+            model->mbdTimeValue(t);
+            auto previous = frame.aAme;
+            frame.simUpdateAll();
+            auto rotation = frame.aAme;
+            EXPECT_NE(rotation, previous);
+            frame.simUpdateAll();
+            // EulerAngles::calc allocates a new rotation on each evaluation.
+            EXPECT_EQ(frame.aAme, rotation);
+            EXPECT_EQ(frame.rmem->at(0), t * t);
+            EXPECT_EQ(frame.prmempt->at(1), 2 * t);
+            EXPECT_EQ(frame.pprmemptpt->at(2), 2.);
+            EXPECT_DOUBLE_EQ(frame.aAme->atij(0, 0), std::cos(t));
+        }
+    };
+    check(*fixed);
+    check(*mobile);
+    detail::MotionEvaluation attempt;
+    mobile->simUpdateAll();
+    auto before = mobile->rOeO->at(0);
+    moving->rOmO->at(0) += 1.;
+    mobile->simUpdateAll();
+    EXPECT_DOUBLE_EQ(mobile->rOeO->at(0), before + 1.);
+}
+
+TEST_F(MotionReuse, ReusesArctangentDerivativesOnlyWithTheFinalizedLocalClock)
+{
+    const auto time = PhysicalTime::With(model->time, 1.);
+    const auto angle = ArcTan::With(time);
+    detail::MotionEvaluation attempt;
+    prescribe(*fixed, model->time);
+    fixed->rmemBlks->at(0) = angle;
+    fixed->simUpdateAll();
+    auto rotation = fixed->aAme;
+    fixed->simUpdateAll();
+    EXPECT_NE(rotation, fixed->aAme);
+    time->finalizeScale(2.);
+    prescribe(*fixed, angle);
+    fixed->simUpdateAll();
+    rotation = fixed->aAme;
+    fixed->simUpdateAll();
+    EXPECT_EQ(rotation, fixed->aAme);
+    EXPECT_DOUBLE_EQ(fixed->rmem->at(0), std::atan(1.));
+    EXPECT_DOUBLE_EQ(fixed->prmempt->at(0), 1.);
+    EXPECT_DOUBLE_EQ(fixed->pprmemptpt->at(0), -2.);
+
+    auto other = System::With();
+    other->mbdTimeValue(0.5);
+    fixed->rmemBlks->at(0) = ArcTan::With(other->time);
+    fixed->simUpdateAll();
+    rotation = fixed->aAme;
+    fixed->simUpdateAll();
+    EXPECT_NE(rotation, fixed->aAme);
+}
+
+TEST_F(MotionReuse, ParameterAndDefinitionChangesInvalidateAtSameTime)
+{
+    auto check = [&](auto& frame) {
+        auto value = Constant::With(3.);
+        prescribe(frame, value);
+        detail::MotionEvaluation attempt;
+        frame.simUpdateAll();
+        EXPECT_EQ(frame.rmem->at(0), 3.);
+        value->setValue(7.);
+        frame.simUpdateAll();
+        EXPECT_EQ(frame.rmem->at(0), 7.);
+        frame.rmemBlks->at(0) = Constant::With(9.);
+        frame.simUpdateAll();
+        EXPECT_EQ(frame.rmem->at(0), 9.);
+        frame.rmemBlks.reset();
+        frame.eulerAnglesBlks.reset();
+        frame.initializeGlobally();
+        frame.simUpdateAll();
+        EXPECT_EQ(frame.rmem->maxMagnitude(), 0.);
+        EXPECT_EQ(frame.prmempt->maxMagnitude(), 0.);
+        EXPECT_EQ(frame.pAmept->maxMagnitude(), 0.);
+        prescribe(frame, Symbolic::times(model->time, model->time));
+        frame.simUpdateAll();
+        EXPECT_EQ(frame.rmem->at(0), 0.25);
+        EXPECT_EQ(frame.pprmemptpt->at(0), 2.);
+    };
+    check(*fixed);
+    check(*mobile);
+}
+
+TEST_F(MotionReuse, RejectedAttemptRetryAndOutputDoNotShareValues)
+{
+    prescribe(*fixed, model->time);
+    auto rotation = fixed->aAme;
+    auto update = [&] {
+        fixed->simUpdateAll();
+        EXPECT_NE(rotation, fixed->aAme);
+        rotation = fixed->aAme;
+        fixed->simUpdateAll();
+        EXPECT_EQ(rotation, fixed->aAme);
+    };
+    EXPECT_THROW({
+        detail::MotionEvaluation attempt;
+        update();
+        throw std::runtime_error("rejected");
+    }, std::runtime_error);
+    {
+        detail::MotionEvaluation retry;
+        update();
+    }
+    {
+        detail::MotionEvaluation output;
+        update();
+    }
+    fixed->simUpdateAll();
+    EXPECT_NE(rotation, fixed->aAme);
+}
+
+TEST_F(MotionReuse, CustomExpressionIsReevaluatedEvenAfterAnException)
+{
+    struct ChangingValue : Constant {
+        ChangingValue() : Constant(0.) {}
+        int calls = 0;
+        double getValue() override
+        {
+            if (++calls == 1) throw std::runtime_error("interrupted");
+            return calls;
+        }
+    };
+    prescribe(*fixed, model->time);
+    fixed->rmemBlks->at(1) = std::make_shared<ChangingValue>();
+    detail::MotionEvaluation attempt;
+    EXPECT_THROW(fixed->simUpdateAll(), std::runtime_error);
+    fixed->simUpdateAll();
+    EXPECT_EQ(fixed->rmem->at(1), 2.);
+    fixed->simUpdateAll();
+    EXPECT_EQ(fixed->rmem->at(1), 3.);
+}
+
+TEST_F(MotionReuse, ChangingSplineSideRecomputesVelocityAtTheSameKnot)
+{
+    auto clock = model->physicalTime();
+    const double scale = clock->secondsPerUnit();
+    auto spline = GeneralSpline::With(clock);
+    auto nodes = std::make_shared<std::vector<double>>(std::initializer_list<double>{0, 1, 2, 3});
+    auto values = std::make_shared<std::vector<double>>(std::initializer_list<double>{0, 1, 2, 1});
+    spline->initxdegreexsys(clock, 1, nodes, values, false);
+    auto drive = FullMotion::With();
+    model->motions->push_back(drive);
+    drive->dispIJIBlks->at(0) = spline;
+    prescribe(*fixed, spline);
+    prescribe(*mobile, spline);
+    MotionSplineEvents events(*model);
+    const double knot = 2.0 / scale;
+    ASSERT_EQ(events.select(0, knot), knot);
+    model->mbdTimeValue(knot);
+    detail::MotionEvaluation attempt;
+    auto check = [&](double velocity) {
+        fixed->simUpdateAll();
+        mobile->simUpdateAll();
+        EXPECT_EQ(fixed->prmempt->at(0), velocity);
+        EXPECT_EQ(mobile->prmempt->at(0), velocity);
+    };
+    check(scale);
+    events.switchToOutgoing();
+    check(-scale);
+}
 
 class MotionSplineTest : public testing::Test {
 protected:

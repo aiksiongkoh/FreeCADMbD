@@ -29,7 +29,6 @@ namespace MbD {
     class ASMTLimit;
     class SystemSolver;
     class ASMTItemIJ;
-    class MBDynSystem;
     class ASMTTime;
 
     class ASMTAssembly : public ASMTSpatialContainer
@@ -203,7 +202,6 @@ namespace MbD {
         std::shared_ptr<std::vector<double>> times = std::make_shared<std::vector<double>>();
         std::shared_ptr<ASMTTime> asmtTime;
         std::shared_ptr<System> mbdSystem = nullptr;
-        MBDynSystem* mbdynItem = nullptr;
 
     protected:
         // Only after the initial position stack has unwound, with unchanged SI

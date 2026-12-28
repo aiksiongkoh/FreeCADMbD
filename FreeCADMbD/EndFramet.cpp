@@ -8,6 +8,7 @@
  ***************************************************************************/
 
 #include "EndFramet.h"
+#include "MotionEvaluation.h"
 #include "MarkerFrame.h"
 #include "System.h"
 #include "Symbolic.h"
@@ -35,6 +36,7 @@ std::shared_ptr<EndFramet> EndFramet::With(const std::string &str)
 
 void EndFramet::initialize()
 {
+    detail::MotionEvaluation::invalidate();
     EndFrame::initialize();
     rmem = std::make_shared<FullColumn<double>>(3);
     prmempt = std::make_shared<FullColumn<double>>(3);
@@ -56,6 +58,7 @@ void EndFramet::initializeLocally()
 
 void EndFramet::clearPrescribedTranslation()
 {
+    detail::MotionEvaluation::invalidate();
     prmemptBlks.reset();
     pprmemptptBlks.reset();
     rmem->zeroSelf();
@@ -65,6 +68,7 @@ void EndFramet::clearPrescribedTranslation()
 
 void EndFramet::clearPrescribedRotation()
 {
+    detail::MotionEvaluation::invalidate();
     eulerAnglesDDotBlks.reset();
     eulerAnglesDotBlks.reset();
     // The previous matrices can still be shared with the old Euler objects.
@@ -75,6 +79,7 @@ void EndFramet::clearPrescribedRotation()
 
 void EndFramet::initializeGlobally()
 {
+    detail::MotionEvaluation::invalidate();
     if (!rmemBlks && (prmemptBlks || pprmemptptBlks)) clearPrescribedTranslation();
     if (!eulerAnglesBlks && eulerAnglesDotBlks) clearPrescribedRotation();
     if (rmemBlks)
@@ -265,12 +270,7 @@ void EndFramet::simUpdateAll()
 {
     // rOeO = rOmO + aAOm*rmem(t)
     // aAOe = aAOm*aAme(t);
-    evalrmem();
-    if (eulerAnglesBlks) evalAme();
-    if (prmemptBlks) evalprmempt();
-    if (pprmemptptBlks) evalpprmemptpt();
-    if (eulerAnglesDotBlks) evalpAmept();
-    if (eulerAnglesDDotBlks) evalppAmeptpt();
+    detail::MotionEvaluation::update(*this);
     EndFrame::simUpdateAll();
     // Explicit time derivatives hold the support's body coordinates fixed.
     const auto aAOm = markerFrame->aAOm;

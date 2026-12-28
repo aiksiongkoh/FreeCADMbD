@@ -1,7 +1,7 @@
 # Characteristic dimensions in the ASMT collection
 
-[Per-file results](ASMT-characteristic-dimensions.csv) cover all 287 tracked
-`.asmt` files. The 169 files outside `testapp/ASMT/converted` are the primary
+[Per-file results](ASMT-characteristic-dimensions.csv) cover the 247 retained
+`.asmt` files from the original survey. The 129 files outside `testapp/ASMT/converted` are the primary
 comparison group. Each of the other 118 files has a same-name counterpart.
 Variants, debug snapshots and related mechanisms remain in the primary group.
 Counts refer to files, not independent physical systems.
@@ -10,9 +10,9 @@ Counts refer to files, not independent physical systems.
 
 **Mass.** Start with the geometric mean of positive moving masses. For a
 candidate M, measure the largest factor away from unity as
-max(maximum mass / M, M / minimum mass). Among 75 primary files with mass
+max(maximum mass / M, M / minimum mass). Among 63 primary files with mass
 spread greater than 1.0000001, the geometric mean reduces this factor versus
-moving-mass RMS in 74. In `robot.asmt` it falls from 2616.72 to 213.67.
+moving-mass RMS in 62. In `robot.asmt` it falls from 2616.72 to 213.67.
 In `assembly2.asmt` it increases from 1.48 to 1.66.
 
 If minimizing this particular worst factor is the sole objective, the
@@ -21,24 +21,22 @@ The geometric mean instead minimizes the mean squared logarithm of scaled
 masses and accounts for every body. Neither changes the mass ratio within a
 mechanism. This test measures numerical magnitudes, not matrix conditioning.
 
-**Length.** Keep a geometric fallback. In the primary group 149 files supply a
-positive inertia radius. Of the remaining 20, moving marker arms supply a
-length in 16, and all-endpoint RMS supplies one in three more. The last file,
+**Length.** Keep a geometric fallback. In the primary group 112 files supply a
+positive inertia radius. Of the remaining 17, moving marker arms supply a
+length in 13, and all-endpoint RMS supplies one in three more. The last file,
 `testapp/ASMT/Assembly1.asmt`, has no parts. The point pendulum
 `pointPendulumRevJt_XY.asmt` has zero inertia and a 0.2 m pivot arm. Including
 the ground endpoint reduces the RMS to 0.141421 m.
 
-In 21 of 146 primary files with both positive estimates, all-endpoint RMS
-exceeds the inertia radius by more than a factor of 10.0. In
-`testapp/MBDyn/penduBeamdebug1.asmt` the estimates are 0.350028 m and
-0.000411677 m. Its moving arm RMS is 0.0331296 m. Inspect inertia and geometry
+In 13 of 111 primary files with both positive estimates, all-endpoint RMS
+exceeds the inertia radius by more than a factor of 10.0. Inspect inertia and geometry
 in such cases before treating body size as the mechanism's travel scale.
 
 **Time.** Keep separate candidates until trajectories can be tested. In
 `piston.asmt` the drive gives 0.159155 s, gravity gives 0.199015 s and the
 output interval is 0.04 s. In `planarbug.asmt` a stored speed near
 5.59e-58 m/s implies 1.13e56 s. A positive rate alone is insufficient evidence
-of meaningful motion. In 35 primary files no time candidate was identified
+of meaningful motion. In 21 primary files no time candidate was identified
 from the supported inputs. A mechanism may still move under forcing.
 
 ## Coverage and medians
@@ -48,15 +46,15 @@ include tiny nonzero inputs. Candidate counts overlap.
 
 | Quantity | Primary files | All files | Primary median |
 | --- | ---: | ---: | ---: |
-| Geometric mass | 160 | 269 | 0.77151 kg |
-| Geometric inertia radius | 149 | 250 | 0.29450 m |
-| Connector offset RMS | 165 | 282 | 0.42426 m |
-| Trial length with fallbacks | 168 | 285 | 0.20000 m |
-| Output interval | 169 | 287 | 0.030000 s |
-| Gravity time | 123 | 213 | 0.14278 s |
-| Linear time | 67 | 126 | 0.18238 s |
-| Angular time | 66 | 122 | 0.47098 s |
-| Spring time | 27 | 48 | 0.0044964 s |
+| Geometric mass | 120 | 229 | 0.77151 kg |
+| Geometric inertia radius | 112 | 213 | 0.38855 m |
+| Connector offset RMS | 127 | 244 | 0.83442 m |
+| Trial length with fallbacks | 128 | 245 | 0.38855 m |
+| Output interval | 129 | 247 | 0.040000 s |
+| Gravity time | 101 | 191 | 0.19067 s |
+| Linear time | 65 | 124 | 0.18225 s |
+| Angular time | 64 | 120 | 0.51621 s |
+| Spring time | 22 | 43 | 0.0020795 s |
 | Drive time | 56 | 105 | 0.15915 s |
 
 ## Reading and reproducing the CSV
@@ -111,7 +109,7 @@ pairs agree on part count, geometric mass, radius and output interval within
 with resolved connector geometry also agree on offset RMS within that bound.
 
 Before changing runtime policy, compare identity and trial scales on the
-point pendulum, piston, robot, assembly2 and penduBeamdebug1. Measure recovered
+point pendulum, piston, robot and assembly2. Measure recovered
 SI errors, iteration counts, rejected steps and a condition estimate of the
 assembled equations at matched physical states. Vary output interval separately.
 No solver runs or conditioning measurements were performed for this survey.

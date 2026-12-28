@@ -1,18 +1,17 @@
 # ASMT round-trip survey
 
-**All 267 exports reloaded and matched their original model definitions.**
-The direct writer preserved all 197 imported result histories. It also
+**All 232 exports reloaded and matched their original model definitions.**
+The direct writer preserved all 180 imported result histories. It also
 preserved 722 extrusions and 722 sketches across 176 files.
 
-The [per-file inventory](ASMT-round-trip.csv) covers all 267 loadable
-files among 275 tracked ASMT inputs at `a34b2cc`. Windows Release and
-Debug used the same inputs. Original and converted files count separately.
-The eight inputs rejected before the round trip were three legacy models
-and five incomplete MBDyn debug exports.
+The [per-file inventory](ASMT-round-trip.csv) covers all 232 loadable
+files among the 235 retained ASMT inputs. Windows Release and Debug
+used the same inputs. Original and converted files count separately.
+Three legacy models were rejected before the round trip.
 
 ## Running the survey
 
-Select **Actions → 267-model ASMT round-trip survey → Run workflow**.
+Select **Actions → 232-model ASMT round-trip survey → Run workflow**.
 The [manual workflow](../.github/workflows/asmt-round-trip.yml) runs
 Windows MSVC x64, Linux x64 and macOS arm64 Release jobs independently.
 Each platform retains `results.csv` and `summary.md` for 90 days, including
@@ -84,8 +83,8 @@ fields written to ASMT and cannot establish whether results already
 present in a source file were originally computed for that model.
 
 The independent file check compared the complete result section with the
-input, including the time row, 2,319 object series and 29,744 time samples
-across 197 files. The other 70 files remained free of result sections.
+input, including the time row, 2,141 object series and 18,069 time samples
+across 180 files. The other 52 files remained free of result sections.
 All model text preceding the results matched the previous CAD survey's
 exports byte for byte. The per-file sample count excludes the synthetic
 input entry used internally by the reader.
@@ -101,16 +100,16 @@ multiple extrusions on one part, a sketch named `PrincipalMassMarker`
 and a bucket polyline in a reordered backhoe assembly.
 
 The built-in model comparison does not check CAD text. A separate check
-matched each of the 1,123 parts by name within its assembly and compared
+matched each of the 981 parts by name within its assembly and compared
 the entire feature block with the input, normalizing only line endings.
 The 722 sketches contained 423 rectangles, 268 circles, 13 ellipses and
-18 polylines. In the CAD survey the 91 files without features stayed
+18 polylines. In the CAD survey the 56 files without features stayed
 byte-identical to the previous exports. Removing only the restored feature contents from the
 other 176 exports reproduced the previous exports byte for byte.
 
 ## Resolved model-definition failures
 
-In the earlier offset and limit survey, the 258 previously passing exports
+In the earlier offset and limit survey, the 223 previously passing exports
 stayed byte-identical. The nine other exports changed only by the addition
 of four point-in-plane offsets and twelve limits.
 
@@ -142,15 +141,15 @@ and 0 for no.
 | 99 | The writer made 124 implicit marker pairs explicit. Every pair matched the referenced joint. |
 | 1 | Two planar joints in the original `mateproblembobcat.asmt` gained explicit zero offsets matching the reader default. These are distinct from the mandatory point-in-plane offsets above. |
 | 10 | Empty limits sections disappeared. |
-| 24 | Named objects appeared in a different order when comparing the same non-limit, non-sketch objects as in the first survey. |
-| 215 | The header changed to `OndselSolver`. |
+| 18 | Named objects appeared in a different order when comparing the same non-limit, non-sketch objects as in the first survey. |
+| 212 | The header changed to `OndselSolver`. |
 
 ## Verification method and limits
 
 For each input, load with `assemblyFromFile`, write a separate file with
 `outputFile`, reload, save again and call `reportComparisonWith` on the
-original and reloaded objects. All 267 first saves were byte-identical
-between builds. All 267 files were byte-identical to their second saves
+original and reloaded objects. All 232 first saves were byte-identical
+between builds. All 232 files were byte-identical to their second saves
 in both builds.
 
 An independent comparison paired named objects by type and normalized name,

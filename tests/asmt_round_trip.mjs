@@ -12,8 +12,8 @@ export function inventory(text) {
   // This checked-in inventory uses unquoted, comma-free repository paths.
   const [header, ...rows] = text.trimEnd().split(/\r?\n/);
   const fields = header.split(',');
-  if (rows.length !== 267 || fields[0] !== 'model' || !counts.every(k => fields.includes(k)))
-    throw new Error('Expected the 267-model ASMT inventory');
+  if (rows.length !== 232 || fields[0] !== 'model' || !counts.every(k => fields.includes(k)))
+    throw new Error('Expected the 232-model ASMT inventory');
   const seen = new Set();
   return rows.map(row => {
     const cells = row.split(',');

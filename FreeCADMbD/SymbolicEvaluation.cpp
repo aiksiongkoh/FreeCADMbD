@@ -1,4 +1,8 @@
 #include "SymbolicEvaluation.h"
+#include "MotionEvaluation.h"
+#include "ArcTan.h"
+#include "PhysicalTime.h"
+#include "SymTime.h"
 #include "Constant.h"
 #include "FunctionWithManyArgs.h"
 #include "Negative.h"
@@ -269,6 +273,28 @@ Symsptr MbD::detail::quotient(Symsptr numerator, Symsptr denominator)
 {
     if (!numerator || !denominator) throw SimulationStoppingError("Symbolic division requires two operands.");
     return std::make_shared<Quotient>(numerator, denominator);
+}
+
+// Only accept concrete, side-effect-free nodes. In particular a spline's
+// selected side can change without a clock change, so always evaluate it.
+bool MbD::detail::isMotionExpression(const Symbolic& expression, const SymTime& clock)
+{
+    const auto& kind = typeid(expression);
+    if (kind == typeid(Constant)) return true;
+    if (kind == typeid(SymTime)) return &expression == &clock;
+    if (kind == typeid(PhysicalTime)) {
+        const auto& time = static_cast<const PhysicalTime&>(expression);
+        return time.isFinalized() && time.isClock(clock);
+    }
+    if (kind == typeid(Sum) || kind == typeid(Product) || kind == typeid(Quotient)) {
+        for (const auto& term : *static_cast<const FunctionWithManyArgs&>(expression).terms)
+            if (!isMotionExpression(*term, clock)) return false;
+        return true;
+    }
+    if (kind == typeid(Negative) || kind == typeid(Reciprocal) ||
+        kind == typeid(ArcTan) || isArcTanDerivative(expression))
+        return isMotionExpression(*static_cast<const FunctionX&>(expression).xx, clock);
+    return false;
 }
 
 bool MbD::detail::isQuotient(const Symsptr& expression)

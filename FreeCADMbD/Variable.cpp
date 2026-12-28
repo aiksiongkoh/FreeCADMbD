@@ -9,6 +9,7 @@
 #include <cassert>
  
 #include "Variable.h"
+#include "MotionEvaluation.h"
 #include "SimulationStoppingError.h"
 
 using namespace MbD;
@@ -57,6 +58,8 @@ std::ostream& Variable::printOn(std::ostream& s) const
 
 void Variable::setValue(double val)
 {
+    if (std::bit_cast<std::uint64_t>(value) != std::bit_cast<std::uint64_t>(val))
+        detail::MotionEvaluation::invalidate();
     value = val;
 }
 

@@ -20,7 +20,6 @@
 #include "../OndselMbD/CADSystem.h"
 #include "../OndselMbD/GESpMatParPvPrecise.h"
 #include "../OndselMbD/ASMTAssembly.h"
-#include "../OndselMbD/MBDynSystem.h"
 #include "../OndselMbD/MomentOfInertiaSolver.h"
 
 using namespace MbD;
@@ -31,23 +30,14 @@ void sharedptrTest();
 int main(int argc, char* argv[])
 {
 	if (argc > 1) {
-		//For command line execution ./ondselmbd filename.mbd
-		MBDynSystem::runDynFile(argv[1]);
+		ASMTAssembly::runDynFile(argv[1]);
 		return 0;
 	}
 
-	//MBDynSystem::runDynFile("../testapp/MBDyn/Unicycle simulation attempt 1/MBDCase.mbd");	//Need to handle subassemblies
 	ASMTAssembly::runKineFile("../testapp/ASMT/piston.asmt");
 	ASMTAssembly::runDynFile("../testapp/ASMT/piston.asmt");
-	MBDynSystem::runDynFile("../testapp/MBDyn/SingleRigidPendulum07-02-2024/MBDCaseOndsel.mbd");
-	MBDynSystem::runDynFile("../testapp/MBDyn/markers.mbd");
-	MBDynSystem::runDynFile("../testapp/MBDyn/General force using Rod joint/Bungee/MBDCase.mbd");
 	ASMTAssembly::runDynFile("../testapp/ASMT/torsion.asmt");
 	ASMTAssembly::runDynFile("../testapp/ASMT/springdamper.asmt");
-	MBDynSystem::runDynFile("../testapp/MBDyn/penduRod5deg2.mbd");
-	MBDynSystem::runDynFile("../testapp/MBDyn/penduBeam.mbd");
-	MBDynSystem::runDynFile("../testapp/MBDyn/penduRod90deg.mbd");
-	MBDynSystem::runDynFile("../testapp/MBDyn/penduPointMass8.mbd");
 	ASMTAssembly::readWriteDynFile("../testapp/ASMT/rotatingCrank2.asmt");
 	ASMTAssembly::readWriteDynFile("../testapp/ASMT/pistonClean.asmt");
 	ASMTAssembly::runDynFile("../testapp/ASMT/simplePendu3.asmt");
@@ -57,27 +47,14 @@ int main(int argc, char* argv[])
 	ASMTAssembly::runDynFile("../testapp/ASMT/RevCylJt.asmt");
 	ASMTAssembly::runDynFile("../testapp/ASMT/CylSphJt.asmt");
 	ASMTAssembly::runDynFile("../testapp/ASMT/SphSphJt.asmt");
-	MBDynSystem::runDynFile("../testapp/MBDyn/MBDynCase(Cosine-half drive).mbd");
-	MBDynSystem::runDynFile("../testapp/MBDyn/MBDynCase(Sine-forever drive).mbd");
-	MBDynSystem::runDynFile("../testapp/MBDyn/MBDynCase9orig.mbd");	//SimulationStoppingError
-	MBDynSystem::runDynFile("../testapp/MBDyn/MBDynCase8orig.mbd");	//Incompatible geometry at t=3.15
-	MBDynSystem::runDynFile("../testapp/MBDyn/MBDynCase5orig.mbd");	//Test Product::integrateWRT
 	ASMTAssembly::readWriteKineFile("../testapp/ASMT/Gears.asmt");
 	ASMTAssembly::readWriteKineFile("../testapp/ASMT/anglejoint.asmt");
 	ASMTAssembly::readWriteKineFile("../testapp/ASMT/constvel.asmt");
 	ASMTAssembly::readWriteKineFile("../testapp/ASMT/rackscrew.asmt");
 	ASMTAssembly::readWriteKineFile("../testapp/ASMT/planarbug.asmt");
-	MBDynSystem::runDynFile("../testapp/MBDyn/InitialConditions.mbd");
-	MBDynSystem::runDynFile("../testapp/MBDyn/SphericalHinge.mbd");
 	ASMTAssembly::runDynFile("../testapp/ASMT/cirpendu2.asmt");	//Under constrained. Testing ICKine.
 	ASMTAssembly::runDynFile("../testapp/ASMT/quasikine.asmt");	//Under constrained. Testing ICKine.
 	ASMTAssembly::readWriteKineFile("../testapp/ASMT/piston.asmt");
-	//MBDynSystem::runDynFile("../testapp/MBDyn/MBDynCaseDebug2.mbd");
-	//return 0;
-	MBDynSystem::runDynFile("../testapp/MBDyn/MBDynCase2.mbd");
-	//MBDynSystem::runDynFile("../testapp/MBDyn/MBDynCase.mbd");	//Very large but works
-	MBDynSystem::runDynFile("../testapp/MBDyn/CrankSlider2.mbd");
-	//MBDynSystem::runDynFile("../testapp/MBDyn/crank_slider.mbd");	//Needs integration of product
 	ASMTAssembly::runDynFile("../testapp/ASMT/piston.asmt");
 	ASMTAssembly::runDynFile("../testapp/ASMT/00backhoe.asmt");
 	//ASMTAssembly::runDynFile("../testapp/ASMT/circular.asmt");	//Needs checking

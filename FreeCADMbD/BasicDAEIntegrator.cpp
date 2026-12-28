@@ -11,6 +11,7 @@
 #include <memory>
 
 #include "BasicDAEIntegrator.h"
+#include "MotionEvaluation.h"
 #include "IntegratorInterface.h"
 #include "DAEIntegrator.h"
 #include "DAECorrector.h"
@@ -68,16 +69,22 @@ void BasicDAEIntegrator::firstStep()
     orderNew = 1;
     selectFirstStepSize();
     incrementTime();
-    predictFirstStep();
-    correctFirstStep();
+    {
+        detail::MotionEvaluation attempt;
+        predictFirstStep();
+        correctFirstStep();
+    }
     reportTrialStepStats();
     while (isRedoingFirstStep()) {
         incrementTry();
         orderNew = 1;
         selectFirstStepSize();
         changeTime();
-        predictFirstStep();
-        correctFirstStep();
+        {
+            detail::MotionEvaluation attempt;
+            predictFirstStep();
+            correctFirstStep();
+        }
         reportTrialStepStats();
     }
     postFirstStep();
@@ -106,16 +113,22 @@ void BasicDAEIntegrator::nextStep()
     selectOrder();
     selectStepSize();
     incrementTime();
-    predict();
-    correct();
+    {
+        detail::MotionEvaluation attempt;
+        predict();
+        correct();
+    }
     reportTrialStepStats();
     while (isRedoingStep()) {
         incrementTry();
         selectOrder();
         selectStepSize();
         changeTime();
-        predict();
-        correct();
+        {
+            detail::MotionEvaluation attempt;
+            predict();
+            correct();
+        }
         reportTrialStepStats();
     }
     postStep();

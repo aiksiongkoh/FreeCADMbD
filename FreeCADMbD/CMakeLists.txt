@@ -306,49 +306,6 @@ set(FREECADMBD_SRC
 		MaximumIterationError.cpp
 		MbDMath.cpp
 		MbDSymbolicFunction.cpp
-		MBDynAbsoluteForce.cpp
-		MBDynAxialRotationJoint.cpp
-		MBDynBlock.cpp
-		MBDynBody.cpp
-		MBDynClampGenel.cpp
-		MBDynClampJoint.cpp
-		MBDynControlData.cpp
-		MBDynData.cpp
-		MBDynDrive.cpp
-		MBDynDriveCosine.cpp
-		MBDynDriveElement.cpp
-		MBDynDriveHingeJoint.cpp
-		MBDynDriveMeter.cpp
-		MBDynDriveRamp.cpp
-		MBDynDriveSine.cpp
-		MBDynDriveString.cpp
-		MBDynElement.cpp
-		MBDynForce.cpp
-		MBDynGenel.cpp
-		MBDynGravity.cpp
-		MBDynInitialValue.cpp
-		MBDynInLineJoint.cpp
-		MBDynInPlaneJoint.cpp
-		MBDynItem.cpp
-		MBDynJoint.cpp
-		MBDynMarker.cpp
-		MBDynNode.cpp
-		MBDynNodePlugin.cpp
-		MBDynOutputMeter.cpp
-		MBDynPlugin.cpp
-		MBDynPrismaticJoint.cpp
-		MBDynReference.cpp
-		MBDynRevoluteHingeJoint.cpp
-		MBDynRevolutePinJoint.cpp
-		MBDynRodJoint.cpp
-		MBDynScalarFunction.cpp
-		MBDynSphericalHingeJoint.cpp
-		MBDynStructural.cpp
-		MBDynStructuralDummy.cpp
-		MBDynStructuralDynamic.cpp
-		MBDynStructuralStatic.cpp
-		MBDynSystem.cpp
-		MBDynTotalJoint.cpp
 		MomentOfInertiaSolver.cpp
 		MotionFunctionParser.cpp
 		Negative.cpp
@@ -758,49 +715,6 @@ set(FREECADMBD_HEADERS
 		MaximumIterationError.h
 		MbDMath.h
 		MbDSymbolicFunction.h
-		MBDynAbsoluteForce.h
-		MBDynAxialRotationJoint.h
-		MBDynBlock.h
-		MBDynBody.h
-		MBDynClampGenel.h
-		MBDynClampJoint.h
-		MBDynControlData.h
-		MBDynData.h
-		MBDynDrive.h
-		MBDynDriveCosine.h
-		MBDynDriveElement.h
-		MBDynDriveHingeJoint.h
-		MBDynDriveMeter.h
-		MBDynDriveRamp.h
-		MBDynDriveSine.h
-		MBDynDriveString.h
-		MBDynElement.h
-		MBDynForce.h
-		MBDynGenel.h
-		MBDynGravity.h
-		MBDynInitialValue.h
-		MBDynInLineJoint.h
-		MBDynInPlaneJoint.h
-		MBDynItem.h
-		MBDynJoint.h
-		MBDynMarker.h
-		MBDynNode.h
-		MBDynNodePlugin.h
-		MBDynOutputMeter.h
-		MBDynPlugin.h
-		MBDynPrismaticJoint.h
-		MBDynReference.h
-		MBDynRevoluteHingeJoint.h
-		MBDynRevolutePinJoint.h
-		MBDynRodJoint.h
-		MBDynScalarFunction.h
-		MBDynSphericalHingeJoint.h
-		MBDynStructural.h
-		MBDynStructuralDummy.h
-		MBDynStructuralDynamic.h
-		MBDynStructuralStatic.h
-		MBDynSystem.h
-		MBDynTotalJoint.h
 		MomentOfInertiaSolver.h
 		MotionFunctionParser.h
 		Negative.h
@@ -906,6 +820,7 @@ set(FREECADMBD_HEADERS
 )
 
 target_sources(FreeCADMbD PRIVATE
+        MotionEvaluation.h
         "${FREECADMBD_SRC}"
         "${FREECADMBD_HEADERS}")
 

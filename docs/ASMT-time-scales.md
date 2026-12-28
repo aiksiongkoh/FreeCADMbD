@@ -27,7 +27,7 @@ The trial never uses the output interval or future results for selection.
 For a solver implementation, the motion objects should supply any known
 frequencies. The limited expression matching in the survey is for analysis only.
 
-## Results on the 102 eligible primary files
+## Results on the 85 eligible primary files
 
 For each file, compare the candidate T with a time H derived from its stored
 rates. The factor max(T/H, H/T) measures how far the resulting dimensionless
@@ -35,36 +35,35 @@ RMS rate lies from 1.0. Smaller is better for this criterion.
 
 | Choice | Median factor | Within 2.0 | Within 10.0 |
 | --- | ---: | ---: | ---: |
-| Identity, 1.0 s | 9.644 | 17 | 78 |
-| Output interval | 5.184 | 6 | 67 |
-| Drive, then gravity, then 1.0 s | 1.579 | 65 | 92 |
-| Trial including initial motion | 1.579 | 67 | 93 |
+| Identity, 1.0 s | 9.644 | 13 | 71 |
+| Output interval | 5.184 | 1 | 57 |
+| Drive, then gravity, then 1.0 s | 1.579 | 59 | 79 |
+| Trial including initial motion | 1.579 | 60 | 80 |
 
-The trial was closer than the output interval in 91 files. It was closer
-than identity in 76, farther in 19 and tied in seven. It chose a drive in 46,
-gravity in 43, initial motion in six and identity in seven. Excluding files
-with TreePuller in their names left 80 wins over the output interval in 91 files.
+The trial was closer than the output interval in 82 files. It was closer
+than identity in 67, farther in 17 and tied in one. It chose a drive in 46,
+gravity in 33, initial motion in five and identity in one. Excluding files
+with TreePuller in their names left 71 wins over the output interval in 74 files.
 
-- **Starting from rest.** In 39 histories both initial rates were zero.
-  Gravity supplied 28 scales and drives supplied four. The other seven need
-  better drive or load information. They include `assembly2.asmt`, where
+- **Starting from rest.** In 23 histories both initial rates were zero.
+  Gravity supplied 18 scales and drives supplied four. The remaining file was `assembly2.asmt`, where
   the 1.0 s fallback compares poorly with H = 0.07220 s.
 - **Initial spin.** In `gyro.asmt`, the spin gives 0.0159155 s versus
   H = 0.0158224 s. Gravity alone gives 0.214877 s.
 - **Drive amplitude.** In `dxfmotion.asmt`, the drive gives 0.1592 s and
   H is 3.364 s. A drive's frequency alone cannot predict the magnitude of
   the resulting velocities. Small oscillations can have high frequencies.
-- **Springs.** On the 20 files with recognized inline stiffness, the median
-  factor was 45.23 for sqrt(M / k), 23.75 for the output interval and 2.477
+- **Springs.** On the 18 files with recognized inline stiffness, the median
+  factor was 90.57 for sqrt(M / k), 23.94 for the output interval and 2.452
   for the trial. Keep stiffness as a separate diagnostic. The global mass
   estimate need not equal a spring's effective mass, and sampled output can
   miss fast modes. These results cannot establish a safe step size.
 
 ## Method and limits
 
-Of 169 files outside the converted directory, 49 lacked histories, seven
+Of 129 files outside the converted directory, 28 lacked histories, six
 had no elapsed history time, six lacked an eligible moving mass or length,
-and five had negligible recorded motion. The CSV includes these files and
+and four had negligible recorded motion. The CSV includes these files and
 all 118 converted files, with exclusions marked in the status column.
 
 For each eligible part and output sample, exclude the Input column and form
@@ -75,7 +74,7 @@ RMS of hypot(|center velocity| / L, |omega|) over all eligible part-sample
 pairs. Weight each pair equally. The excursion column is elapsed span divided
 by H. Exclude excursions below 1.0e-6 to avoid scoring effectively static data.
 The acceleration time uses the inverse square root of the analogous RMS
-with center acceleration and alpha. Its median trial factor was 1.281.
+with center acceleration and alpha. Its median trial factor was 1.247.
 Near-zero acceleration can give arbitrarily large acceleration times.
 
 The stored histories are sampled, include related models and were used to

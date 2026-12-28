@@ -54,34 +54,6 @@
       "preLaunchTask": "cmake-build-debug-main-configure"
     },
     {
-      "name": "Debug FreeCADMbDMain (.mbd)",
-      "type": "cppvsdbg",
-      "request": "launch",
-      "program": "${workspaceFolder}/build-vs/FreeCADMbDMain/Debug/FreeCADMbDMain.exe",
-      "args": [
-        "${input:mbdFile}"
-      ],
-      "stopAtEntry": false,
-      "cwd": "${workspaceFolder}",
-      "environment": [],
-      "console": "integratedTerminal",
-      "preLaunchTask": "cmake-build-debug-main-configure"
-    },
-    {
-      "name": "Debug FreeCADMbDMain (.mbd, build first)",
-      "type": "cppvsdbg",
-      "request": "launch",
-      "program": "${workspaceFolder}/build-vs/FreeCADMbDMain/Debug/FreeCADMbDMain.exe",
-      "args": [
-        "${input:mbdFile}"
-      ],
-      "stopAtEntry": false,
-      "cwd": "${workspaceFolder}",
-      "environment": [],
-      "console": "integratedTerminal",
-      "preLaunchTask": "cmake-build-debug-main-configure"
-    },
-    {
       "name": "Debug test_run fourbot",
       "type": "cppvsdbg",
       "request": "launch",
@@ -114,12 +86,6 @@
       "type": "promptString",
       "description": "Path to .asmt file (relative to workspace or absolute)",
       "default": "testapp/ASMT/piston.asmt"
-    },
-    {
-      "id": "mbdFile",
-      "type": "promptString",
-      "description": "Path to .mbd file (relative to workspace or absolute)",
-      "default": "testapp/MBDyn/CrankSlider2.mbd"
     }
   ]
 }

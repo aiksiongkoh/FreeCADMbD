@@ -11,9 +11,8 @@ runs. The entire collection was not rerun after the solver fix.
 
 ## Scope and results
 
-The [round-trip inventory](ASMT-round-trip.md) identified 267 loadable
-files. This report excludes all 35 paths under `testapp/MBDyn/`. Original
-and converted files count separately. Each of the remaining 232 pairs
+The [round-trip inventory](ASMT-round-trip.md) identified 232 loadable
+files. Original and converted files count separately. Each pair
 compares a simulation of the source file with a simulation of its saved
 and reloaded copy. The two sides use the same analysis and input settings.
 
