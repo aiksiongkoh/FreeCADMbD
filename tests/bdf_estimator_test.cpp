@@ -1,4 +1,9 @@
 #include "NumericalChecks.h"
+#include "ConstantGravity.h"
+#include "DynIntegrator.h"
+#include "Part.h"
+#include "System.h"
+#include "SystemSolver.h"
 #include "NormalBasicDAEIntegrator.h"
 #include "StableBackwardDifference.h"
 #include "ExactPendulum.h"
@@ -11,6 +16,78 @@
 
 namespace {
     using Column = MbD::FullColumn<double>;
+
+    TEST(DAECorrectorRoundoff, OnlyStalledTranslationalBalancesUseForceMagnitudes)
+    {
+        // One unit mass with equal gravity and momentum rate. Hold the
+        // Jacobian fixed to probe the boundary independently of BDF history.
+        auto model = MbD::System::With();
+        auto body = MbD::Part::With();
+        body->m = 1.0;
+        body->pXdot = Column::With(3, 0.0);
+        body->pXdot->at(2) = -1024.0;
+        model->addPart(body);
+        struct CountingGravity : MbD::ConstantGravity {
+            int calls = 0;
+            void fillDynError(MbD::FColDsptr column) override
+            {
+                ++calls;
+                ConstantGravity::fillDynError(column);
+            }
+        };
+        auto gravity = std::make_shared<CountingGravity>();
+        gravity->initialize();
+        gravity->gXYZ = body->pXdot->copy();
+        model->addGravity(gravity);
+        auto dynamics = MbD::DynIntegrator::With();
+        dynamics->setSystem(model->systemSolver.get());
+        dynamics->assignEquationNumbers();
+        body->useEquationNumbers();
+        auto step = MbD::BasicDAEIntegrator::With();
+        step->setSystem(dynamics.get());
+        const auto n = dynamics->neqn;
+        const auto row = body->iqX() + 2;
+        step->corAbsTol = Column::With(n, 1e-12);
+
+        struct FixedJacobian : MbD::DAECorrector {
+            void fillPyPx() override {}
+        } corrector;
+        corrector.setSystem(step.get());
+        corrector.x = Column::With(n, 1.0);
+        corrector.y = Column::With(n, 0.0);
+        corrector.pypx = std::make_shared<MbD::SparseMatrix<double>>(n, n);
+        corrector.pypx->atijput(row, row, 1.0);
+        corrector.iterNo = 1;
+        corrector.dxNorm = 10.0;
+        corrector.dxNorms = std::make_shared<std::vector<double>>(2, 10.0);
+
+        constexpr double bound = 8 * std::numeric_limits<double>::epsilon() * 2048;
+        corrector.y->at(row) = std::numeric_limits<double>::epsilon();
+        EXPECT_TRUE(corrector.isConverged());
+        EXPECT_EQ(gravity->calls, 0); // Original Jacobian check suffices.
+        corrector.y->at(row) = bound;
+        EXPECT_TRUE(corrector.isConverged());
+        EXPECT_EQ(gravity->calls, 1);
+        EXPECT_EQ(corrector.y->at(row), bound);
+        corrector.y->at(row) = std::nextafter(bound, 1.0);
+        EXPECT_FALSE(corrector.isConverged());
+        corrector.y->at(row) = 1.0;
+        EXPECT_FALSE(corrector.isConverged());
+        corrector.y->at(row) = std::numeric_limits<double>::quiet_NaN();
+        EXPECT_FALSE(corrector.isConverged());
+        corrector.y->at(row) = std::numeric_limits<double>::infinity();
+        EXPECT_FALSE(corrector.isConverged());
+
+        corrector.y->at(row) = bound;
+        corrector.y->at(row + 1) = bound; // Rotational equation.
+        EXPECT_FALSE(corrector.isConverged());
+        corrector.y->at(row + 1) = 0.0;
+        corrector.dxNorms->at(0) = 100.0;
+        EXPECT_FALSE(corrector.isConverged());
+        corrector.dxNorms->at(0) = 10.0;
+        gravity->gXYZ->at(2) = std::numeric_limits<double>::infinity();
+        EXPECT_FALSE(corrector.isConverged());
+    }
 
     // Previous intervals are equal. Only the final interval changes.
     template<class History>

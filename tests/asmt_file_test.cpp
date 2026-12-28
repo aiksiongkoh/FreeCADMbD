@@ -1,5 +1,10 @@
 #include "pch.h"
 #include "ASMTAssembly.h"
+#include "ASMTAnimationParameters.h"
+#include "ASMTConstantGravity.h"
+#include "ASMTPrincipalMassMarker.h"
+#include "ASMTRotationalMotion.h"
+#include "ASMTSimulationParameters.h"
 #include "ASMTPart.h"
 #include "ASMTJoint.h"
 #include "ASMTPointInPlaneJoint.h"
@@ -9,6 +14,7 @@
 #include "ASMTForceTorque.h"
 #include "SimulationStoppingError.h"
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <future>
@@ -405,6 +411,74 @@ TEST_F(ASMTFiles, PreservesImportedResultsAcrossTwoSavesWithoutTheSourceFile)
     EXPECT_TRUE(loaded->times->empty());
     loaded->outputFile("again.asmt");
     EXPECT_EQ(read("again.asmt"), saved);
+}
+
+TEST_F(ASMTFiles, ImportedHistoryRequiresTheSameSimulationInputs)
+{
+    auto assembly = ASMTAssembly::assemblyFromFile(model.string());
+    const auto times = *assembly->itimes;
+    ASSERT_FALSE(times.empty());
+    auto& mass = assembly->parts->at(0)->principalMassMarker->mass;
+    const double original = mass;
+    mass = std::nextafter(original, original + 1.0);
+    assembly->outputFile("mass.asmt");
+    auto edited = ASMTAssembly::assemblyFromFile("mass.asmt");
+    EXPECT_EQ(edited->parts->at(0)->principalMassMarker->mass, mass);
+    EXPECT_TRUE(edited->itimes->empty());
+    EXPECT_EQ(*assembly->itimes, times);
+
+    mass = original;
+    assembly->notes = "Updated notes";
+    assembly->animationParameters->framesPerSecond = 17.0;
+    assembly->outputFile("restored.asmt");
+    EXPECT_EQ(*ASMTAssembly::assemblyFromFile("restored.asmt")->itimes, times);
+
+    assembly->constantGravity->setg(0, 0, -1.0);
+    assembly->outputFile("gravity.asmt");
+    EXPECT_TRUE(ASMTAssembly::assemblyFromFile("gravity.asmt")->itimes->empty());
+}
+
+TEST_F(ASMTFiles, ReorderingPreservesHistoryButEditingMotionOrOffsetDropsIt)
+{
+    auto crank = ASMTAssembly::assemblyFromFile((model.parent_path() / "crank_slider.asmt").string());
+    ASSERT_FALSE(crank->itimes->empty());
+    std::reverse(crank->parts->begin(), crank->parts->end());
+    crank->outputFile("reordered.asmt");
+    EXPECT_EQ(*ASMTAssembly::assemblyFromFile("reordered.asmt")->itimes, *crank->itimes);
+    auto motion = std::dynamic_pointer_cast<MbD::ASMTRotationalMotion>(crank->motions->at(0));
+    ASSERT_TRUE(motion);
+    motion->setRotationZ("123.0*time");
+    crank->outputFile("motion.asmt");
+    EXPECT_TRUE(ASMTAssembly::assemblyFromFile("motion.asmt")->itimes->empty());
+
+    auto planar = ASMTAssembly::assemblyFromFile((model.parent_path() / "mateproblembobcat.asmt").string());
+    ASSERT_FALSE(planar->itimes->empty());
+    for (const auto& joint : *planar->joints) {
+        if (auto plane = std::dynamic_pointer_cast<MbD::ASMTInPlaneJoint>(joint)) {
+            plane->offset = 0.125;
+            planar->outputFile("offset.asmt");
+            EXPECT_TRUE(ASMTAssembly::assemblyFromFile("offset.asmt")->itimes->empty());
+            return;
+        }
+    }
+    FAIL() << "Expected a planar joint";
+}
+
+TEST_F(ASMTFiles, RecalculationReplacesStaleResultsAfterAnEdit)
+{
+    makeModel("input.asmt", "0.02");
+    auto assembly = ASMTAssembly::assemblyFromFile("input.asmt");
+    assembly->runDYNAMIC();
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    assembly->simulationParameters->settend(0.04);
+    assembly->outputFile("edited.asmt");
+    EXPECT_TRUE(ASMTAssembly::assemblyFromFile("edited.asmt")->itimes->empty());
+    assembly->runDYNAMIC();
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    assembly->outputFile("rerun.asmt");
+    auto saved = ASMTAssembly::assemblyFromFile("rerun.asmt");
+    ASSERT_FALSE(saved->itimes->empty());
+    EXPECT_EQ(saved->itimes->back(), 0.04);
 }
 
 TEST_F(ASMTFiles, DirectSaveUsesCalculatedResultsAndDoesNotReviveClearedHistory)

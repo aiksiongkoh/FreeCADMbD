@@ -1575,19 +1575,18 @@ void ASMTAssembly::readAnimationParameters(std::vector<std::string> &lines)
     animationParameters->parseASMT(lines);
 }
 
-std::vector<std::string> ASMTAssembly::resultPaths()
+std::string ASMTAssembly::simulationDefinition()
 {
-    std::vector<std::string> paths{fullName("")};
-    auto append = [&](const std::string& kind, const auto& items) {
-        for (const auto& item : itemsByName(*items))
-            paths.push_back(kind + item->fullName(""));
-    };
-    append("part", parts);
-    append("joint", joints);
-    append("contact", constraintSets);
-    append("motion", motions);
-    append("force", forcesTorques);
-    return paths;
+    // The ASMT writers take ofstream references. Redirect their output to
+    // memory so the comparison follows the same fields and ordering as a save.
+    std::stringbuf buffer;
+    std::ofstream os;
+    static_cast<std::ostream&>(os).rdbuf(&buffer);
+    os.exceptions(std::ios::failbit | std::ios::badbit);
+    os.imbue(std::locale::classic());
+    os << std::setprecision(std::numeric_limits<double>::max_digits10);
+    storeSimulationDefinition(os, 0);
+    return buffer.str();
 }
 
 void ASMTAssembly::readSeries(std::vector<std::string> &lines)
@@ -1595,7 +1594,7 @@ void ASMTAssembly::readSeries(std::vector<std::string> &lines)
     // The readers consume the rows and normalize input samples. Preserve the
     // original labels, precision and order only after successful parsing.
     importedResultLines.clear();
-    importedResultPaths.clear();
+    resultDefinition.clear();
     const bool hasHistory = !lines.empty() && lines.front() == "TimeSeries";
     std::vector<std::string> original;
     if (hasHistory) original = lines;
@@ -1664,7 +1663,7 @@ void ASMTAssembly::readSeries(std::vector<std::string> &lines)
     }
     if (hasHistory) {
         original.resize(original.size() - lines.size());
-        importedResultPaths = resultPaths();
+        resultDefinition = simulationDefinition();
         importedResultLines = std::move(original);
     }
 }
@@ -2175,6 +2174,13 @@ void ASMTAssembly::storeOnLevel(std::ofstream &os, size_t level)
 {
     storeOnLevelString(os, level, "Assembly");
     storeOnLevelNotes(os, level + 1);
+    storeSimulationDefinition(os, level);
+    animationParameters->storeOnLevel(os, level + 1);
+    storeOnTimeSeries(os);
+}
+
+void ASMTAssembly::storeSimulationDefinition(std::ofstream& os, size_t level)
+{
     storeOnLevelName(os, level + 1);
     ASMTSpatialContainer::storeOnLevel(os, level);
 
@@ -2184,8 +2190,6 @@ void ASMTAssembly::storeOnLevel(std::ofstream &os, size_t level)
     storeOnLevelForceTorques(os, level + 1);
     constantGravity->storeOnLevel(os, level + 1);
     simulationParameters->storeOnLevel(os, level + 1);
-    animationParameters->storeOnLevel(os, level + 1);
-    storeOnTimeSeries(os);
 }
 
 void ASMTAssembly::solve()
@@ -2209,7 +2213,7 @@ void ASMTAssembly::clearSimulationResults()
     // Do not re-export stale history after a clear or a failed rerun. Keep
     // itimes and dataSeriesIn available for the solver's reference checks.
     importedResultLines.clear();
-    importedResultPaths.clear();
+    resultDefinition.clear();
     times->clear();
     for (const auto& part : *parts)
         part->clearSimulationResults();
@@ -2478,6 +2482,16 @@ void ASMTAssembly::updateFromMbD()
         motion->updateFromMbD();
     for (auto forceTorque : *forcesTorques)
         forceTorque->updateFromMbD();
+    if (times->size() == 1) {
+        // The writer uses sample zero for the calculated input pose and rates.
+        // A simulation-only object may have no ASMT writer.
+        try {
+            resultDefinition = simulationDefinition();
+        }
+        catch (const SimulationStoppingError&) {
+            resultDefinition.clear();
+        }
+    }
 }
 
 std::shared_ptr<StateData> ASMTAssembly::dataFromMbD()
@@ -2744,12 +2758,13 @@ void ASMTAssembly::storeOnTimeSeries(std::ofstream &os)
 {
     if (times->empty()) {
         if (lastSimulationState == SimulationState::NotStarted && !itimes->empty() &&
-            !importedResultLines.empty() && importedResultPaths == resultPaths()) {
+            !importedResultLines.empty() && resultDefinition == simulationDefinition()) {
             for (const auto& line : importedResultLines)
                 os << line << '\n';
         }
         return;
     }
+    if (resultDefinition.empty() || resultDefinition != simulationDefinition()) return;
     os << "TimeSeries" << std::endl;
     os << "Number\tInput\t";
     auto n = times->size();

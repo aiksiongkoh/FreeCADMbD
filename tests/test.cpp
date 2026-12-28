@@ -2511,6 +2511,15 @@ TEST(FreeCADMbD, asmtFloatingPointOutput)
     auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/piston.asmt");
     EXPECT_DOUBLE_EQ(30.0, assembly->animationParameters->framesPerSecond);
     assembly->runDYNAMIC();
+    const auto path = std::filesystem::current_path() / "asmt-float-output-test.asmt";
+    assembly->outputFile(path.string());
+    {
+        std::ifstream output(path);
+        ASSERT_TRUE(output.is_open());
+        std::string actual((std::istreambuf_iterator<char>(output)), std::istreambuf_iterator<char>());
+        EXPECT_NE(std::string::npos, actual.find("Number\tInput\t1\t2\t"));
+        EXPECT_NE(std::string::npos, actual.find("X\t0.0\t0.0\t"));
+    }
     // With simulation results present, serialization uses the first sample.
     assembly->xs->at(0) = 0.0;
     assembly->ys->at(0) = -2.0;
@@ -2522,7 +2531,6 @@ TEST(FreeCADMbD, asmtFloatingPointOutput)
     assembly->simulationParameters->hout = std::nextafter(1.0, 2.0);
     assembly->animationParameters->nframe = 42;
     assembly->animationParameters->framesPerSecond = 29.75;
-    const auto path = std::filesystem::current_path() / "asmt-float-output-test.asmt";
     assembly->outputFile(path.string());
     std::ifstream output(path);
     ASSERT_TRUE(output.is_open());
@@ -2536,8 +2544,7 @@ TEST(FreeCADMbD, asmtFloatingPointOutput)
     EXPECT_NE(std::string::npos, actual.find("hout\n\t\t\t1.0000000000000002\n"));
     EXPECT_NE(std::string::npos, actual.find("nframe\n\t\t\t42\n"));
     EXPECT_NE(std::string::npos, actual.find("framesPerSecond\n\t\t\t29.75\n"));
-    EXPECT_NE(std::string::npos, actual.find("Number\tInput\t1\t2\t"));
-    EXPECT_NE(std::string::npos, actual.find("X\t0.0\t0.0\t"));
+    EXPECT_EQ(std::string::npos, actual.find("\nTimeSeries\n"));
     auto reloaded = ASMTAssembly::assemblyFromFile(path.string());
     EXPECT_DOUBLE_EQ(assembly->simulationParameters->hout, reloaded->simulationParameters->hout);
     EXPECT_DOUBLE_EQ(1.0e-100, reloaded->simulationParameters->hmin);

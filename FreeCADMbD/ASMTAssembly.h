@@ -213,8 +213,9 @@ namespace MbD {
     private:
         // Keep the original result rows separate from the solver's calculated samples.
         std::vector<std::string> importedResultLines;
-        std::vector<std::string> importedResultPaths;
-        std::vector<std::string> resultPaths();
+        std::string resultDefinition;
+        void storeSimulationDefinition(std::ofstream& os, size_t level);
+        std::string simulationDefinition();
         double synchronizeClock();
         void releaseSolverBindings();
         void verifyReconstructedInput();

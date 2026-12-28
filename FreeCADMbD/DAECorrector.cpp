@@ -6,17 +6,56 @@
  *   See LICENSE file for details about copyright.                         *
  ***************************************************************************/
 
-#include <fstream>    
+#include <cmath>
+#include <fstream>
+#include <limits>
 
 #include "DAECorrector.h"
 #include "BasicDAEIntegrator.h"
+#include "ConstantGravity.h"
+#include "Constraint.h"
+#include "DynIntegrator.h"
+#include "ForceTorqueIJ.h"
 #include "GESpMatParPvMarkoFast.h"
 #include "GESpMatParPvPrecise.h"
+#include "Part.h"
+#include "System.h"
 #include "SystemSolver.h"
 #include "SingularMatrixError.h"
 #include "SimulationStoppingError.h"
 
 using namespace MbD;
+
+namespace {
+    // The BDF state stores momentum and integrated multipliers. Their rates
+    // can balance large opposing forces even when the state is near zero.
+    double translationalForceScale(const BasicDAEIntegrator& step, size_t row, size_t size)
+    {
+        const auto* dynamics = dynamic_cast<const DynIntegrator*>(step.system);
+        if (!dynamics || !dynamics->system || !dynamics->system->system) return 0.0;
+        const auto& model = *dynamics->system->system;
+        for (const auto& part : *model.parts) {
+            const auto first = part->iqX();
+            if (row < first || row - first >= 3) continue;
+
+            double scale = std::abs(part->pXdot->at(row - first));
+            // Isolate each contribution before cancellation. Only this row
+            // is read, and the corrector's residual must remain untouched.
+            auto terms = FullColumn<double>::With(size, 0.0);
+            auto include = [&](const auto& item) {
+                terms->at(row) = 0.0;
+                item->fillDynError(terms);
+                scale += std::abs(terms->at(row));
+            };
+            const auto constraints = model.allConstraints();
+            for (const auto& constraint : *constraints) include(constraint);
+            for (const auto& load : *model.forcesTorques) include(load);
+            for (const auto& field : *model.fields) include(field);
+            return scale;
+        }
+        return 0.0;
+    }
+}
 
 std::shared_ptr<DAECorrector> DAECorrector::With()
 {
@@ -146,16 +185,22 @@ bool DAECorrector::isConverged()
     // steps, position roundoff can therefore produce momentum corrections
     // above the requested tolerance. Reducing h makes this worse. Once the
     // corrections stall, also allow convergence at the numerical limit, but
-    // only if EVERY residual has a small componentwise backward error:
-    // |F_i| <= 8 epsilon sum_j |J_ij| max(|x_j|, absoluteTolerance_j).
+    // only if EVERY residual has a small componentwise backward error.
+    // Use the Jacobian scale first. Only a failed translational balance
+    // can also qualify using the magnitudes of its actual force terms.
     // Refresh J at the corrected state; do not use a factored/scaled matrix.
     fillPyPx();
+    constexpr double factor = 8.0 * std::numeric_limits<double>::epsilon();
     for (size_t i = 0; i < y->size(); ++i) {
         double scale = 0.0;
         for (const auto& entry : *pypx->at(i)) {
             scale += std::abs(entry.second) * std::max(std::abs(x->at(entry.first)), daeSystem->corAbsTol->at(entry.first));
         }
-        if (!std::isfinite(scale) || !(std::abs(y->at(i)) <= 8.0 * std::numeric_limits<double>::epsilon() * scale)) return false;
+        const double residual = std::abs(y->at(i));
+        if (!std::isfinite(scale) || !std::isfinite(residual)) return false;
+        if (residual <= factor * scale) continue;
+        const double forces = translationalForceScale(*daeSystem, i, y->size());
+        if (!std::isfinite(forces) || residual > factor * forces) return false;
     }
     return true;
 }

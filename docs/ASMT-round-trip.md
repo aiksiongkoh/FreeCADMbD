@@ -67,12 +67,21 @@ file has moved or been deleted.
 Newly calculated samples take precedence. Calling `clearSimulationResults()`
 discards the export copy but retains the parsed reference samples for
 numerical comparisons. A subsequent save cannot bring back the old rows.
-The writer also skips imported history when the assembly or the set of
-part, joint, motion, contact or force paths changes. Reordering the same
-objects does not affect the check. Edits that keep those paths, such as
-changes to mass or gravity, can leave the original history attached.
-Clear the results or rerun the simulation to avoid carrying old results
-into an edited model.
+
+Direct saves omit the entire `TimeSeries` section when the simulation
+definition differs from the one captured on import or at the first
+calculated sample. The comparison uses the ASMT writer's field order and
+full round-trip precision. It includes mass, gravity, joint offsets,
+motion expressions, CAD features and simulation parameters. Notes,
+animation settings and reordering parts do not invalidate results.
+For calculated histories, the writer uses the input sample for poses and
+velocities, so viewing a later frame does not change the saved inputs.
+
+Saving an edited model leaves the in-memory samples intact. Restoring the
+original inputs before saving again makes the history eligible for export
+again. Rerun the edited model to save fresh results. The check covers
+fields written to ASMT and cannot establish whether results already
+present in a source file were originally computed for that model.
 
 The independent file check compared the complete result section with the
 input, including the time row, 2,319 object series and 29,744 time samples

@@ -3,6 +3,8 @@
 #include "ASMTAssembly.h"
 #include "ASMTForceTorqueGeneral.h"
 #include "ASMTGeneralMotion.h"
+#include "ASMTPart.h"
+#include "ASMTSimulationParameters.h"
 #include "ASMTRotationalMotion.h"
 #include "ASMTTime.h"
 #include "ASMTTranslationalMotion.h"
@@ -167,6 +169,32 @@ namespace {
                 auto translation = std::dynamic_pointer_cast<ZTranslation>(drive);
                 ASSERT_TRUE(translation);
                 EXPECT_EQ(physical, translation->dispIJIBlks->at(2));
+            }
+        }
+    }
+
+    TEST(DAECorrectorRoundoff, BothCoastharborModelsCompleteWithPrescribedBoatMotion)
+    {
+        for (const auto* file : {"coastharbor2.asmt", "converted/coastharbor2.asmt"}) {
+            SCOPED_TRACE(file);
+            auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/" + file);
+            const double tolerance = assembly->simulationParameters->errorTol;
+            ASSERT_EQ(tolerance, 1e-8);
+            assembly->runDYNAMIC();
+            ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+            auto boat = assembly->partAt("/Assembly1/Boat");
+            ASSERT_TRUE(boat);
+            ASSERT_EQ(assembly->times->size(), 102u);
+            constexpr double omega = 2 * std::numbers::pi;
+            // Entry zero is the unevaluated input. Check every scheduled output.
+            for (size_t i = 1; i < assembly->times->size(); ++i) {
+                SCOPED_TRACE(i);
+                const double t = (i - 1) * 0.01;
+                const double displacement = 0.1 * std::sin(omega * t);
+                EXPECT_NEAR(assembly->times->at(i), t, tolerance);
+                EXPECT_NEAR(boat->zs->at(i), 0.5207 + displacement, tolerance);
+                EXPECT_NEAR(boat->vzs->at(i), 0.1 * omega * std::cos(omega * t), tolerance);
+                EXPECT_NEAR(boat->azs->at(i), -omega * omega * displacement, tolerance);
             }
         }
     }
