@@ -263,7 +263,7 @@ std::enable_shared_from_this<MbDMath>
    |  |  |  |  |  |- MbD::NormalBasicDAEIntegrator (opBDFhigher)
    |  |  |  |  |  `- MbD::StartingBasicDAEIntegrator (startingBDF)
    |  |  |  |  `- MbD::BasicQuasiIntegrator
-   |  |  |  `- MbD::IntegratorInterface (system, motionBoundary, tout, hout, hmin, hmax, tstart, tend, integrator)
+   |  |  |  `- MbD::IntegratorInterface (system, motionBoundary, outputIndex, tout, hout, hmin, hmax, tstart, tend, integrator)
    |  |  |     |- MbD::DAEIntegrator (neqn, ncon)
    |  |  |     |  |- MbD::CollisionIntegrator (contact_, state_, derivative_, incomingState_, result_, terminalImpulse_)
    |  |  |     |  `- MbD::DynIntegrator (outputAtMotionBoundary, squareKinematics, translationalMomentumRoundoffActive)
@@ -311,7 +311,7 @@ std::enable_shared_from_this<MbDMath>
    |  |  |        |  |  `- MbD::PosICNewtonRaphson (pivotRowLimits, completedUpdates, updates)
    |  |  |        |  `- MbD::PosKineNewtonRaphson
    |  |  |        `- MbD::StaticICNewtonRaphson (nqsu, qsuOld, qsuWeights)
-   |  |  |- MbD::SystemSolver (system, icTypeSolver, setsOfRedundantConstraints, errorTolPosKine, errorTolAccKine, iterMaxPosKine, iterMaxAccKine, basicIntegrator, collisionIntegrator, collisionJoint, collisionMaxStep, tstartPasts, tstart, tend, toutFirst, hmin, hmax, hout, direction, corAbsTol, corRelTol, intAbsTol, intRelTol, iterMaxDyn, orderMax, translationLimit, rotationLimit, positionReport, movementLimitsClosed, timeConversionClosed, scheduleTimeScale)
+   |  |  |- MbD::SystemSolver (system, icTypeSolver, setsOfRedundantConstraints, errorTolPosKine, errorTolAccKine, iterMaxPosKine, iterMaxAccKine, basicIntegrator, collisionIntegrator, collisionJoint, collisionMaxStep, tstartPasts, tstart, tend, toutFirst, firstOutputIndex, hmin, hmax, hout, direction, corAbsTol, corRelTol, intAbsTol, intRelTol, iterMaxDyn, orderMax, translationLimit, rotationLimit, positionReport, movementLimitsClosed, timeConversionClosed, scheduleTimeScale, startSeconds, endSeconds, intervalSeconds)
    |  |  `- MbD::VelSolver (system, n, x, errorVector, jacobian, matrixSolver)
    |  |     |- MbD::VelICSolver (nqsu)
    |  |     |  `- MbD::VelICKineSolver

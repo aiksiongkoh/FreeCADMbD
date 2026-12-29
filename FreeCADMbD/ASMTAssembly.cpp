@@ -2602,10 +2602,14 @@ double ASMTAssembly::synchronizeClock()
     mbdSystem->requireUsablePreparation();
     const auto mbdUnts = mbdUnits();
     const double solverTime = mbdSystem->mbdTimeValue();
-    const double seconds = solverTime * mbdUnts->time;
+    double seconds = solverTime * mbdUnts->time;
     if (!std::isfinite(mbdUnts->time) || mbdUnts->time <= 0.0 ||
         !std::isfinite(seconds) || (solverTime != 0.0 && seconds == 0.0))
         throw SimulationStoppingError("ASMT output time cannot be represented in seconds.");
+    // Division followed by multiplication can move the endpoint one ulp
+    // outside the requested interval. Only restore an exact solver match.
+    if (simulationParameters && solverTime == simulationParameters->tend / mbdUnts->time)
+        seconds = simulationParameters->tend;
     asmtTime->setValue(seconds);
     return seconds;
 }
@@ -2927,7 +2931,9 @@ void ASMTAssembly::storeOnTimeSeries(std::ofstream &os)
         }
         return;
     }
-    if (resultDefinition.empty() || resultDefinition != simulationDefinition()) return;
+    // A stopped run can have complete rows for only part of the schedule.
+    // Keep those samples available for diagnostics in memory.
+    if (!simulationSucceeded() || resultDefinition.empty() || resultDefinition != simulationDefinition()) return;
     os << "TimeSeries" << std::endl;
     os << "Number\tInput";
     for (size_t i = 1; i < times->size(); ++i) os << '\t' << i;

@@ -217,13 +217,13 @@ void DynIntegrator::checkForOutputThrough(double t)
     const bool atKnot = motionBoundary == t;
     if (!atKnot && direction * tend <= (direction * tlimit)) {
         integrator->_continue = false;
-        tlimit = tend + (0.1 * direction * hout);
+        tlimit = tend;
     }
     // Reserve a coincident sample for the outgoing IC solution. Recover the
-    // grid from its origin so repeated addition of hout cannot split a knot
+    // grid from its origin to account for separate scaling of the knot
     // and its sample. Off-grid events never consume an output slot.
     auto reserveKnotOutput = [&]() {
-        if (!atKnot || std::abs(tout - t) >= 0.5 * hout) return false;
+        if (!atKnot || !hasScheduledOutput() || std::abs(tout - t) >= 0.5 * hout) return false;
         const double origin = system->tstartPasts->empty() ? tstart : system->tstartPasts->back();
         // Scaling the event and interval separately can move their
         // product by two ulps even when the grid index is adjacent to

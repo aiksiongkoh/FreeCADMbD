@@ -82,6 +82,10 @@ void BasicIntegrator::calcOperatorMatrix()
 double BasicIntegrator::checkedStepTime(double start)
 {
     double next = start + direction * hnew;
+    // A step selected as the full distance to an output can lose the
+    // target in the subtraction/addition round trip, especially across zero.
+    if (system && hnew == direction * (system->tout - start))
+        next = system->tout;
     // The transition out of startup can reuse hnew without selecting a
     // step. Limit here so that inherited steps and retries also land exactly.
     if (system && system->motionBoundary) {

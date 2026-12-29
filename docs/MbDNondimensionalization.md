@@ -76,6 +76,23 @@ many steps the solver shortened on either attempt.
 Preparation, velocity, acceleration and integration failures cannot trigger
 this retry. Check the run status even when a history is present.
 
+### Scheduled output times
+
+Kinematic, dynamic and quasi-static runs start at `tstart`. For sample
+`i = 1, 2, ...`, SystemSolver evaluates `tstart + i * direction * hout`
+in seconds with a fused multiply-add, then converts the result to solver
+time. Dynamic restarts carry the next index across contact and motion
+events. A coincident motion knot uses the outgoing solution once.
+
+An off-grid end time leaves the last regular sample inside the requested
+interval. For example, with start 0 s, interval 0.1 s and end 0.195 s,
+the physical outputs are 0 and 0.1 s. A grid point within a rounding
+tolerance of the endpoint uses the endpoint itself. The tolerance is twice
+binary64 epsilon times the run duration, capped at a quarter interval.
+This includes 0.3 s after three 0.1 s intervals. When the solver reaches
+the exact scaled endpoint, ASMT records the requested end time in seconds.
+A step that cannot advance either clock stops the run.
+
 ### Stage 9.3 progress diagnostics
 
 Trial-step progress reports the recorded start time `t` and signed step `h`

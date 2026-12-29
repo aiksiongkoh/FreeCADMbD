@@ -13,6 +13,9 @@
 #include "ASMTTranslationLimit.h"
 #include "ASMTMotion.h"
 #include "ASMTForceTorque.h"
+#include "ASMTForceTorqueGeneral.h"
+#include "ASMTMarker.h"
+#include "ForceTorqueData.h"
 #include "SimulationStoppingError.h"
 #include <algorithm>
 #include <cmath>
@@ -404,6 +407,65 @@ TEST_F(ASMTFiles, ReportsInvalidMotionJointWithItsOwner)
     }
 }
 
+TEST_F(ASMTFiles, GeneralForceRejectsUnknownMarkerKOnLoadAndBeforeSolving)
+{
+    const auto path = model.parent_path() / "mcpherson.asmt";
+    const auto source = read(path.string());
+    const auto label = source.find("\n\t\t\tMarkerK\n");
+    ASSERT_NE(label, source.npos);
+    const auto value = source.find_first_not_of("\t ", source.find('\n', label + 1) + 1);
+    ASSERT_EQ(source.at(value), 'I');
+    for (const std::string frame : {"j", "junk", "0", "I J"}) {
+        auto text = source;
+        text.replace(value, 1, frame);
+        std::ofstream("invalid.asmt") << text;
+        expectLoadError<std::invalid_argument>("invalid.asmt", {"Force2", "MarkerK", frame});
+    }
+
+    auto assembly = ASMTAssembly::assemblyFromFile(path.string());
+    auto force = std::dynamic_pointer_cast<MbD::ASMTForceTorqueGeneral>(assembly->forcesTorques->back());
+    ASSERT_TRUE(force);
+    force->markerKSign = "j";
+    assembly->runDYNAMIC();
+    EXPECT_TRUE(assembly->simulationFailed());
+    EXPECT_NE(assembly->simulationErrorMessage().find("MarkerK"), std::string::npos);
+    EXPECT_NE(assembly->simulationErrorMessage().find(force->name), std::string::npos);
+    EXPECT_TRUE(assembly->times->empty());
+}
+
+TEST_F(ASMTFiles, GeneralForceUsesSelectedMarkerKAfterReload)
+{
+    for (const std::string frame : {"I", "J", "O"}) {
+        SCOPED_TRACE(frame);
+        auto source = ASMTAssembly::assemblyFromFile((model.parent_path() / "mcpherson.asmt").string());
+        auto load = std::dynamic_pointer_cast<MbD::ASMTForceTorqueGeneral>(source->forcesTorques->back());
+        ASSERT_TRUE(load);
+        load->markerKSign = frame;
+        std::string markerPath = "/mcpherson/Marker6";
+        source->markerAt(markerPath)->setRotationMatrix(0,0,1, 0,1,0, -1,0,0);
+        source->simulationParameters->tend = 0.0;
+        source->outputFile("frame.asmt");
+        auto assembly = ASMTAssembly::assemblyFromFile("frame.asmt");
+        assembly->runDYNAMIC();
+        ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+        auto force = std::dynamic_pointer_cast<MbD::ASMTForceTorqueGeneral>(assembly->forcesTorques->back());
+        ASSERT_TRUE(force);
+        ASSERT_EQ(force->markerKSign, frame);
+        const auto result = std::dynamic_pointer_cast<MbD::ForceTorqueData>(force->dataSeries->at(1));
+        ASSERT_TRUE(result && result->aFIO);
+        // Force2 applies -3500 N along the selected Z axis. We turned I
+        // toward global X. J is the wheel's principal frame.
+        auto wheel = assembly->partNamed("/mcpherson/wheel");
+        ASSERT_TRUE(wheel);
+        const auto axes = wheel->rotationMatrix->timesFullMatrix(wheel->principalMassMarker->rotationMatrix);
+        const size_t fixedAxis = frame == "I" ? 0 : 2;
+        for (size_t i = 0; i < 3; ++i) {
+            const double z = frame == "J" ? axes->atij(i, 2) : double(i == fixedAxis);
+            EXPECT_NEAR(result->aFIO->at(i), -3500.0 * z, 1.0e-8);
+        }
+    }
+}
+
 TEST_F(ASMTFiles, IdentifiesStaleResultReferencesBySeriesType)
 {
     for (const std::string type : {"PartSeries", "RevoluteJointSeries", "RotationalMotionSeries",
@@ -751,6 +813,40 @@ TEST_F(ASMTFiles, ReorderingPreservesHistoryButEditingMotionOrOffsetDropsIt)
         }
     }
     FAIL() << "Expected a planar joint";
+}
+
+TEST_F(ASMTFiles, FailedRunKeepsDiagnosticSamplesButSavesOnlyTheModel)
+{
+    auto assembly = ASMTAssembly::assemblyFromFile((model.parent_path() / "pistonKine.asmt").string());
+    auto motion = std::dynamic_pointer_cast<MbD::ASMTRotationalMotion>(assembly->motions->front());
+    ASSERT_TRUE(motion);
+    assembly->simulationParameters->hout = 0.1;
+    assembly->simulationParameters->tend = 0.2;
+    motion->setRotationZ("1/(time-0.1)");
+    assembly->runScheduled(MbD::ScheduledAnalysis::Kinematic, MbD::ScalingMode::Identity);
+    ASSERT_TRUE(assembly->simulationFailed());
+    const auto error = assembly->simulationErrorMessage();
+    ASSERT_NE(error.find("denominator"), std::string::npos) << error;
+    const auto times = *assembly->times;
+    ASSERT_EQ(times.size(), 2u); // Input and the valid initial solution.
+    const auto samples = *assembly->parts->front()->dataSeries;
+    assembly->outputFile("stopped.asmt");
+    EXPECT_EQ(read("stopped.asmt").find("\nTimeSeries\n"), std::string::npos);
+    auto saved = ASMTAssembly::assemblyFromFile("stopped.asmt");
+    EXPECT_TRUE(saved->itimes->empty());
+    EXPECT_EQ(saved->simulationParameters->tend, 0.2);
+    EXPECT_EQ(*assembly->times, times);
+    EXPECT_EQ(*assembly->parts->front()->dataSeries, samples);
+    EXPECT_EQ(assembly->simulationErrorMessage(), error);
+
+    motion->setRotationZ("2*pi*time");
+    assembly->runScheduled(MbD::ScheduledAnalysis::Kinematic, MbD::ScalingMode::Identity,
+                           ASMTAssembly::StartState::PreviousInput);
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    assembly->outputFile("recovered.asmt");
+    auto recovered = ASMTAssembly::assemblyFromFile("recovered.asmt");
+    ASSERT_EQ(recovered->itimes->size(), 4u);
+    EXPECT_EQ(recovered->itimes->back(), 0.2);
 }
 
 TEST_F(ASMTFiles, RecalculationReplacesStaleResultsAfterAnEdit)

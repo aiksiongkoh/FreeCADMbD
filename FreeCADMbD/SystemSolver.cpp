@@ -10,6 +10,7 @@
 #include <set>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <string>
 
 #include "SystemSolver.h"
@@ -119,15 +120,15 @@ void SystemSolver::nondimensionalizeTimes(const std::shared_ptr<Units>& units)
     };
     const double start = convert(tstart, "tstart");
     const double end = convert(tend, "tend");
-    const double startSeconds = start * scale;
-    const double endSeconds = end * scale;
-    if (!std::isfinite(startSeconds) || !std::isfinite(endSeconds))
+    const double recoveredStart = start * scale;
+    const double recoveredEnd = end * scale;
+    if (!std::isfinite(recoveredStart) || !std::isfinite(recoveredEnd))
         throw SimulationStoppingError("Scaled simulation endpoints cannot be recovered in seconds.");
 
     // Initial conditions alone do not consume or require valid integration intervals.
     if (tstart != tend) {
         const double sign = tstart < tend ? 1.0 : -1.0;
-        if (sign * end <= sign * start || sign * endSeconds <= sign * startSeconds)
+        if (sign * end <= sign * start || sign * recoveredEnd <= sign * recoveredStart)
             throw SimulationStoppingError("Time scaling collapses distinct simulation endpoints.");
         const double output = convert(hout, "hout");
         const double minimum = convert(hmin, "hmin");
@@ -136,9 +137,14 @@ void SystemSolver::nondimensionalizeTimes(const std::shared_ptr<Units>& units)
         validateStepBounds(start, end, minimum, maximum);
 
         // A step can advance solver time yet round back to the same SI timestamp.
-        const double firstSeconds = (start + sign * output) * scale;
-        if (!std::isfinite(firstSeconds) || sign * firstSeconds <= sign * startSeconds)
+        const double stepSeconds = (start + sign * output) * scale;
+        const double firstSeconds = ((tstart + sign * hout) / scale) * scale;
+        if (!std::isfinite(stepSeconds) || sign * stepSeconds <= sign * recoveredStart ||
+            !std::isfinite(firstSeconds) || sign * firstSeconds <= sign * recoveredStart)
             throw SimulationStoppingError("Scaled output interval hout cannot advance physical time.");
+        startSeconds = tstart;
+        endSeconds = tend;
+        intervalSeconds = hout;
         hout = output;
         hmin = minimum;
         hmax = maximum;
@@ -188,7 +194,8 @@ void SystemSolver::initializeLocally()
     movementLimitsClosed = true;
     setsOfRedundantConstraints = std::make_shared<std::vector<std::shared_ptr<std::set<std::string>>>>();
     direction = (tstart < tend) ? 1.0 : -1.0;
-    toutFirst = tstart == tend ? tstart : tstart + direction * hout;
+    firstOutputIndex = 1;
+    toutFirst = tstart == tend ? tstart : scheduledOutputTime(firstOutputIndex);
 }
 
 void SystemSolver::initializeGlobally()
@@ -483,6 +490,7 @@ void SystemSolver::runBasicDynamic(bool verifyRestarts)
             const double nextOutput = toutFirst;
             runAllIC(nullptr, verifyRestarts);
             toutFirst = nextOutput;
+            firstOutputIndex = dynamics->outputIndex;
             if (dynamics->outputAtMotionBoundary) output();
         }
     }
@@ -638,6 +646,24 @@ double SystemSolver::minStepSize()
 double SystemSolver::firstOutputTime()
 {
     return toutFirst;
+}
+
+double SystemSolver::scheduledOutputTime(size_t index) const
+{
+    // Form each sample once in the original SI coordinates. A restart
+    // changes tstart but must never shift the output grid.
+    const double origin = intervalSeconds > 0.0 ? startSeconds :
+        (tstartPasts->empty() ? tstart : tstartPasts->back());
+    const double end = intervalSeconds > 0.0 ? endSeconds : tend;
+    const double step = intervalSeconds > 0.0 ? intervalSeconds : hout;
+    const double sign = origin < end ? 1.0 : -1.0;
+    const double seconds = std::fma(static_cast<double>(index), sign * step, origin);
+    // Allow rounding of the interval and duration, never a fraction of
+    // the absolute epoch. Cap the error below half a sample.
+    const double span = std::abs(end - origin);
+    const double tolerance = std::min(0.25 * step, 2 * std::numeric_limits<double>::epsilon() * span);
+    if (std::abs(seconds - end) <= tolerance) return tend;
+    return seconds / scheduleTimeScale;
 }
 
 double SystemSolver::endTime()

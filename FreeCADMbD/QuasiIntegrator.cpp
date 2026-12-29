@@ -6,6 +6,8 @@
  *   See LICENSE file for details about copyright.                         *
  ***************************************************************************/
 
+#include <cmath>
+#include <limits>
 #include <memory>
 
 #include "QuasiIntegrator.h"
@@ -127,15 +129,8 @@ void QuasiIntegrator::checkForDiscontinuity()
 
     auto t = integrator->t;
     auto tprevious = integrator->tprevious();
-    auto epsilon = std::numeric_limits<double>::epsilon();
-    double tstartNew;
-    if (direction == 0) {
-        tstartNew = epsilon;
-    }
-    else {
-        epsilon = std::abs(t) * epsilon;
-        tstartNew = ((direction * t) + epsilon) / direction;
-    }
+    // The open bound must lie strictly beyond t, including at a zero sample.
+    double tstartNew = std::nextafter(t, direction * std::numeric_limits<double>::infinity());
     system->partsJointsMotionsLimitsForcesTorquesDo([&](std::shared_ptr<Item> item) { 
         tstartNew = item->checkForDynDiscontinuityBetweenand(tprevious, tstartNew); 
         });
@@ -213,16 +208,11 @@ void QuasiIntegrator::throwDiscontinuityError(const std::string& str, std::share
 
 void QuasiIntegrator::checkForOutputThrough(double t)
 {
-    //"Kinematic analysis is done at every tout."
-    if (direction * t <= (direction * (tend + (0.1 * direction * hout)))) {
-        if (std::abs(tout - t) < 1.0e-12) {
-            system->output();
-            advanceOutputTime();
-        }
+    if (hasScheduledOutput() && t == tout) {
+        system->output();
+        advanceOutputTime();
     }
-    else {
-        integrator->_continue = false;
-    }
+    if (!hasScheduledOutput()) integrator->_continue = false;
 }
 
 void QuasiIntegrator::interpolateAt(double tArg)

@@ -32,15 +32,14 @@ void IntegratorInterface::initializeGlobally()
     hmax = system->maxStepSize();
     hmin = system->minStepSize();
     tout = system->firstOutputTime();
+    outputIndex = system->firstOutputIndex;
     tend = system->endTime();
     direction = (tstart < tend) ? 1.0 : -1.0;
 }
 
 bool IntegratorInterface::hasScheduledOutput() const
 {
-    // Include an exact endpoint even when the usual output margin rounds away.
-    return direction * tout <= direction * tend ||
-           direction * tout < direction * tend + 0.1 * hout;
+    return direction * tout <= direction * tend;
 }
 
 void IntegratorInterface::validatePhysicalTimeAdvance(double start, double next) const
@@ -58,11 +57,15 @@ void IntegratorInterface::validatePhysicalTimeAdvance(double start, double next)
 
 void IntegratorInterface::advanceOutputTime()
 {
-    const double next = tout + direction * hout;
+    // Standalone integrators and manually changed intervals have no grid.
+    const bool scheduled = outputIndex && system && hout == system->hout;
+    const double next = scheduled ? system->scheduledOutputTime(outputIndex + 1)
+                                  : tout + direction * hout;
     if (!std::isfinite(next) || !(direction * (next - tout) > 0.0))
         throw SimulationStoppingError("Output interval hout cannot advance the scheduled output time.");
     validatePhysicalTimeAdvance(tout, next);
     tout = next;
+    outputIndex = scheduled ? outputIndex + 1 : 0;
 }
 
 void IntegratorInterface::preRun()

@@ -71,6 +71,11 @@ extra tokens, negative frame indices and Boolean values other than `true`
 or `false`. Symbolic motion and force expressions use their own grammar.
 See the [parsing regressions](../tests/asmt_file_test.cpp) for examples.
 
+For a general force or torque, `MarkerK` selects the coordinate frame for
+the component expressions. Use `I` for marker I, `J` for marker J or `O` for
+the global frame. The identifiers are case-sensitive. The reader checks
+the field on import and the solver checks it again after in-memory edits.
+
 Before building the solver model, [ASMTAssembly](../FreeCADMbD/ASMTAssembly.cpp)
 checks the current assembly, parts, principal mass markers, reference frames
 and markers. Each rotation must have positive determinant. Every entry of
@@ -111,7 +116,12 @@ labels, precision and row order. This uses additional memory for the text
 alongside the parsed reference data. Saving still works if the original
 file has moved or been deleted.
 
-Newly calculated samples take precedence. Calling `clearSimulationResults()`
+Only a completed simulation can export a newly calculated history.
+Saving a model after a failed run omits the entire `TimeSeries` section.
+The partial samples and failure message remain available in memory for
+diagnosis. A successful rerun can export its results normally.
+
+Calling `clearSimulationResults()`
 discards the export copy but retains the parsed reference samples for
 numerical comparisons. A subsequent save cannot bring back the old rows.
 

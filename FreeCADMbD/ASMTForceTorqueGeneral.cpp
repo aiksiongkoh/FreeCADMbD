@@ -8,6 +8,7 @@
 
 #include "ASMTForceTorqueGeneral.h"
 #include "ASMTAssembly.h"
+#include "ASMTFields.h"
 #include "ASMTMarker.h"
 #include "ForceTorqueGeneral.h"
 #include "ForceFunctionParser.h"
@@ -18,6 +19,12 @@ using namespace MbD;
 
 namespace
 {
+    std::string markerKError(const std::string& force, const std::string& frame)
+    {
+        if (frame == "I" || frame == "J" || frame == "O") return {};
+        return "GeneralForceTorque '" + force + "' requires MarkerK I, J or O, found '" + frame + "'.";
+    }
+
     std::string expressionWithoutIndentation(std::string line)
     {
         // Structural tabs belong to the file, not the expression. Retain spaces
@@ -94,28 +101,17 @@ void ASMTForceTorqueGeneral::storeOnTimeSeries(std::ofstream &os)
 
 void ASMTForceTorqueGeneral::createMbD()
 {
+    // The public frame can also be set by a C++ caller after loading.
+    if (auto error = markerKError(name, markerKSign); !error.empty())
+        throw SimulationStoppingError(error);
     ASMTForceTorque::createMbD();
     auto eFrmI = std::static_pointer_cast<EndFrame>(markerI->mbdObject);
     auto eFrmJ = std::static_pointer_cast<EndFrame>(markerJ->mbdObject);
     assert(eFrmJ->has_qX());
-    std::shared_ptr<ForceTorqueGeneral> forceTorqueGeneral;
-    if (markerKSign == "O")
-    {
-        forceTorqueGeneral = ForceTorqueGeneral::With(eFrmI, eFrmJ, nullptr);
-    }
-    else
-    {
-        EndFrmsptr eFrmK;
-        if (markerKSign == "J")
-        {
-            eFrmK = eFrmJ;
-        }
-        else
-        {
-            eFrmK = eFrmI;
-        }
-        forceTorqueGeneral = ForceTorqueGeneral::With(eFrmI, eFrmJ, eFrmK);
-    }
+    EndFrmsptr eFrmK; // O uses the global frame.
+    if (markerKSign == "I") eFrmK = eFrmI;
+    if (markerKSign == "J") eFrmK = eFrmJ;
+    auto forceTorqueGeneral = ForceTorqueGeneral::With(eFrmI, eFrmJ, eFrmK);
     forceTorqueGeneral->name = fullName("");
     auto parser = functionParser();
     auto components = [&](const FColsptr<std::string>& formulas) {
@@ -184,8 +180,12 @@ void ASMTForceTorqueGeneral::readTzOnI(std::vector<std::string> &lines)
 
 void ASMTForceTorqueGeneral::readMarkerKSign(std::vector<std::string> &lines)
 {
-    readStringNoSpacesOffTopEqualOrThrow(lines, "MarkerK");
-    markerKSign = readStringNoSpacesOffTop(lines);
+    detail::asmt::Fields fields(lines);
+    const std::string frame(detail::asmt::trim(fields.read("MarkerK")));
+    if (auto error = markerKError(name, frame); !error.empty())
+        throw std::invalid_argument(error);
+    markerKSign = frame;
+    fields.consume();
 }
 
 std::string MbD::ASMTForceTorqueGeneral::reportComparisonWith(std::shared_ptr<ASMTItem> other)

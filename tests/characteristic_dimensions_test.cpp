@@ -2686,6 +2686,68 @@ namespace {
         }
     }
 
+    TEST(ScheduledScaling, LargeEpochKeepsEveryDistinctGridPoint)
+    {
+        // 8.5 binary64 spacings at 1e9. All 101 targets are distinct,
+        // but repeatedly adding the interval rounds in the same direction.
+        constexpr double interval = 8.5 * 0x1p-23;
+        for (double sign : {1.0, -1.0})
+            for (auto mode : {ScalingMode::Identity, ScalingMode::Automatic}) {
+                auto assembly = MbD::ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/pistonKine.asmt");
+                auto schedule = assembly->simulationParameters;
+                schedule->tstart = sign * 1.0e9;
+                schedule->tend = sign * (1.0e9 + 100 * interval);
+                schedule->hout = interval;
+                assembly->runScheduled(ScheduledAnalysis::Kinematic, mode);
+                ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+                ASSERT_EQ(102u, assembly->times->size()); // Includes Input.
+                for (size_t i = 0; i <= 100; ++i) {
+                    const double seconds = sign * assembly->times->at(i + 1);
+                    EXPECT_NEAR(seconds, 1.0e9 + i * interval, 0x1p-23);
+                    if (i) EXPECT_GT(seconds, sign * assembly->times->at(i));
+                }
+            }
+    }
+
+    TEST(ScheduledScaling, ZeroIsAnOrdinaryInteriorSampleInEitherDirection)
+    {
+        for (double sign : {1.0, -1.0}) {
+            auto assembly = MbD::ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/pistonKineXY.asmt");
+            auto schedule = assembly->simulationParameters;
+            schedule->tstart = -sign * 0.125;
+            schedule->tend = sign * 0.125;
+            schedule->hout = 0.0625;
+            assembly->runScheduled(ScheduledAnalysis::Kinematic, ScalingMode::Automatic);
+            ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+            ASSERT_EQ(6u, assembly->times->size());
+            for (int i = -2; i <= 2; ++i)
+                EXPECT_DOUBLE_EQ(sign * i / 16.0, assembly->times->at(i + 3));
+        }
+    }
+
+    TEST(ScheduledScaling, StopsAtLastGridPointWithoutLosingRoundedEndpoints)
+    {
+        for (auto analysis : {ScheduledAnalysis::Kinematic, ScheduledAnalysis::QuasiStatic, ScheduledAnalysis::Dynamic})
+            for (auto mode : {ScalingMode::Identity, ScalingMode::Automatic})
+                for (double sign : {1.0, -1.0})
+                    for (double end : {0.095, 0.195, 0.3}) {
+                        SCOPED_TRACE(testing::Message() << static_cast<int>(analysis) << " "
+                                     << static_cast<int>(mode) << " " << sign * end);
+                        const auto file = analysis == ScheduledAnalysis::Dynamic ? "springdamper2" : "pistonKineXY";
+                        auto assembly = MbD::ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/" + file + ".asmt");
+                        auto schedule = assembly->simulationParameters;
+                        schedule->tstart = 0;
+                        schedule->tend = sign * end;
+                        schedule->hout = 0.1;
+                        assembly->runScheduled(analysis, mode);
+                        ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+                        const size_t intervals = end == 0.3 ? 3 : end < 0.1 ? 0 : 1;
+                        ASSERT_EQ(intervals + 2, assembly->times->size());
+                        for (size_t i = 0; i <= intervals; ++i)
+                            EXPECT_DOUBLE_EQ(sign * (i / 10.0), assembly->times->at(i + 1));
+                    }
+    }
+
     TEST(ScheduledScaling, KinematicAndQuasiStaticCrankUsePhysicalDriveTime)
     {
         for (auto analysis : {ScheduledAnalysis::Kinematic, ScheduledAnalysis::QuasiStatic})
@@ -2703,6 +2765,17 @@ namespace {
                     EXPECT_NEAR(0.8*std::sin(angle) + std::sqrt(1.3*1.3-x*x), slider->ys->at(i), 1.0e-7);
                 }
             }
+    }
+
+    TEST(ScheduledScaling, EndSecondsSurviveSolverUnitRoundTrip)
+    {
+        auto assembly = MbD::ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/springsStatic.asmt");
+        const double end = assembly->simulationParameters->tend;
+        assembly->runScheduled(ScheduledAnalysis::QuasiStatic, ScalingMode::Automatic);
+        ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+        ASSERT_FALSE(assembly->times->empty());
+        EXPECT_EQ(end, assembly->times->back());
+        EXPECT_EQ(end, assembly->asmtTime->getValue());
     }
 
     TEST(ScheduledScaling, StaticEquilibriumAndSubsequentDefaultRunUseSeparateSystems)
@@ -3096,7 +3169,7 @@ namespace {
         EXPECT_THROW(late->nondimensionalizeTimes(units), SimulationStoppingError);
     }
 
-    TEST(RuntimeTimeScaling, RejectsRepeatedSecondsAfterAValidOutputAndRecovers)
+    TEST(RuntimeTimeScaling, IndexedSecondsAvoidRepeatedAdditionAtOneSecond)
     {
         const double eps = std::numeric_limits<double>::epsilon();
         for (double sign : {1.0, -1.0}) {
@@ -3112,12 +3185,32 @@ namespace {
             const double previous = output->tout;
             ASSERT_EQ(sign * 1.0, previous * 3.0);
             // The next representable solver time also maps to exactly one second in magnitude.
-            ASSERT_NE(previous, previous + sign * output->hout);
+            ASSERT_EQ(sign, (previous + sign * output->hout) * 3.0);
+            output->advanceOutputTime();
+            EXPECT_EQ(sign * (1.0 + eps), output->tout * 3.0);
+        }
+    }
+
+    TEST(RuntimeTimeScaling, RejectsCollapsedIndexedTimesAndRecovers)
+    {
+        const double eps = std::numeric_limits<double>::epsilon();
+        for (double sign : {1.0, -1.0}) {
+            auto solver = MbD::SystemSolver::With();
+            solver->tstart = sign * 1.5;
+            solver->tend = sign * 2.0;
+            solver->hout = eps;
+            solver->nondimensionalizeTimes(std::make_shared<MbD::Units>(3.0, 1.0, 1.0, 1.0));
+            solver->initializeLocally();
+            auto output = MbD::DynIntegrator::With();
+            output->setSystem(solver.get());
+            output->IntegratorInterface::initializeGlobally();
+            const double previous = output->tout;
+            ASSERT_EQ(previous, sign * (1.5 + 2 * eps) / 3.0);
             EXPECT_THROW(output->advanceOutputTime(), SimulationStoppingError);
             EXPECT_EQ(previous, output->tout);
             output->hout = 2.0 * eps / 3.0;
             output->advanceOutputTime();
-            EXPECT_GT(sign * output->tout * 3.0, 1.0);
+            EXPECT_GT(sign * output->tout, sign * previous);
         }
     }
 

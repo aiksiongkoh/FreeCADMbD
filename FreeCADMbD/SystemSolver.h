@@ -96,6 +96,7 @@ namespace MbD {
 		double maxStepSize();
 		double minStepSize();
 		double firstOutputTime();
+        double scheduledOutputTime(size_t index) const;
 		double endTime();
 		void settime(double tnew);
 		void errorTol(double tol);
@@ -129,6 +130,7 @@ namespace MbD {
 		double tstart = 0.0;
 		double tend = 25;
 		double toutFirst = 0.0;
+        size_t firstOutputIndex = 1;
 		double hmin = 1.0e-9;
 		double hmax = 1.0;
 		double hout = 1.0e-1;
@@ -151,6 +153,7 @@ namespace MbD {
 		bool movementLimitsClosed = false;
 		bool timeConversionClosed = false;
 		double scheduleTimeScale = 1.0;
+        double startSeconds = 0.0, endSeconds = 0.0, intervalSeconds = 0.0;
 	};
 }
 
