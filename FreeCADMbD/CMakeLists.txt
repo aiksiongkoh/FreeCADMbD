@@ -482,6 +482,7 @@ set(FREECADMBD_HEADERS
 		ASMTGeneralMotion.h
 		ASMTInLineJoint.h
 		ASMTInPlaneJoint.h
+		ASMTFields.h
 		ASMTItem.h
 		ASMTItemIJ.h
 		ASMTJoint.h

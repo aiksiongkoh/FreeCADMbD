@@ -25,6 +25,7 @@
 #include <array>
 
 #include "ASMTAssembly.h"
+#include "ASMTFields.h"
 #include "ASMTRevoluteJoint.h"
 #include "ASMTCylindricalJoint.h"
 #include "ASMTRotationalMotion.h"
@@ -374,23 +375,39 @@ namespace
                 "SimulationParameters", "tstart", "tend", "hmin", "hmax", "hout", "errorTol",
                 "AnimationParameters", "nframe", "icurrent", "istart", "iend", "isForward", "framesPerSecond"
             };
+            static constexpr std::string_view massFields[] = {
+                "Name", "Position3D", "RotationMatrix", "Mass", "MomentOfInertias", "Density"
+            };
+            size_t nextMassField = std::size(massFields);
             size_t next = 0;
             bool limitsSeen = false;
             size_t fieldLevel = 1, refLevel = 2, remaining = 0, valueLevel = 0;
             bool part = false, series = false;
             size_t tableLevel = 0;
             bool table = false;
-            std::string valueField, section;
+            std::string valueField, section, partName;
             for (size_t i = 0; i < lines.size(); ++i) {
                 const auto label = trimmed(lines[i]);
                 if (remaining) {
                     check(i, valueLevel, valueField + " value", true);
                     if (label.empty() && valueField != "MotionJoint")
                         fail(i, "empty " + valueField + " value");
+                    if (part && valueField == "Name" && fieldLevel == 3) partName = label;
+                    try {
+                        validateValue(valueField, label);
+                    } catch (const std::invalid_argument& error) {
+                        fail(i, (part ? "Part '" + partName + "' " : section + " ") + error.what());
+                    }
                     --remaining;
                     continue;
                 }
                 if (label.empty()) fail(i, "unexpected blank line");
+                if (nextMassField < std::size(massFields)) {
+                    if (label != massFields[nextMassField])
+                        fail(i, "Part '" + partName + "' PrincipalMassMarker expected " +
+                            std::string(massFields[nextMassField]) + ", found '" + label + "'");
+                    ++nextMassField;
+                }
                 if (label == "TimeSeries" || label.find("Series\t") != std::string::npos ||
                     label.find("Series ") != std::string::npos) {
                     check(i, 0, label, false, true);
@@ -420,7 +437,7 @@ namespace
                     level = 7; fieldLevel = 8;
                 }
                 else if (label == "Vertices") { level = 8; table = true; tableLevel = 8; }
-                else if (label == "PrincipalMassMarker") { level = 3; fieldLevel = 4; }
+                else if (label == "PrincipalMassMarker") { level = 3; fieldLevel = 4; nextMassField = 0; }
                 else if (label == "RefPoints" || label == "RefCurves" || label == "RefSurfaces") {
                     level = part ? 3 : 1; refLevel = level + 1; fieldLevel = level;
                 }
@@ -479,6 +496,27 @@ namespace
 
     private:
         const std::vector<std::string>& lines;
+        static void validateValue(const std::string& field, std::string_view text)
+        {
+            using namespace MbD::detail::asmt;
+            // Limit, Tol, force and prescribed motion expressions have their own grammar.
+            static const std::set<std::string> scalars{
+                "Mass", "Density", "tstart", "tend", "hmin", "hmax", "hout", "errorTol",
+                "framesPerSecond", "offset", "pitch", "pitchRadius", "radiusI", "radiusJ",
+                "theIzJz", "distanceIJ", "Order", "s", "Radius", "xRadius", "yRadius"
+            };
+            if (scalars.count(field) || (field == "coeffRestitution" && text != "Unset"))
+                number<double>(text, field);
+            else if (field == "nframe" || field == "icurrent" || field == "istart" || field == "iend")
+                number<size_t>(text, field);
+            else if (field == "isForward" || field == "InitiallyInContact") boolean(text, field);
+            else if (field == "RotationOrder") rotationOrder(text);
+            else if (field == "Position3D" || field == "RotationMatrix" || field == "Velocity3D" ||
+                     field == "Omega3D" || field == "MomentOfInertias" || field == "ConstantGravity" ||
+                     field == "Point0" || field == "Point1" || field == "Direction3D")
+                triple<std::vector<double>>(text, field);
+        }
+
         [[noreturn]] void fail(size_t index, const std::string& reason) const
         {
             // parseASMT receives the body after the file header and Assembly.
@@ -1589,116 +1627,181 @@ std::string ASMTAssembly::simulationDefinition()
     return buffer.str();
 }
 
-void ASMTAssembly::readSeries(std::vector<std::string> &lines)
-{
-    // The readers consume the rows and normalize input samples. Preserve the
-    // original labels, precision and order only after successful parsing.
-    importedResultLines.clear();
-    resultDefinition.clear();
-    const bool hasHistory = !lines.empty() && lines.front() == "TimeSeries";
-    std::vector<std::string> original;
-    if (hasHistory) original = lines;
-    // Several header types (including AllowRotation) write the same motion data.
-    std::set<std::pair<std::string, std::string>> targets;
-    constexpr std::string_view suffix = "Series";
-    while (!lines.empty())
+namespace {
+    // Empty final tabs are used by legacy input-only histories. An empty
+    // interior cell would move later samples into the wrong columns.
+    std::string_view historyValues(std::string_view line, std::string_view label)
     {
-        const auto& header = lines.front();
-        const auto pos = header.find(suffix);
-        if (pos == std::string::npos) break;
-        const auto end = pos + suffix.size();
-        const auto type = header.substr(0, end);
-        const auto path = readString(header.substr(end));
-        auto claim = [&](const std::string& kind) {
-            if (!targets.emplace(kind, path).second)
-                throw std::invalid_argument("Duplicate ASMT " + type + " target '" + path +
-                    "'. Keep only one result series per object.");
+        if (!line.starts_with(label) || (line.size() > label.size() &&
+            line[label.size()] != '\t' && line[label.size()] != ' '))
+            throw std::invalid_argument("Expected ASMT history row " + std::string(label));
+        line.remove_prefix(label.size());
+        for (size_t tab = line.find('\t'); tab != line.npos; tab = line.find('\t', tab + 1)) {
+            const auto next = line.find_first_not_of(' ', tab + 1);
+            if (next != line.npos && line[next] == '\t')
+                throw std::invalid_argument("Empty ASMT cell in " + std::string(label));
+        }
+        return line;
+    }
+
+    auto historyTimes(const std::string& line, bool reverse)
+    {
+        auto samples = std::make_shared<std::vector<double>>();
+        detail::asmt::readValues(historyValues(line, "Time\tInput"), "Time", *samples);
+        for (size_t i = 1; i < samples->size(); ++i) {
+            if (reverse ? samples->at(i) >= samples->at(i - 1) : samples->at(i) <= samples->at(i - 1))
+                throw std::invalid_argument("ASMT Time samples out of order at column " + std::to_string(i + 1));
+        }
+        // The input column has no numerical time in the file.
+        const double initial = samples->empty() ? 0.0 : samples->front();
+        samples->insert(samples->begin(), initial);
+        return samples;
+    }
+
+    auto historyHeader(const std::vector<std::string>& lines, bool reverse)
+    {
+        if (lines.size() < 3 || lines.front() != "TimeSeries")
+            throw std::invalid_argument("Expected ASMT TimeSeries, Number/Input and Time/Input rows.");
+        std::vector<size_t> numbers;
+        detail::asmt::readValues(historyValues(lines[1], "Number\tInput"), "Number", numbers);
+        // Legacy sample identifiers can have gaps (dummy.asmt ends in 100, 102).
+        for (size_t i = 0; i < numbers.size(); ++i) {
+            if (i == 0 ? numbers[i] != 1 : numbers[i] <= numbers[i - 1])
+                throw std::invalid_argument("ASMT Number labels must start at 1 and increase.");
+        }
+        auto times = historyTimes(lines[2], reverse);
+        if (numbers.size() + 1 != times->size())
+            throw std::invalid_argument("ASMT Number and Time rows have different sample counts.");
+        return times;
+    }
+}
+
+void ASMTAssembly::readSeries(std::vector<std::string>& lines)
+{
+    if (lines.empty()) {
+        importedResultLines.clear();
+        resultDefinition.clear();
+        return;
+    }
+    const bool hasTime = lines.front() == "TimeSeries";
+    auto samples = hasTime ? historyHeader(lines, simulationParameters->tend < simulationParameters->tstart) : nullptr;
+
+    // Only objects serialized by storeOnTimeSeries participate. A joint and
+    // a motion can share a path, so the category is part of the key.
+    using Key = std::pair<std::string, std::string>;
+    struct Target { std::string type; ASMTItem* item; };
+    std::map<Key, Target> expected;
+    auto require = [&](ASMTItem& item, const std::string& category, const std::string& label) {
+        const auto path = item.fullName("");
+        if (!expected.emplace(Key{category, path}, Target{label + "Series", &item}).second)
+            ambiguousPath(category, path);
+    };
+    require(*this, "Assembly", "Assembly");
+    for (auto& part : *parts) require(*part, "Part", "Part");
+    for (auto& joint : *joints) require(*joint, "Joint", joint->classname().substr(4));
+    for (auto& motion : *motions) require(*motion, "Motion", motion->classname().substr(4));
+    for (auto& contact : *constraintSets) require(*contact, "Contact", "Contact");
+    for (auto& force : *forcesTorques)
+        require(*force, "ForceTorque", std::dynamic_pointer_cast<ASMTForceTorqueInLine>(force)
+            ? "InLineForceTorque" : "GeneralForceTorque");
+
+    static constexpr std::string_view spatial[] = {
+        "X", "Y", "Z", "Bryantx", "Bryanty", "Bryantz", "VX", "VY", "VZ",
+        "OmegaX", "OmegaY", "OmegaZ", "AX", "AY", "AZ", "AlphaX", "AlphaY", "AlphaZ"
+    };
+    static constexpr std::string_view loads[] = {"FXonI", "FYonI", "FZonI", "TXonI", "TYonI", "TZonI"};
+    std::set<Key> seen;
+    std::vector<double> values;
+    // Validate complete blocks before the object readers index parallel rows
+    // or append any samples to the previously imported history.
+    size_t cursor = hasTime ? 3 : 0;
+    while (cursor < lines.size()) {
+        const auto& header = lines[cursor++];
+        if (header == "TimeSeries") throw std::invalid_argument("Duplicate ASMT TimeSeries");
+        const auto separator = header.find_first_of(" \t");
+        const auto type = header.substr(0, separator);
+        const auto path = separator == header.npos ? std::string{} : readString(header.substr(separator));
+        std::string category;
+        if (type == "AllowRotationSeries") category = "Motion";
+        else for (const auto* kind : {"Assembly", "Part", "Joint", "Motion", "Contact", "ForceTorque"}) {
+            if (type.ends_with(std::string(kind) + "Series")) {
+                category = kind;
+                break;
+            }
+        }
+        if (category.empty())
+            throw std::invalid_argument("Unexpected ASMT history row '" + header.substr(0, 100) + "'");
+        const Key key{category, path};
+        const auto target = expected.find(key);
+        if (target == expected.end()) {
+            if (category == "Contact") throw SimulationStoppingError(unknownSeriesTarget(header, path));
+            throw std::invalid_argument(unknownSeriesTarget(header, path));
+        }
+        if (!samples) throw std::invalid_argument("Missing ASMT TimeSeries before " + header);
+        if (!seen.insert(key).second)
+            throw std::invalid_argument("Duplicate ASMT " + type + " target '" + path + "'.");
+        if (type != target->second.type && type != category + "Series")
+            throw std::invalid_argument("Expected " + target->second.type + " for " + path + ", found " + type);
+        const auto checkRows = [&](const auto& labels) {
+            for (auto label : labels) {
+                if (cursor == lines.size())
+                    throw std::invalid_argument("Missing ASMT row " + std::string(label) + " for " + header);
+                values.clear();
+                try {
+                    detail::asmt::readValues(historyValues(lines[cursor++], label), label, values);
+                } catch (const std::invalid_argument& error) {
+                    throw std::invalid_argument(header + ": " + error.what());
+                }
+                if (values.size() != samples->size())
+                    throw std::invalid_argument(header + " row " + std::string(label) + " expected " +
+                        std::to_string(samples->size()) + " values including Input, found " + std::to_string(values.size()));
+            }
         };
-        if (type == "TimeSeries")
-        {
-            claim("Time");
-            readTimeSeries(lines);
-        }
-        else if (type.ends_with("AssemblySeries"))
-        {
-            claim("Assembly");
-            readAssemblySeries(lines);
-        }
-        else if (type.ends_with("PartSeries"))
-        {
-            claim("Part");
-            readPartSeries(lines);
-        }
-        else if (type.ends_with("ContactSeries"))
-        {
-            claim("Contact");
-            auto contact = std::dynamic_pointer_cast<ASMTContact>(uniqueAt(*constraintSets, path, "general constraint"));
-            if (!contact) throw SimulationStoppingError(unknownSeriesTarget(header, path));
+        if (category == "Assembly" || category == "Part") checkRows(spatial);
+        else checkRows(loads);
+    }
+    for (const auto& [key, target] : expected)
+        if (!seen.count(key)) throw std::invalid_argument("Missing ASMT " + target.type + " for " + key.second);
+
+    auto definition = simulationDefinition();
+    auto original = lines;
+    lines.erase(lines.begin(), lines.begin() + 3);
+    itimes = std::move(samples);
+    for (const auto& [key, target] : expected) target.item->dataSeriesIn->clear();
+    while (!lines.empty()) {
+        const auto& header = lines.front();
+        const auto separator = header.find_first_of(" \t");
+        const auto type = header.substr(0, separator);
+        if (type == "AssemblySeries") readAssemblySeries(lines);
+        else if (type == "PartSeries") readPartSeries(lines);
+        else if (type == "ContactSeries") {
+            auto contact = std::dynamic_pointer_cast<ASMTContact>(
+                uniqueAt(*constraintSets, readString(header.substr(separator)), "general constraint"));
+            if (!contact) throw SimulationStoppingError("Invalid ASMT contact series target.");
             contact->readJointSeries(lines);
         }
-        else if (type.ends_with("JointSeries"))
-        {
-            claim("Joint");
-            readJointSeries(lines);
-        }
-        else if (type.ends_with("MotionSeries"))
-        {
-            claim("Motion");
-            readMotionSeries(lines);
-        }
-        else if (type.ends_with("ForceTorqueSeries"))
-        {
-            claim("ForceTorque");
-            readForceTorqueSeries(lines);
-        }
-        else if (type.ends_with("AllowRotationSeries"))
-        {
-            claim("Motion");
-            readAllowRotationSeries(lines);
-        }
-        else
-        {
-            unsupportedItem("TimeSeries", lines);
-        }
+        else if (type.ends_with("JointSeries")) readJointSeries(lines);
+        else if (type.ends_with("MotionSeries")) readMotionSeries(lines);
+        else if (type.ends_with("ForceTorqueSeries")) readForceTorqueSeries(lines);
+        else readAllowRotationSeries(lines);
     }
-    if (hasHistory) {
-        original.resize(original.size() - lines.size());
-        resultDefinition = simulationDefinition();
-        importedResultLines = std::move(original);
-    }
+    resultDefinition = std::move(definition);
+    importedResultLines = std::move(original);
 }
 
-void ASMTAssembly::readTimeSeries(std::vector<std::string> &lines)
+void ASMTAssembly::readTimeSeries(std::vector<std::string>& lines)
 {
-    if (lines.empty())
-        return;
-    readStringNoSpacesOffTopEqualOrThrow(lines, "TimeSeries");
-    if (lines.empty() || !lines.front().starts_with("Number\tInput"))
-        throw std::invalid_argument("Expected ASMT Number/Input row after TimeSeries");
-    lines.erase(lines.begin());
-    readTimes(lines);
+    itimes = historyHeader(lines, simulationParameters->tend < simulationParameters->tstart);
+    lines.erase(lines.begin(), lines.begin() + 3);
 }
 
-void ASMTAssembly::readTimes(std::vector<std::string> &lines)
+void ASMTAssembly::readTimes(std::vector<std::string>& lines)
 {
     if (lines.empty()) throw std::invalid_argument("Missing ASMT Time/Input row");
-    std::string str = lines[0];
-    std::string substr = "Time\tInput";
-    if (!str.starts_with(substr)) throw std::invalid_argument("Expected ASMT " + substr);
-    str.erase(0, substr.length());
-    itimes = readRowOfDoubles(str);
-    // Need to insert element for input state at front of itimes.
-    if (itimes->empty())
-    {
-        itimes->push_back(0.0);
-    }
-    else
-    {
-        // Duplicate time0.
-        itimes->insert(itimes->begin(), itimes->at(0));
-    }
+    itimes = historyTimes(lines.front(), simulationParameters->tend < simulationParameters->tstart);
     lines.erase(lines.begin());
 }
+
 
 void ASMTAssembly::readPartSeriesMany(std::vector<std::string> &lines)
 {
@@ -1913,17 +2016,12 @@ void ASMTAssembly::runDraggingLog(const std::string &fileName)
             std::string longerName = "/" + name + "/" + dragPartName;
             auto dragPart = partAt(longerName);
             dragParts->push_back(dragPart);
-            readStringNoSpacesOffTopEqualOrThrow(lines, "Position3D");
-            auto dragPartPosition3D = readColumnOfDoublesOffTop(lines);
-            dragPart->setPosition3D(dragPartPosition3D);
-            readStringNoSpacesOffTopEqualOrThrow(lines, "RotationMatrix");
-            auto dragPartRotationMatrix = std::make_shared<FullMatrix<double>>(3);
-            for (size_t i = 0; i < 3; i++)
-            {
-                auto row = readRowOfDoublesOffTop(lines);
-                dragPartRotationMatrix->atiput(i, row);
-            }
-            dragPart->setRotationMatrix(dragPartRotationMatrix);
+            detail::asmt::Fields fields(lines);
+            auto position = fields.column("Position3D");
+            auto rotation = fields.rotation();
+            fields.consume();
+            dragPart->setPosition3D(position);
+            dragPart->setRotationMatrix(rotation);
         }
         runDragStep(dragParts);
     }
@@ -2766,21 +2864,11 @@ void ASMTAssembly::storeOnTimeSeries(std::ofstream &os)
     }
     if (resultDefinition.empty() || resultDefinition != simulationDefinition()) return;
     os << "TimeSeries" << std::endl;
-    os << "Number\tInput\t";
-    auto n = times->size();
-    for (size_t i = 1; i < n - 1; i++)
-    {
-        os << i << '\t';
-    }
-    os << n - 1;
-    os << std::endl;
-    os << "Time\tInput\t";
-    for (size_t i = 1; i < n - 1; i++)
-    {
-        os << times->at(i) << '\t';
-    }
-    os << times->back();
-    os << std::endl;
+    os << "Number\tInput";
+    for (size_t i = 1; i < times->size(); ++i) os << '\t' << i;
+    os << "\nTime\tInput";
+    for (size_t i = 1; i < times->size(); ++i) os << '\t' << times->at(i);
+    os << '\n';
     os << "AssemblySeries\t" << fullName("") << std::endl;
     ASMTSpatialContainer::storeOnTimeSeries(os);
     for (auto part : itemsByName(*parts))

@@ -7,7 +7,7 @@
  ***************************************************************************/
 
 #include "ASMTPrincipalMassMarker.h"
-#include <cassert>
+#include "ASMTFields.h"
 #include "FullMatrix.h"
 #include "ASMTAssembly.h"
 #include "Numeric.h"
@@ -33,41 +33,24 @@ void ASMTPrincipalMassMarker::initialize()
 
 void ASMTPrincipalMassMarker::parseASMT(std::vector<std::string>& lines)
 {
-    size_t pos = lines[0].find_first_not_of("\t");
-    auto leadingTabs = lines[0].substr(0, pos);
-    assert(lines[0] == (leadingTabs + "Name"));
-    lines.erase(lines.begin());
-    name = readStringNoSpacesOffTop(lines);
-    assert(lines[0] == (leadingTabs + "Position3D"));
-    lines.erase(lines.begin());
-    position3D = readColumnOfDoubles(lines[0]);
-    lines.erase(lines.begin());
-    assert(lines[0] == (leadingTabs + "RotationMatrix"));
-    lines.erase(lines.begin());
-    rotationMatrix = FullMatrix<double>::With(3);
-    for (size_t i = 0; i < 3; i++)
-    {
-        auto row = readRowOfDoubles(lines[0]);
-        rotationMatrix->atiput(i, row);
-        lines.erase(lines.begin());
-    }
-    assert(lines[0] == (leadingTabs + "Mass"));
-    lines.erase(lines.begin());
-    mass = readDouble(lines[0]);
-    lines.erase(lines.begin());
-    assert(lines[0] == (leadingTabs + "MomentOfInertias"));
-    lines.erase(lines.begin());
-    momentOfInertias = DiagonalMatrix<double>::With(3);
-    auto row = readRowOfDoubles(lines[0]);
-    lines.erase(lines.begin());
-    for (size_t i = 0; i < 3; i++)
-    {
-        momentOfInertias->atiput(i, row->at(i));
-    }
-    assert(lines[0] == (leadingTabs + "Density"));
-    lines.erase(lines.begin());
-    density = readDouble(lines[0]);
-    lines.erase(lines.begin());
+    detail::asmt::Fields fields(lines);
+    auto markerName = readString(fields.read("Name"));
+    if (markerName.empty()) throw std::invalid_argument("Missing PrincipalMassMarker name.");
+    auto position = fields.column("Position3D");
+    auto rotation = fields.rotation();
+    const auto newMass = fields.scalar("Mass");
+    auto moments = fields.column("MomentOfInertias");
+    auto inertia = DiagonalMatrix<double>::With(3);
+    for (size_t i = 0; i < 3; ++i) inertia->atiput(i, moments->at(i));
+    const auto newDensity = fields.scalar("Density");
+
+    fields.consume();
+    name = std::move(markerName);
+    position3D = std::move(position);
+    rotationMatrix = std::move(rotation);
+    mass = newMass;
+    momentOfInertias = std::move(inertia);
+    density = newDensity;
 }
 
 void ASMTPrincipalMassMarker::setMass(double m)

@@ -3880,7 +3880,7 @@ TEST(ASMTIntermittentContact, SettingsValidationAndSolverBinding) {
     EXPECT_EQ(parseSettings("false", "0")->coefficientOfRestitution(), std::optional<double>(0));
     EXPECT_EQ(parseSettings("true", "1")->coefficientOfRestitution(), std::optional<double>(1));
     EXPECT_THROW(parseSettings("yes", "Unset"), SimulationStoppingError);
-    for (const auto& invalid : {"-0.1", "1.1", "nan", "junk", "0.5 junk"})
+    for (const auto& invalid : {"-0.1", "1.1", "nan", "junk", "0.5 junk", "1e-999"})
         EXPECT_THROW(parseSettings("false", invalid), SimulationStoppingError);
     for (double value : {-0.1, 1.1, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()})
         EXPECT_THROW(contact->coefficientOfRestitution(value), SimulationStoppingError);

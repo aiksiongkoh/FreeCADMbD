@@ -7,6 +7,7 @@
  ***************************************************************************/
 
 #include "ASMTSpatialItem.h"
+#include "ASMTFields.h"
 #include "Units.h"
 #include "Part.h"
 #include "ASMTSpatialContainer.h"
@@ -74,30 +75,16 @@ void ASMTSpatialItem::setRotationMatrix(FMatDsptr mat)
 
 void ASMTSpatialItem::readPosition3D(std::vector<std::string>& lines)
 {
-    readStringNoSpacesOffTopEqualOrThrow(lines, "Position3D");
-    std::istringstream iss(lines[0]);
-    position3D = FullColumn<double>::With();
-    double d;
-    while (iss >> d) {
-        position3D->push_back(d);
-    }
-    lines.erase(lines.begin());
+    detail::asmt::Fields fields(lines);
+    position3D = fields.column("Position3D");
+    fields.consume();
 }
 
 void ASMTSpatialItem::readRotationMatrix(std::vector<std::string>& lines)
 {
-    readStringNoSpacesOffTopEqualOrThrow(lines, "RotationMatrix");
-    rotationMatrix = FullMatrix<double>::With(3, 0);
-    for (size_t i = 0; i < 3; i++)
-    {
-        auto row = rotationMatrix->at(i);
-        std::istringstream iss(lines[0]);
-        double d;
-        while (iss >> d) {
-            row->push_back(d);
-        }
-        lines.erase(lines.begin());
-    }
+    detail::asmt::Fields fields(lines);
+    rotationMatrix = fields.rotation();
+    fields.consume();
 }
 
 void ASMTSpatialItem::getPosition3D(double& a, double& b, double& c)

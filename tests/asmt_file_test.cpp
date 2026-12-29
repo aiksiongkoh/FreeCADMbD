@@ -2,6 +2,7 @@
 #include "ASMTAssembly.h"
 #include "ASMTAnimationParameters.h"
 #include "ASMTConstantGravity.h"
+#include "ASMTGeneralMotion.h"
 #include "ASMTPrincipalMassMarker.h"
 #include "ASMTRotationalMotion.h"
 #include "ASMTSimulationParameters.h"
@@ -18,6 +19,7 @@
 #include <filesystem>
 #include <fstream>
 #include <future>
+#include <limits>
 #include <random>
 
 namespace {
@@ -32,6 +34,234 @@ std::vector<std::string> modelBody()
     lines.erase(lines.begin());
     lines.erase(std::find(lines.begin(), lines.end(), "TimeSeries"), lines.end());
     return lines;
+}
+
+// A complete one-sample history for the pendulum in modelBody(). The
+// intentionally stale time lets export tests distinguish a fresh simulation.
+std::vector<std::string> pendulumHistory()
+{
+    std::vector<std::string> lines{"TimeSeries", "Number\tInput\t1", "Time\tInput\t99.0"};
+    for (auto header : {"AssemblySeries\t/Assembly1", "PartSeries\t/Assembly1/Part1"}) {
+        lines.emplace_back(header);
+        for (auto label : {"X", "Y", "Z", "Bryantx", "Bryanty", "Bryantz", "VX", "VY", "VZ",
+                           "OmegaX", "OmegaY", "OmegaZ", "AX", "AY", "AZ", "AlphaX", "AlphaY", "AlphaZ"})
+            lines.push_back(std::string(label) + "\t0\t1");
+    }
+    lines.emplace_back("RevoluteJointSeries\t/Assembly1/Joint1");
+    for (auto label : {"FXonI", "FYonI", "FZonI", "TXonI", "TYonI", "TZonI"})
+        lines.push_back(std::string(label) + "\t0\t1");
+    return lines;
+}
+
+void appendStaleHistory()
+{
+    std::ofstream output("input.asmt", std::ios::app);
+    for (const auto& row : pendulumHistory()) output << '\n' << row;
+    output << '\n';
+}
+
+TEST(ASMTParsing, RejectsEveryIncompleteHistoryWithoutAppendingSamples)
+{
+    auto assembly = ASMTAssembly::assemblyFromFile(model.string());
+    const auto times = assembly->itimes;
+    const auto original = *assembly->dataSeriesIn;
+    const auto part = *assembly->parts->front()->dataSeriesIn;
+    const auto joint = *assembly->joints->front()->dataSeriesIn;
+    auto complete = pendulumHistory();
+    for (size_t n = 1; n < complete.size(); ++n) {
+        SCOPED_TRACE(n);
+        std::vector<std::string> lines(complete.begin(), complete.begin() + n);
+        EXPECT_THROW(assembly->readSeries(lines), std::invalid_argument);
+        EXPECT_EQ(lines.size(), n);
+    }
+    EXPECT_EQ(assembly->itimes, times);
+    EXPECT_EQ(*assembly->dataSeriesIn, original);
+    EXPECT_EQ(*assembly->parts->front()->dataSeriesIn, part);
+    EXPECT_EQ(*assembly->joints->front()->dataSeriesIn, joint);
+    assembly->readSeries(complete);
+    EXPECT_TRUE(complete.empty());
+    EXPECT_EQ(*assembly->itimes, (std::vector<double>{99, 99}));
+    EXPECT_EQ(assembly->dataSeriesIn->size(), 2u);
+    EXPECT_EQ(assembly->parts->front()->dataSeriesIn->size(), 2u);
+    EXPECT_EQ(assembly->joints->front()->dataSeriesIn->size(), 2u);
+}
+
+TEST(ASMTParsing, ValidatesSampleNumbersTimeOrderAndDirection)
+{
+    auto assembly = ASMTAssembly::With();
+    for (auto numbers : {"0", "2", "1.0", "1junk", "-1", "1\t1", "1\t3\t2", "1\t\t2"}) {
+        SCOPED_TRACE(numbers);
+        std::vector<std::string> lines{"TimeSeries", std::string("Number\tInput\t") + numbers,
+                                      "Time\tInput\t0"};
+        EXPECT_THROW(assembly->readTimeSeries(lines), std::invalid_argument);
+        EXPECT_EQ(lines.size(), 3u);
+    }
+    for (auto times : {"Time\tInput0\t1", "Time\tInput\t0", "Time\tInput\t0\t0",
+                       "Time\tInput\t1\t0", "Time\tInput\t0\tbad", "Time\tInput\t0\t1\t2"}) {
+        SCOPED_TRACE(times);
+        std::vector<std::string> lines{"TimeSeries", "Number\tInput\t1\t2", times};
+        EXPECT_THROW(assembly->readTimeSeries(lines), std::invalid_argument);
+    }
+    EXPECT_TRUE(assembly->itimes->empty());
+    assembly->simulationParameters->settstart(2);
+    assembly->simulationParameters->settend(0);
+    std::vector<std::string> reverse{"TimeSeries", "Number\tInput\t1\t3", "Time\tInput\t2\t1"};
+    assembly->readTimeSeries(reverse);
+    EXPECT_EQ(*assembly->itimes, (std::vector<double>{2, 2, 1}));
+}
+
+TEST(ASMTParsing, ReorderedPhysicalPropertiesAreRejectedBeforeAssemblyMutation)
+{
+    auto lines = modelBody();
+    auto mass = std::find(lines.begin(), lines.end(), "\t\t\t\tMass");
+    auto density = std::find(lines.begin(), lines.end(), "\t\t\t\tDensity");
+    ASSERT_NE(lines.end(), mass);
+    ASSERT_NE(lines.end(), density);
+    std::iter_swap(mass, density);
+    std::iter_swap(mass + 1, density + 1);
+    const auto original = lines;
+    auto assembly = ASMTAssembly::With();
+    assembly->name = "Original";
+    try {
+        assembly->parseASMT(lines);
+        FAIL() << "Accepted Density in place of Mass";
+    } catch (const std::invalid_argument& error) {
+        for (auto text : {"Part1", "PrincipalMassMarker", "expected Mass", "Density", "line "})
+            EXPECT_NE(std::string(error.what()).find(text), std::string::npos) << error.what();
+    }
+    EXPECT_EQ(lines, original);
+    EXPECT_EQ(assembly->name, "Original");
+}
+
+TEST(ASMTParsing, RejectsMalformedNumbersAndDimensionsBeforeAssemblyMutation)
+{
+    for (const auto& [field, value] : std::vector<std::pair<std::string, std::string>>{
+        {"\t\terrorTol", "garbage"}, {"\t\thmax", "1.2e"}, {"\t\ttstart", "0 1"},
+        {"\t\t\t\tMass", "0.2kg"}, {"\t\t\t\tDensity", "1e999"},
+        {"\t\t\t\tMomentOfInertias", "1 2 3 4"}, {"\tPosition3D", "1 2"},
+        {"\tVelocity3D", "1 2 3 extra"}, {"\tOmega3D", "1 2 nan"},
+        {"\tRotationMatrix", "1 0 0 0"}, {"\tConstantGravity", "0 0 -9.81oops"},
+        {"\t\tnframe", "-1"}, {"\t\tistart", "1.5"}, {"\t\tisForward", "untrue"},
+        {"\t\tframesPerSecond", "30fps"}}) {
+        SCOPED_TRACE(field + " " + value);
+        auto lines = modelBody();
+        auto header = std::find(lines.begin(), lines.end(), field);
+        ASSERT_NE(header, lines.end());
+        const auto lineNumber = header - lines.begin() + 4;
+        auto& row = *(header + 1);
+        row.replace(row.find_first_not_of('\t'), std::string::npos, value);
+        const auto original = lines;
+        auto assembly = ASMTAssembly::With();
+        assembly->name = "Original";
+        try {
+            assembly->parseASMT(lines);
+            FAIL() << "Accepted invalid value";
+        } catch (const std::invalid_argument& error) {
+            const std::string message = error.what();
+            EXPECT_NE(message.find(field.substr(field.find_first_not_of('\t'))), std::string::npos) << message;
+            EXPECT_NE(message.find("line " + std::to_string(lineNumber)), std::string::npos);
+        }
+        EXPECT_EQ(lines, original);
+        EXPECT_EQ(assembly->name, "Original");
+    }
+}
+
+TEST(ASMTParsing, MarkerCommitsOnlyCompleteRecordsAndCanRecover)
+{
+    auto marker = MbD::ASMTPrincipalMassMarker::With();
+    const auto oldPosition = marker->position3D;
+    const auto oldRotation = marker->rotationMatrix;
+    const auto oldInertia = marker->momentOfInertias;
+    const std::vector<std::string> valid{
+        "Name", "New", "Position3D", "1 2 3", "RotationMatrix", "0 -1 0", "1 0 0", "0 0 1",
+        "Mass", "2.5", "MomentOfInertias", "4 5 6", "Density", "123"};
+    for (size_t n = 0; n < valid.size(); ++n) {
+        auto lines = valid;
+        lines.resize(n);
+        EXPECT_THROW(marker->parseASMT(lines), std::invalid_argument);
+        EXPECT_EQ(lines.size(), n);
+    }
+    for (size_t index : {7u, 8u, 11u, 13u}) {
+        auto lines = valid;
+        lines[index] = index == 8 ? "Density" : "1 2 bad";
+        auto before = lines;
+        EXPECT_THROW(marker->parseASMT(lines), std::invalid_argument);
+        EXPECT_EQ(lines, before);
+        EXPECT_EQ(marker->name, "MassMarker");
+        EXPECT_EQ(marker->position3D, oldPosition);
+        EXPECT_EQ(marker->rotationMatrix, oldRotation);
+        EXPECT_EQ(marker->momentOfInertias, oldInertia);
+        EXPECT_EQ(marker->mass, 1.0);
+        EXPECT_EQ(marker->density, 10.0);
+    }
+    auto lines = valid;
+    lines.push_back("RefPoints");
+    marker->parseASMT(lines);
+    EXPECT_EQ(lines, std::vector<std::string>{"RefPoints"});
+    EXPECT_EQ(marker->mass, 2.5);
+    EXPECT_EQ(marker->density, 123);
+    EXPECT_EQ(marker->position3D->at(2), 3);
+    EXPECT_EQ(marker->rotationMatrix->at(0)->at(1), -1);
+    EXPECT_EQ(marker->momentOfInertias->at(1), 5);
+}
+
+TEST(ASMTParsing, ParameterReadersRejectMislabelledAndInvalidFieldsWithoutPartialUpdates)
+{
+    auto simulation = MbD::ASMTSimulationParameters::With();
+    simulation->seterrorTol(0.125);
+    std::vector<std::string> parameters{
+        "tstart", "3", "tend", "5", "hmin", "0.01", "hmax", "1", "hout", "0.1", "errorTol", "bad"};
+    const auto before = parameters;
+    EXPECT_THROW(simulation->parseASMT(parameters), std::invalid_argument);
+    EXPECT_EQ(parameters, before);
+    EXPECT_EQ(simulation->tstart, 0);
+    EXPECT_EQ(simulation->corAbsTol, 0.125);
+    parameters.back() = "1e-8";
+    std::swap(parameters[4], parameters[6]);
+    EXPECT_THROW(simulation->parseASMT(parameters), std::invalid_argument);
+    std::swap(parameters[4], parameters[6]);
+    simulation->parseASMT(parameters);
+    EXPECT_TRUE(parameters.empty());
+    EXPECT_EQ(simulation->tstart, 3);
+    EXPECT_EQ(simulation->corAbsTol, 1e-8);
+
+    auto animation = MbD::ASMTAnimationParameters::With();
+    std::vector<std::string> frames{
+        "nframe", "21", "icurrent", "1", "istart", "1", "iend", "21",
+        "isForward", "false", "framesPerSecond", "60Hz"};
+    const auto original = frames;
+    EXPECT_THROW(animation->parseASMT(frames), std::invalid_argument);
+    EXPECT_EQ(frames, original);
+    EXPECT_EQ(animation->nframe, 1000000u);
+    EXPECT_TRUE(animation->isForward);
+    frames.back() = "60";
+    animation->parseASMT(frames);
+    EXPECT_EQ(animation->nframe, 21u);
+    EXPECT_FALSE(animation->isForward);
+}
+
+TEST(ASMTParsing, RequiresWholeFiniteTokensAndValidAxes)
+{
+    auto item = ASMTAssembly::With();
+    for (auto token : {"", "  ", "1e-999", "1e999", "nan", "inf", "+-2", "0x1", "2.5mm"})
+        EXPECT_THROW(item->readDouble(token), std::invalid_argument) << token;
+    EXPECT_EQ(item->readDouble("  +1.25E-2\t"), 0.0125);
+    EXPECT_EQ(item->readDouble("4.9406564584124654e-324"), std::numeric_limits<double>::denorm_min());
+    EXPECT_EQ(item->readInt("-12"), -12);
+    EXPECT_EQ(item->readSize_t("+12"), 12u);
+    EXPECT_THROW(item->readSize_t("-1"), std::invalid_argument);
+    EXPECT_THROW(item->readSize_t("18446744073709551616"), std::invalid_argument);
+    EXPECT_THROW(item->readInt("2.5"), std::invalid_argument);
+    EXPECT_THROW(item->readRowOfDoubles("0 1-2"), std::invalid_argument);
+    EXPECT_THROW(item->readColumnOfDoubles("1 2 3 ..."), std::invalid_argument);
+    auto motion = MbD::ASMTGeneralMotion::With();
+    auto old = motion->rotationOrder;
+    for (auto token : {"1 2", "1 2 3 1", "0 2 3", "1 4 3", "1 2 3foo"}) {
+        std::vector<std::string> lines{"RotationOrder", token};
+        EXPECT_THROW(motion->readRotationOrder(lines), std::invalid_argument);
+        EXPECT_EQ(motion->rotationOrder, old);
+        EXPECT_EQ(lines.size(), 2u);
+    }
 }
 
 TEST(ASMTParsing, RejectsEveryTruncatedModelPrefixBeforeMutation)
@@ -258,6 +488,65 @@ TEST_F(ASMTFiles, RejectsDuplicateSeriesEvenWithDifferentJointTypePrefixes)
     }
 }
 
+TEST_F(ASMTFiles, RejectsMalformedResultRowsAndMissingObjectBlocks)
+{
+    makeModel("body.asmt", "1");
+    const auto body = read("body.asmt");
+    const auto reject = [&](const std::vector<std::string>& lines, const std::string& diagnostic) {
+        std::ofstream file("bad.asmt");
+        file << body;
+        for (const auto& line : lines) file << '\n' << line;
+        file.close();
+        expectLoadError<std::invalid_argument>("bad.asmt", {diagnostic});
+    };
+    for (const auto& [label, replacement] : std::vector<std::pair<std::string, std::string>>{
+             {"Number", "Number\tInputX\t1"}, {"Time", "Time\tInput\tgarbage"},
+             {"X", "X\t1"}, {"AlphaZ", "AlphaZ\t1\t2\t3"}, {"FXonI", "FXonI\t1\t\t2"},
+             {"TZonI", "TZonI\t0\t1oops"}, {"FYonI", "FXonI\t0\t1"}}) {
+        SCOPED_TRACE(replacement);
+        auto lines = pendulumHistory();
+        auto it = std::find_if(lines.begin(), lines.end(),
+                               [&](const auto& line) { return line.starts_with(label + "\t"); });
+        ASSERT_NE(it, lines.end());
+        *it = replacement;
+        reject(lines, label);
+    }
+    auto lines = pendulumHistory();
+    lines.push_back("UnknownRow\t5");
+    reject(lines, "UnknownRow");
+    lines.pop_back();
+    const auto part = std::find(lines.begin(), lines.end(), "PartSeries\t/Assembly1/Part1");
+    const auto joint = std::find(lines.begin(), lines.end(), "RevoluteJointSeries\t/Assembly1/Joint1");
+    ASSERT_LT(part, joint);
+    lines.erase(part, joint);
+    reject(lines, "Missing ASMT PartSeries");
+    lines = pendulumHistory();
+    lines.erase(lines.begin(), lines.begin() + 3);
+    reject(lines, "Missing ASMT TimeSeries");
+}
+
+TEST_F(ASMTFiles, RejectedHistoryPreservesExportAndInputOnlyHistoriesRoundTrip)
+{
+    auto assembly = ASMTAssembly::assemblyFromFile(model.string());
+    assembly->outputFile("before.asmt");
+    auto lines = pendulumHistory();
+    lines.back() = "TZonI\t1";
+    EXPECT_THROW(assembly->readSeries(lines), std::invalid_argument);
+    assembly->outputFile("after.asmt");
+    EXPECT_EQ(read("before.asmt"), read("after.asmt"));
+
+    lines = pendulumHistory();
+    for (auto& line : lines)
+        if (line.find("Series") == std::string::npos) line.erase(line.rfind('\t'));
+    assembly->readSeries(lines);
+    ASSERT_EQ(assembly->itimes->size(), 1u);
+    EXPECT_EQ(assembly->itimes->front(), 0.0);
+    assembly->outputFile("input-only.asmt");
+    auto loaded = ASMTAssembly::assemblyFromFile("input-only.asmt");
+    EXPECT_EQ(loaded->parts->front()->dataSeriesIn->size(), 1u);
+    EXPECT_EQ(loaded->joints->front()->dataSeriesIn->size(), 1u);
+}
+
 TEST(ASMTDiagnostics, RejectsAmbiguousLookupsAfterLoading)
 {
     auto a = ASMTAssembly::assemblyFromFile((model.parent_path() / "converted/00camrocker.asmt").string());
@@ -371,7 +660,7 @@ TEST_F(ASMTFiles, DefaultExportReplacesOldSeriesWithoutIntermediateFile)
 {
     makeModel("input.asmt", "0.02");
     const auto initial = read("input.asmt");
-    std::ofstream("input.asmt", std::ios::app) << "\nTimeSeries\nNumber\tInput\t1\nTime\tInput\t99.0\n";
+    appendStaleHistory();
     auto result = ASMTAssembly::readWriteDynFile("input.asmt");
     ASSERT_TRUE(result->simulationSucceeded()) << result->simulationErrorMessage();
     EXPECT_FALSE(fs::exists("tempAssembly.asmt"));
@@ -484,7 +773,7 @@ TEST_F(ASMTFiles, RecalculationReplacesStaleResultsAfterAnEdit)
 TEST_F(ASMTFiles, DirectSaveUsesCalculatedResultsAndDoesNotReviveClearedHistory)
 {
     makeModel("input.asmt", "0.02");
-    std::ofstream("input.asmt", std::ios::app) << "\nTimeSeries\nNumber\tInput\t1\nTime\tInput\t99.0\n";
+    appendStaleHistory();
     auto assembly = ASMTAssembly::assemblyFromFile("input.asmt");
     const auto imported = *assembly->itimes;
     assembly->runDYNAMIC();

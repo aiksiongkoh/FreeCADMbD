@@ -2,7 +2,6 @@
 #include "ASMTCurveMarker.h"
 #include "IntermittentCVCVContact.h"
 #include <cmath>
-#include <sstream>
 
 using namespace MbD;
 
@@ -27,20 +26,18 @@ void ASMTIntermittentCurveCurveContact::parseASMT(std::vector<std::string>& line
         !std::dynamic_pointer_cast<ASMTCurveMarker>(markerJ) || markerI == markerJ)
         throw SimulationStoppingError("Intermittent curve contact requires two distinct curve markers.");
     readStringNoSpacesOffTopEqualOrThrow(lines, "InitiallyInContact");
-    const auto initial = readStringNoSpacesOffTop(lines);
+    const auto initial = readStringTrimmedOffTop(lines);
     if (initial != "true" && initial != "false")
         throw SimulationStoppingError("InitiallyInContact must be true or false.");
-    initiallyInContact_ = initial == "true";
     readStringNoSpacesOffTopEqualOrThrow(lines, "coeffRestitution");
     const auto text = readStringTrimmedOffTop(lines);
-    if (text == "Unset") coefficientOfRestitution(std::nullopt);
-    else {
-        std::istringstream input(text);
-        double value;
-        if (!(input >> value) || !(input >> std::ws).eof())
-            throw SimulationStoppingError("coeffRestitution requires a number or Unset.");
-        coefficientOfRestitution(value);
+    try {
+        if (text == "Unset") coefficientOfRestitution(std::nullopt);
+        else coefficientOfRestitution(readDouble(text));
+    } catch (const std::invalid_argument&) {
+        throw SimulationStoppingError("coeffRestitution requires a finite number or Unset.");
     }
+    initiallyInContact_ = initial == "true";
 }
 
 std::shared_ptr<ConstraintSet> ASMTIntermittentCurveCurveContact::mbdClassNew()

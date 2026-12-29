@@ -54,7 +54,40 @@ node --test tests/asmt_round_trip.test.mjs
 node tests/asmt_round_trip.mjs build/asmt_round_trip build/round-trip-results
 ```
 
+## Input validation
+
+The reader checks the order of the principal mass marker fields in Release
+and Debug builds. The required order is `Name`, `Position3D`, `RotationMatrix`,
+`Mass`, `MomentOfInertias`, then `Density`.
+An unexpected label produces an error with the part name, line number and
+expected field. The marker and the simulation and animation parameter
+readers commit their values only after the entire record has parsed.
+
+Use finite decimal numbers with a period as the decimal separator and
+optional scientific notation. Separate vector components with whitespace.
+Each spatial vector, inertia diagonal and rotation matrix row requires three
+components. The reader rejects incomplete numbers, out-of-range conversions,
+extra tokens, negative frame indices and Boolean values other than `true`
+or `false`. Symbolic motion and force expressions use their own grammar.
+See the [parsing regressions](../tests/asmt_file_test.cpp) for examples.
+
 ## Previously saved simulation results
+
+A model may omit results entirely. If results are present, the reader
+requires a single `TimeSeries` header followed by `Number` and `Time`
+rows with an `Input` column. Sample identifiers start at one and increase.
+Gaps are allowed because the last two identifiers in `dummy.asmt` are 100
+and 102. Each identifier needs a finite time, strictly ordered in the
+simulation direction. The input-only backhoe files have no numbered
+samples and retain one input value per component.
+
+Every assembly and part needs its 18 position, orientation, velocity and
+acceleration rows. Every joint, contact, motion and force or torque needs
+its six reaction rows. Each block must occur exactly once for its model
+object. Block order is flexible. Each component row must have one input
+value plus one finite value per time sample. The reader checks all blocks
+before replacing the imported samples. It rejects trailing rows, missing
+blocks and histories containing only the time header and schedule.
 
 Before simulation, [ASMTAssembly](../FreeCADMbD/ASMTAssembly.cpp) can
 save the imported `TimeSeries` section directly from memory. It keeps

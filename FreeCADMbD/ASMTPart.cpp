@@ -90,9 +90,10 @@ void ASMTPart::readFeatureOrder(std::vector<std::string> &lines)
 void ASMTPart::readPrincipalMassMarker(std::vector<std::string> &lines)
 {
     readStringNoSpacesOffTopEqualOrThrow(lines, "PrincipalMassMarker");
-    principalMassMarker = ASMTPrincipalMassMarker::With();
-    principalMassMarker->owner = this;
-    principalMassMarker->parseASMT(lines);
+    auto marker = ASMTPrincipalMassMarker::With();
+    marker->owner = this;
+    marker->parseASMT(lines);
+    principalMassMarker = std::move(marker);
 }
 
 void ASMTPart::readPartSeries(std::vector<std::string> &lines)

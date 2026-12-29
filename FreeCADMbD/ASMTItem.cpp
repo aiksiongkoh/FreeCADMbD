@@ -7,6 +7,7 @@
  ***************************************************************************/
 
 #include "ASMTItem.h"
+#include "ASMTFields.h"
 #include "ASMTSpatialContainer.h"
 #include "ASMTAssembly.h"
 #include "Constant.h"
@@ -140,20 +141,17 @@ void ASMTItem::readStringNoSpacesOffTopEqualOrThrow(std::vector<std::string> &li
 
 FRowDsptr ASMTItem::readRowOfDoubles(const std::string &line)
 {
-    std::istringstream iss(line);
-    auto readRowOfDoubles = FullRow<double>::With();
-    double d;
-    while (iss >> d)
-    {
-        readRowOfDoubles->push_back(d);
-    }
-    return readRowOfDoubles;
+    auto values = FullRow<double>::With();
+    detail::asmt::readValues(line, "ASMT Row", *values);
+    return values;
 }
 
 FRowDsptr ASMTItem::readRowOfDoublesOffTop(std::vector<std::string> &lines)
 {
-    auto str = popOffTop(lines);
-    return readRowOfDoubles(str);
+    if (lines.empty()) throw std::invalid_argument("Missing ASMT numerical row.");
+    auto row = readRowOfDoubles(lines.front());
+    lines.erase(lines.begin());
+    return row;
 }
 
 FRowDsptr ASMTItem::readSeriesOf(std::vector<std::string> &lines, std::string str)
@@ -168,60 +166,37 @@ FRowDsptr ASMTItem::readSeriesOf(std::vector<std::string> &lines, std::string st
 
 FColDsptr ASMTItem::readColumnOfDoubles(const std::string &line)
 {
-    std::istringstream iss(line);
-    auto readColumnOfDoubles = FullColumn<double>::With();
-    double d;
-    while (iss >> d)
-    {
-        readColumnOfDoubles->push_back(d);
-    }
-    return readColumnOfDoubles;
+    auto values = FullColumn<double>::With();
+    detail::asmt::readValues(line, "ASMT Column", *values);
+    return values;
 }
 
 FColDsptr ASMTItem::readColumnOfDoublesOffTop(std::vector<std::string> &lines)
 {
-    auto str = popOffTop(lines);
-    return readColumnOfDoubles(str);
+    if (lines.empty()) throw std::invalid_argument("Missing ASMT numerical column.");
+    auto column = readColumnOfDoubles(lines.front());
+    lines.erase(lines.begin());
+    return column;
 }
 
 double ASMTItem::readDouble(const std::string &line)
 {
-    std::istringstream iss(line);
-    double d;
-    iss >> d;
-    return d;
+    return detail::asmt::number<double>(line, "ASMT value");
 }
 
 int ASMTItem::readInt(const std::string &line)
 {
-    std::istringstream iss(line);
-    int i;
-    iss >> i;
-    return i;
+    return detail::asmt::number<int>(line, "ASMT value");
 }
 
 size_t ASMTItem::readSize_t(const std::string &line)
 {
-    std::istringstream iss(line);
-    size_t i;
-    iss >> i;
-    return i;
+    return detail::asmt::number<size_t>(line, "ASMT value");
 }
 
 bool ASMTItem::readBool(const std::string &line)
 {
-    if (line.find("true") != std::string::npos)
-    {
-        return true;
-    }
-    else if (line.find("false") != std::string::npos)
-    {
-        return false;
-    }
-    else
-    {
-        throw SimulationStoppingError("To be implemented.");
-    }
+    return detail::asmt::boolean(line, "ASMT value");
 }
 
 std::string ASMTItem::readString(const std::string &line)
@@ -257,8 +232,10 @@ void ASMTItem::readDoublesInto(std::string &str, std::string label, FRowDsptr &r
     const auto end = str.find_first_of(" \t\r", start);
     if (start == std::string::npos || str.compare(start, end - start, label) != 0)
         throw std::invalid_argument("Expected ASMT row: " + label);
+    auto values = FullRow<double>::With();
+    detail::asmt::readValues(std::string_view(str).substr(start + label.size()), label, *values);
     str.erase(0, start + label.size());
-    row = readRowOfDoubles(str);
+    row = std::move(values);
 }
 
 void ASMTItem::deleteMbD()

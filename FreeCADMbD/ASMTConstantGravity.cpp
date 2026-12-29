@@ -7,6 +7,7 @@
  ***************************************************************************/
  
 #include "ASMTConstantGravity.h"
+#include "ASMTFields.h"
 #include "ASMTAssembly.h"
 #include "ConstantGravity.h"
 #include "System.h"
@@ -30,8 +31,9 @@ void ASMTConstantGravity::initialize()
 
 void ASMTConstantGravity::parseASMT(std::vector<std::string>& lines)
 {
-    g = readColumnOfDoubles(lines[0]);
-    lines.erase(lines.begin());
+    detail::asmt::Fields fields(lines);
+    g = detail::asmt::triple<FullColumn<double>>(fields.value("ConstantGravity"), "ConstantGravity");
+    fields.consume();
 }
 
 void ASMTConstantGravity::createMbD()

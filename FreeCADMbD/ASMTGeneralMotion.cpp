@@ -8,6 +8,7 @@
 #include <fstream>    
 
 #include "ASMTGeneralMotion.h"
+#include "ASMTFields.h"
 #include "ASMTAssembly.h"
 #include "SymbolicParser.h"
 #include "BasicUserFunction.h"
@@ -60,14 +61,9 @@ void ASMTGeneralMotion::readangIJJ(std::vector<std::string>& lines)
 
 void ASMTGeneralMotion::readRotationOrder(std::vector<std::string>& lines)
 {
-    readStringNoSpacesOffTopEqualOrThrow(lines, "RotationOrder");
-    std::istringstream iss(lines[0]);
-    rotationOrder = std::make_shared<std::vector<size_t>>();
-    size_t i;
-    while (iss >> i) {
-        rotationOrder->push_back(i);
-    }
-    lines.erase(lines.begin());
+    detail::asmt::Fields fields(lines);
+    rotationOrder = detail::asmt::rotationOrder(fields.read("RotationOrder"));
+    fields.consume();
 }
 
 std::shared_ptr<ConstraintSet> ASMTGeneralMotion::mbdClassNew()

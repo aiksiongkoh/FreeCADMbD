@@ -7,6 +7,7 @@
  ***************************************************************************/
 
 #include "ASMTAnimationParameters.h"
+#include "ASMTFields.h"
 #include "Numeric.h"
 
 using namespace MbD;
@@ -30,33 +31,21 @@ void ASMTAnimationParameters::initialize()
 
 void ASMTAnimationParameters::parseASMT(std::vector<std::string>& lines)
 {
-    auto pos = lines[0].find_first_not_of("\t");
-    auto leadingTabs = lines[0].substr(0, pos);
-    assert(lines[0] == (leadingTabs + "nframe"));
-    lines.erase(lines.begin());
-    nframe = readSize_t(lines[0]);
-    lines.erase(lines.begin());
-    assert(lines[0] == (leadingTabs + "icurrent"));
-    lines.erase(lines.begin());
-    icurrent = readSize_t(lines[0]);
-    lines.erase(lines.begin());
-    assert(lines[0] == (leadingTabs + "istart"));
-    lines.erase(lines.begin());
-    istart = readSize_t(lines[0]);
-    lines.erase(lines.begin());
-    assert(lines[0] == (leadingTabs + "iend"));
-    lines.erase(lines.begin());
-    iend = readSize_t(lines[0]);
-    lines.erase(lines.begin());
-    assert(lines[0] == (leadingTabs + "isForward"));
-    lines.erase(lines.begin());
-    isForward = readBool(lines[0]);
-    lines.erase(lines.begin());
-    assert(lines[0] == (leadingTabs + "framesPerSecond"));
-    lines.erase(lines.begin());
-    framesPerSecond = readDouble(lines[0]);
-    lines.erase(lines.begin());
+    detail::asmt::Fields fields(lines);
+    const auto count = fields.scalar<size_t>("nframe");
+    const auto current = fields.scalar<size_t>("icurrent");
+    const auto start = fields.scalar<size_t>("istart");
+    const auto end = fields.scalar<size_t>("iend");
+    const auto forward = detail::asmt::boolean(fields.read("isForward"), "isForward");
+    const auto rate = fields.scalar("framesPerSecond");
 
+    fields.consume();
+    nframe = count;
+    icurrent = current;
+    istart = start;
+    iend = end;
+    isForward = forward;
+    framesPerSecond = rate;
 }
 
 void ASMTAnimationParameters::storeOnLevel(std::ofstream& os, size_t level)

@@ -10,6 +10,7 @@
 
 #include "ASMTAssembly.h"
 #include "ASMTSpatialContainer.h"
+#include "ASMTFields.h"
 #include "ASMTRefPoint.h"
 #include "ASMTRefCurve.h"
 #include "ASMTRefSurface.h"
@@ -517,28 +518,16 @@ void ASMTSpatialContainer::setOmega3D(FColDsptr vec)
 
 void ASMTSpatialContainer::readVelocity3D(std::vector<std::string> &lines)
 {
-    readStringNoSpacesOffTopEqualOrThrow(lines, "Velocity3D");
-    std::istringstream iss(lines[0]);
-    velocity3D = FullColumn<double>::With();
-    double d;
-    while (iss >> d)
-    {
-        velocity3D->push_back(d);
-    }
-    lines.erase(lines.begin());
+    detail::asmt::Fields fields(lines);
+    velocity3D = fields.column("Velocity3D");
+    fields.consume();
 }
 
 void ASMTSpatialContainer::readOmega3D(std::vector<std::string> &lines)
 {
-    readStringNoSpacesOffTopEqualOrThrow(lines, "Omega3D");
-    std::istringstream iss(lines[0]);
-    omega3D = FullColumn<double>::With();
-    double d;
-    while (iss >> d)
-    {
-        omega3D->push_back(d);
-    }
-    lines.erase(lines.begin());
+    detail::asmt::Fields fields(lines);
+    omega3D = fields.column("Omega3D");
+    fields.consume();
 }
 
 void ASMTSpatialContainer::setVelocity3D(double a, double b, double c)
