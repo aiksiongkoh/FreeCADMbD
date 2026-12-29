@@ -1039,7 +1039,7 @@ std::shared_ptr<ASMTAssembly> ASMTAssembly::pointPendulumRevJt_YZ()
 std::shared_ptr<ASMTAssembly> ASMTAssembly::pointPendulumRevJt_ZX()
 {
     return pointPendulumRevJt(
-        {1, 0, 0,
+        {0, 1, 0,
          0, 0, 1,
          1, 0, 0},
         -9.81, 0.0, 0.0);
@@ -2197,8 +2197,73 @@ void ASMTAssembly::deleteMbD()
     }
 }
 
+namespace {
+    // Legacy circular.asmt has fixed-frame row dot-product errors up to 8.30e-6.
+    constexpr double fixedFrameTolerance = 1.0e-5;
+    // A part can restart from integrated output. The pistonAllowZRotation
+    // trajectory reaches 8.04e-5, including 1.08e-5 at its last sample.
+    constexpr double partPoseTolerance = 1.0e-4;
+
+    void checkRotation(const ASMTSpatialItem& item, const std::string& path,
+                       double tolerance = fixedFrameTolerance)
+    {
+        const auto& matrix = item.rotationMatrix;
+        const auto reject = [&](const char* reason) {
+            throw SimulationStoppingError("Invalid RotationMatrix for " + path + ": " + reason);
+        };
+        if (!matrix || matrix->size() != 3) reject("expected three rows.");
+        for (const auto& row : *matrix)
+            if (!row || row->size() != 3) reject("expected three columns.");
+
+        for (size_t i = 0; i < 3; ++i) {
+            for (size_t j = 0; j <= i; ++j) {
+                double dot = 0.0;
+                for (size_t k = 0; k < 3; ++k)
+                    dot += matrix->atij(i, k) * matrix->atij(j, k);
+                if (!std::isfinite(dot) || std::abs(dot - (i == j ? 1.0 : 0.0)) > tolerance)
+                    reject("expected finite orthonormal axes.");
+            }
+        }
+        // Orthogonality bounds the determinant magnitude but permits reflections.
+        const auto& x = *matrix->at(0);
+        const auto& y = *matrix->at(1);
+        const auto& z = *matrix->at(2);
+        const double determinant = x[0] * (y[1]*z[2] - y[2]*z[1])
+                                 + x[1] * (y[2]*z[0] - y[0]*z[2])
+                                 + x[2] * (y[0]*z[1] - y[1]*z[0]);
+        if (determinant <= 0.0) reject("expected a right-handed frame.");
+    }
+
+    void checkContainerRotations(ASMTSpatialContainer& container, double poseTolerance)
+    {
+        const auto path = container.fullName("");
+        checkRotation(container, path, poseTolerance);
+        const auto checkReferences = [&](const auto& references, const char* kind) {
+            size_t index = 0;
+            for (const auto& reference : *references) {
+                checkRotation(*reference, path + "/" + kind + " " + std::to_string(++index));
+                for (const auto& marker : *reference->markers) {
+                    if (!marker) throw SimulationStoppingError("Missing marker in " + path);
+                    checkRotation(*marker, path + "/" + marker->name);
+                }
+            }
+        };
+        checkReferences(container.refPoints, "RefPoint");
+        checkReferences(container.refCurves, "RefCurve");
+        checkReferences(container.refSurfaces, "RefSurface");
+    }
+}
+
 void ASMTAssembly::createMbD()
 {
+    checkContainerRotations(*this, fixedFrameTolerance);
+    for (const auto& part : *parts) {
+        checkContainerRotations(*part, partPoseTolerance);
+        const auto& principal = part->principalMassMarker;
+        if (!principal) throw SimulationStoppingError("Missing principal mass marker in " + part->fullName(""));
+        checkRotation(*principal, part->fullName("") + "/" + principal->name);
+    }
+
     mbdSystem->externalSystem->inputAssembly = std::static_pointer_cast<ASMTAssembly>(weak_from_this().lock());
     mbdObject = mbdSystem;
     constantGravity->createMbD();

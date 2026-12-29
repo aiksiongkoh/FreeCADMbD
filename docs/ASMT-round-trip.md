@@ -71,6 +71,21 @@ extra tokens, negative frame indices and Boolean values other than `true`
 or `false`. Symbolic motion and force expressions use their own grammar.
 See the [parsing regressions](../tests/asmt_file_test.cpp) for examples.
 
+Before building the solver model, [ASMTAssembly](../FreeCADMbD/ASMTAssembly.cpp)
+checks the current assembly, parts, principal mass markers, reference frames
+and markers. Each rotation must have positive determinant. Every entry of
+`R Rᵀ − I` must be within `1e-5` of zero for fixed frames or `1e-4` for part
+poses. These bounds accommodate legacy rounding in `circular.asmt` and
+restarts from integrated poses in `pistonAllowZRotation.asmt`. The check
+leaves accepted matrices unchanged. A file can still be opened for repair
+when a frame fails this simulation check.
+
+The three loadable CompoundPendulum files previously had a reflected
+principal frame. Reversing the first principal axis preserves the inertia
+tensor `R diag(J) Rᵀ`. The hinge markers are specified in part coordinates
+and remain unchanged. The [frame tests](../tests/position_assembly_report_test.cpp)
+check handedness, body inertia, hinge position and initial gravity torque.
+
 ## Previously saved simulation results
 
 A model may omit results entirely. If results are present, the reader

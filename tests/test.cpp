@@ -1541,11 +1541,13 @@ TEST(FreeCADMbD, pointPendulumRevJt_ZX)
 {
     auto assemblyZX = ASMTAssembly::pointPendulumRevJt_ZX();
     assemblyZX->runDYNAMIC();
+    ASSERT_TRUE(assemblyZX->simulationSucceeded()) << assemblyZX->simulationErrorMessage();
     auto pendulumZX = assemblyZX->partNamed("/Assembly1/Part1");
     auto length = pendulumZX->principalMassMarker->position3D->at(0);
     auto gravity = -assemblyZX->constantGravity->g->at(0);
-    auto theta0 = pendulumZX->bryzs->at(1) + std::numbers::pi;
-    auto omega0 = pendulumZX->omeys->at(1);
+    // The mass starts at +Z, at rest, with gravity along -X and a +Y hinge.
+    const double theta0 = std::numbers::pi / 2.0;
+    const double omega0 = 0.0;
     auto omega_n = std::sqrt(gravity / length);
     auto exactPendulum = ExactPendulum(theta0, omega0, omega_n);
     auto simParaZX = assemblyZX->simulationParameters;

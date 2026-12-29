@@ -5,6 +5,8 @@
 #include "Constant.h"
 #include "SymbolicParser.h"
 #include "ASMTPart.h"
+#include "ASMTPrincipalMassMarker.h"
+#include "ASMTRefPoint.h"
 #include "PosVelAccData.h"
 #include "AngleZConstraintIeJe.h"
 #include "AngleZIeJe.h"
@@ -21,6 +23,7 @@
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 
 namespace {
@@ -213,6 +216,84 @@ TEST(PositionAssemblyReport, SchmidtGroundRemainsFixedForAdjacentInitialPosition
     }
 }
 
+TEST(ASMTFrame, RejectsImproperAndDistortedFramesBeforeAssembly)
+{
+    const auto load = [] {
+        return ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/CompoundPendulumX.asmt");
+    };
+    const auto rejected = [](const auto& assembly, const std::string& frame, const char* reason) {
+        assembly->runScheduledWithPositionRetry(ScheduledAnalysis::Dynamic, ScalingMode::Automatic);
+        EXPECT_FALSE(assembly->simulationSucceeded());
+        EXPECT_TRUE(assembly->times->empty());
+        const auto message = assembly->simulationErrorMessage();
+        EXPECT_NE(message.find(frame), std::string::npos) << message;
+        EXPECT_NE(message.find(reason), std::string::npos) << message;
+    };
+    auto assembly = load();
+    auto part = assembly->parts->front();
+    part->principalMassMarker->setRotationMatrix(0,0,1, 0,1,0, 1,0,0);
+    rejected(assembly, part->name + "/MassMarker_2", "right-handed");
+
+    assembly = load();
+    part = assembly->parts->front();
+    part->setRotationMatrix(1,0,0, 0,-1,0, 0,0,1);
+    rejected(assembly, part->name, "right-handed");
+
+    assembly = load();
+    auto ref = assembly->refPoints->front();
+    ref->setRotationMatrix(1,0.001,0, 0,1,0, 0,0,1); // Unit determinant alone is insufficient.
+    rejected(assembly, "RefPoint", "orthonormal");
+
+    for (double scale : {0.0, 2.0, std::numeric_limits<double>::quiet_NaN()}) {
+        assembly = load();
+        const auto marker = assembly->refPoints->front()->markers->front();
+        marker->setRotationMatrix(1,0,0, 0,1,0, 0,0,scale);
+        rejected(assembly, marker->name, "orthonormal");
+    }
+}
+
+TEST(ASMTFrame, LegacyRoundingIsPreserved)
+{
+    const auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/circular.asmt");
+    const auto marker = assembly->parts->at(1)->refPoints->front()->markers->front();
+    assembly->simulationParameters->tend = assembly->simulationParameters->tstart;
+    assembly->runScheduled(ScheduledAnalysis::Dynamic, ScalingMode::Automatic);
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    EXPECT_DOUBLE_EQ(marker->rotationMatrix->atij(0, 0), 0.99999585379472);
+}
+
+TEST(ASMTFrame, IntegratedPartPoseCanStartAnotherRun)
+{
+    const auto assembly = run("pistonAllowZRotation", ScalingMode::Automatic);
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    assembly->runScheduled(ScheduledAnalysis::Dynamic, ScalingMode::Automatic, ASMTAssembly::StartState::Current);
+    EXPECT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+}
+
+TEST(ASMTFrame, CompoundPendulumPrincipalAxesPreserveBodyInertia)
+{
+    // In the original files the first and third principal directions are
+    // body Z and X. Reversing one axis must leave R diag(J) R^T unchanged.
+    constexpr double bodyMoments[] = {3.137702440204827e-05, 0.0007548947620545673, 0.0007802815301969031};
+    for (const auto name : {"CompoundPendulumX", "converted/CompoundPendulum", "converted/CompoundPendulumX"}) {
+        SCOPED_TRACE(name);
+        const auto assembly = ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/" + name + ".asmt");
+        const auto mass = assembly->parts->front()->principalMassMarker;
+        auto& axes = *mass->rotationMatrix;
+        for (size_t i = 0; i < 3; ++i) {
+            for (size_t j = 0; j < 3; ++j) {
+                double inertia = 0.0;
+                for (size_t k = 0; k < 3; ++k)
+                    inertia += axes.atij(i, k) * mass->momentOfInertias->at(k) * axes.atij(j, k);
+                EXPECT_NEAR(inertia, i == j ? bodyMoments[i] : 0.0, 1.0e-18);
+            }
+            const size_t j = (i + 1) % 3, k = (i + 2) % 3;
+            EXPECT_NEAR(axes.atij(j, 0) * axes.atij(k, 1) - axes.atij(k, 0) * axes.atij(j, 1),
+                        axes.atij(i, 2), 1.0e-15);
+        }
+    }
+}
+
 TEST(PositionAssemblyReport, ConvertedCompoundPendulumKeepsItsHingeFixed)
 {
     const auto assembly = run("converted/CompoundPendulum", ScalingMode::Automatic);
@@ -236,6 +317,11 @@ TEST(PositionAssemblyReport, ConvertedCompoundPendulumKeepsItsHingeFixed)
         EXPECT_NEAR(assembly->times->at(i), 0.0003 * (i - 1), 1.0e-13);
         const auto pose = std::dynamic_pointer_cast<PosVelAccData>(history->at(i));
         ASSERT_TRUE(pose && pose->rFfF && pose->aAFf);
+        // The hinge keeps the local Z axis fixed. The XY basis must rotate
+        // without mirroring the pendulum about its hinge.
+        auto& r = *pose->aAFf;
+        EXPECT_NEAR(r.atij(2, 2), 1.0, 1.0e-5);
+        EXPECT_NEAR(r.atij(0, 0)*r.atij(1, 1) - r.atij(1, 0)*r.atij(0, 1), 1.0, 1.0e-5);
         for (const auto& vector : {pose->vFfF, pose->omeFfF, pose->aFfF, pose->alpFfF,
                                    hinge->cFIO->at(i), hinge->cTIO->at(i)}) {
             ASSERT_TRUE(vector);
