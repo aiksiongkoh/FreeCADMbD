@@ -45,6 +45,10 @@ namespace MbD
         FMatDsptr aAddot;
         FColDsptr alpF, alpf;
         void aEulerAngles(EulerAngles<T> *eulerAngles);
+
+    private:
+        friend class detail::MotionEvaluation;
+        void calcAcceleration(bool reuse);
     };
 
     template <typename T>
@@ -58,14 +62,26 @@ namespace MbD
     template <typename T>
     inline void EulerAnglesDDot<T>::calc()
     {
+        calcAcceleration(false);
+    }
+
+    template <typename T>
+    inline void EulerAnglesDDot<T>::calcAcceleration(bool reuse)
+    {
         this->requireComponents(3);
         if (!aEulerAnglesDot || aEulerAnglesDot->size() != 3)
             throw SimulationStoppingError("Euler angle accelerations require a three-component rate dependency.");
         const auto accelerations = this->angleValues(*this);
-        aEulerAnglesDot->calc();
+        typename EulerAnglesDot<T>::Samples samples;
+        if (reuse) {
+            samples = aEulerAnglesDot->calcAndReturnSamples(true);
+        } else {
+            aEulerAnglesDot->calc();
+            samples.angles = this->angleValues(*aEulerAnglesDot->aEulerAngles);
+            samples.rates = this->angleValues(*aEulerAnglesDot);
+        }
         auto aEulerAngles = aEulerAnglesDot->aEulerAngles;
-        const auto angles = this->angleValues(*aEulerAngles);
-        const auto rates = this->angleValues(*aEulerAnglesDot);
+        const auto& [angles, rates] = samples;
         auto rotOrder = aEulerAngles->axisOrder;
         auto cA = aEulerAngles->cA;
         auto cAdot = aEulerAnglesDot->cAdot;

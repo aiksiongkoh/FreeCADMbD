@@ -52,6 +52,9 @@ namespace MbD
         FMatDsptr aA;
 
     private:
+        friend class EulerAnglesDot<T>;
+        std::array<double, 3> calcAndReturnAngles();
+
         static size_t checkedComponentCount(size_t count) {
             if (count != 3)
                 throw SimulationStoppingError("EulerAngles requires exactly three components.");
@@ -97,6 +100,12 @@ namespace MbD
     template <typename T>
     inline void EulerAngles<T>::calc()
     {
+        calcAndReturnAngles();
+    }
+
+    template <typename T>
+    inline std::array<double, 3> EulerAngles<T>::calcAndReturnAngles()
+    {
         if constexpr (std::is_same_v<T, double> || std::is_same_v<T, Symsptr>) {
             if (!axisOrder || axisOrder->size() != 3)
                 throw SimulationStoppingError("Euler rotation order requires three axes.");
@@ -115,6 +124,7 @@ namespace MbD
             }
             aA = rotations->at(0)->timesFullMatrix(rotations->at(1)->timesFullMatrix(rotations->at(2)));
             cA = rotations;
+            return angles;
         } else {
             throw SimulationStoppingError("Euler angles require double or symbolic components.");
         }

@@ -294,7 +294,7 @@ void EndFrameqt::evalprmempt() const
 void EndFrameqt::evalpAmept()
 {
     if (!eulerAnglesDotBlks) return;
-    eulerAnglesDotBlks->calc();
+    if (!detail::MotionEvaluation::tryRotationRate(*this)) eulerAnglesDotBlks->calc();
     pAmept = eulerAnglesDotBlks->aAdot;
 }
 
@@ -314,7 +314,7 @@ void EndFrameqt::evalpprmemptpt() const
 void EndFrameqt::evalppAmeptpt()
 {
     if (!eulerAnglesDDotBlks) return;
-    eulerAnglesDDotBlks->calc();
+    if (!detail::MotionEvaluation::tryRotationAcceleration(*this)) eulerAnglesDDotBlks->calc();
     ppAmeptpt = eulerAnglesDDotBlks->aAddot;
 }
 

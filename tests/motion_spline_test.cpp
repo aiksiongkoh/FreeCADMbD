@@ -212,6 +212,99 @@ TEST_F(MotionReuse, CustomExpressionIsReevaluatedEvenAfterAnException)
     EXPECT_EQ(fixed->rmem->at(1), 3.);
 }
 
+TEST_F(MotionReuse, EulerSamplesAreLocalToOneDerivativeCall)
+{
+    auto check = [&](auto& frame) {
+        prescribe(frame, model->time);
+        frame.eulerAnglesBlks->setRotOrder(2, 3, 1);
+        auto angle = Constant::With(0.);
+        auto rate = Constant::With(1.);
+        auto acceleration = Constant::With(0.);
+        frame.eulerAnglesBlks->at(2) = angle;
+        frame.eulerAnglesDotBlks->at(2) = rate;
+        frame.eulerAnglesDDotBlks->at(2) = acceleration;
+        detail::MotionEvaluation attempt;
+        for (double x : {0., 0.5, -0.25}) {
+            // The last rotation is about X. Differentiate cos(x) at a fixed clock.
+            angle->setValue(x);
+            rate->setValue(2 * x);
+            acceleration->setValue(2.);
+            ASSERT_TRUE(detail::MotionEvaluation::tryRotationRate(frame));
+            EXPECT_DOUBLE_EQ(frame.eulerAnglesDotBlks->aAdot->atij(1, 1), -std::sin(x) * 2 * x);
+            rate->setValue(1.);
+            ASSERT_TRUE(detail::MotionEvaluation::tryRotationAcceleration(frame));
+            EXPECT_DOUBLE_EQ(frame.eulerAnglesDotBlks->aAdot->atij(1, 1), -std::sin(x));
+            EXPECT_DOUBLE_EQ(frame.eulerAnglesDDotBlks->aAddot->atij(1, 1),
+                             -2 * std::sin(x) - std::cos(x));
+            frame.simUpdateAll();
+            EXPECT_DOUBLE_EQ(frame.pAmept->atij(1, 1), -std::sin(x));
+            EXPECT_DOUBLE_EQ(frame.ppAmeptpt->atij(1, 1), -2 * std::sin(x) - std::cos(x));
+            auto saved = frame.ppAmeptpt;
+            frame.simUpdateAll();
+            EXPECT_EQ(saved, frame.ppAmeptpt);
+        }
+    };
+    check(*fixed);
+    check(*mobile);
+}
+
+TEST_F(MotionReuse, StatefulEulerExpressionsRetainReadOrderAfterFailure)
+{
+    struct Stateful : Constant {
+        Stateful() : Constant(0.) {}
+        int calls = 0;
+        double getValue() override {
+            if (++calls == 1) throw std::runtime_error("interrupted");
+            return calls;
+        }
+    };
+    auto check = [&](auto& frame) {
+        prescribe(frame, model->time);
+        auto angle = std::make_shared<Stateful>();
+        frame.eulerAnglesBlks->at(2) = angle;
+        EXPECT_FALSE(detail::MotionEvaluation::tryRotationAcceleration(frame));
+        EXPECT_EQ(angle->calls, 0);
+        EXPECT_THROW(frame.evalppAmeptpt(), std::runtime_error);
+        frame.evalppAmeptpt();
+        EXPECT_EQ(angle->calls, 4);
+        EXPECT_DOUBLE_EQ(frame.ppAmeptpt->atij(0, 0), -std::cos(4.));
+        frame.evalpAmept();
+        EXPECT_EQ(angle->calls, 6);
+        EXPECT_DOUBLE_EQ(frame.pAmept->atij(0, 0), -std::sin(6.));
+    };
+    check(*fixed);
+    check(*mobile);
+}
+
+TEST_F(MotionReuse, EulerFallbackHonorsOverridesAndDependencyLinks)
+{
+    struct CustomAngles : EulerAngles<Symsptr> {
+        int calls = 0;
+        void calc() override {
+            ++calls;
+            EulerAngles<Symsptr>::calc();
+        }
+    };
+    prescribe(*fixed, model->time);
+    auto original = fixed->eulerAnglesBlks;
+    auto custom = std::make_shared<CustomAngles>();
+    custom->initialize();
+    for (auto& term : *custom) term = Constant::With(0.);
+    fixed->eulerAnglesBlks = custom;
+    fixed->eulerAnglesDotBlks->aEulerAngles = custom.get();
+    fixed->evalppAmeptpt();
+    EXPECT_EQ(custom->calls, 1);
+    fixed->eulerAnglesBlks = original;
+    EXPECT_FALSE(detail::MotionEvaluation::tryRotationRate(*fixed));
+    fixed->evalpAmept();
+    EXPECT_EQ(custom->calls, 2);
+    fixed->eulerAnglesDotBlks->aEulerAngles = original.get();
+    auto other = System::With();
+    fixed->eulerAnglesDDotBlks->at(2) = other->time;
+    EXPECT_TRUE(detail::MotionEvaluation::tryRotationRate(*fixed));
+    EXPECT_FALSE(detail::MotionEvaluation::tryRotationAcceleration(*fixed));
+}
+
 TEST_F(MotionReuse, ChangingSplineSideRecomputesVelocityAtTheSameKnot)
 {
     auto clock = model->physicalTime();
@@ -225,6 +318,10 @@ TEST_F(MotionReuse, ChangingSplineSideRecomputesVelocityAtTheSameKnot)
     drive->dispIJIBlks->at(0) = spline;
     prescribe(*fixed, spline);
     prescribe(*mobile, spline);
+    fixed->eulerAnglesBlks->at(2) = spline;
+    fixed->initializeGlobally();
+    EXPECT_FALSE(detail::MotionEvaluation::tryRotationRate(*fixed));
+    EXPECT_FALSE(detail::MotionEvaluation::tryRotationAcceleration(*fixed));
     MotionSplineEvents events(*model);
     const double knot = 2.0 / scale;
     ASSERT_EQ(events.select(0, knot), knot);
@@ -235,6 +332,7 @@ TEST_F(MotionReuse, ChangingSplineSideRecomputesVelocityAtTheSameKnot)
         mobile->simUpdateAll();
         EXPECT_EQ(fixed->prmempt->at(0), velocity);
         EXPECT_EQ(mobile->prmempt->at(0), velocity);
+        EXPECT_DOUBLE_EQ(fixed->pAmept->atij(0, 0), -std::sin(2.) * velocity);
     };
     check(scale);
     events.switchToOutgoing();

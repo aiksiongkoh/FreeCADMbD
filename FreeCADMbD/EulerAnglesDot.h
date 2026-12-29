@@ -15,6 +15,7 @@
 
 namespace MbD
 {
+    namespace detail { class MotionEvaluation; }
     template <typename T>
     class EulerAngles;
     template <typename T>
@@ -44,6 +45,14 @@ namespace MbD
         FColFMatDsptr cAdot;
         FMatDsptr aAdot;
         FColDsptr omeF, omef;
+
+    private:
+        friend class detail::MotionEvaluation;
+        friend class EulerAnglesDDot<T>;
+        struct Samples {
+            std::array<double, 3> angles, rates;
+        };
+        Samples calcAndReturnSamples(bool reuse);
     };
 
     template <typename T>
@@ -69,12 +78,23 @@ namespace MbD
     template <typename T>
     inline void EulerAnglesDot<T>::calc()
     {
+        calcAndReturnSamples(false);
+    }
+
+    template <typename T>
+    inline typename EulerAnglesDot<T>::Samples EulerAnglesDot<T>::calcAndReturnSamples(bool reuse)
+    {
         this->requireComponents(3);
         if (!aEulerAngles || aEulerAngles->size() != 3)
             throw SimulationStoppingError("Euler angle rates require a three-component angle dependency.");
         const auto rates = this->angleValues(*this);
-        aEulerAngles->calc();
-        const auto angles = this->angleValues(*aEulerAngles);
+        std::array<double, 3> angles;
+        if (reuse) {
+            angles = aEulerAngles->calcAndReturnAngles();
+        } else {
+            aEulerAngles->calc();
+            angles = this->angleValues(*aEulerAngles);
+        }
         auto rotOrder = aEulerAngles->axisOrder;
         auto cA = aEulerAngles->cA;
         cAdot = std::make_shared<FullColumn<FMatDsptr>>(3);
@@ -119,5 +139,6 @@ namespace MbD
         omeF = phiAxis->times(phidot)->plusFullColumn(theAxis->times(thedot))
                                      ->plusFullColumn(psiAxis->times(psidot));
         omef = aEulerAngles->aA->transposeTimesFullColumn(omeF);
+        return {angles, rates};
     }
 }

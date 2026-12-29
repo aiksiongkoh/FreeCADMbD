@@ -68,6 +68,34 @@ class MotionEvaluation {
     MotionEvaluation* previous = active;
     std::unordered_map<const void*, Key> completed;
 
+    template<class Block>
+    static bool reusableBlock(const std::shared_ptr<Block>& block, const SymTime& clock)
+    {
+        if (!block || typeid(*block) != typeid(Block) || block->size() != 3) return false;
+        for (const auto& term : *block)
+            if (!term || !isMotionExpression(*term, clock)) return false;
+        return true;
+    }
+
+    // Only exact built-in dependencies can bypass virtual calc() and rereads.
+    // No samples survive the current derivative call, even within one attempt.
+    template<class Frame>
+    static bool reusableRotation(Frame& frame, bool acceleration)
+    {
+        if (typeid(frame) != typeid(Frame) || !frame.markerFrame ||
+            !frame.markerFrame->getPartFrame()) return false;
+        auto system = frame.root();
+        if (!system || !system->time) return false;
+        const auto& clock = *system->time;
+        const auto& angles = frame.eulerAnglesBlks;
+        const auto& rates = frame.eulerAnglesDotBlks;
+        const auto& accelerations = frame.eulerAnglesDDotBlks;
+        return reusableBlock(angles, clock) && reusableBlock(rates, clock)
+            && rates->aEulerAngles == angles.get()
+            && (!acceleration || (reusableBlock(accelerations, clock)
+                && accelerations->aEulerAnglesDot == rates.get()));
+    }
+
     template<class Frame>
     static void evaluate(Frame& frame)
     {
@@ -92,6 +120,22 @@ public:
     static void invalidate()
     {
         if (active) active->completed.clear();
+    }
+
+    template<class Frame>
+    static bool tryRotationRate(Frame& frame)
+    {
+        if (!reusableRotation(frame, false)) return false;
+        frame.eulerAnglesDotBlks->calcAndReturnSamples(true);
+        return true;
+    }
+
+    template<class Frame>
+    static bool tryRotationAcceleration(Frame& frame)
+    {
+        if (!reusableRotation(frame, true)) return false;
+        frame.eulerAnglesDDotBlks->calcAcceleration(true);
+        return true;
     }
 
     template<class Frame>
