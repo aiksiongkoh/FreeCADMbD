@@ -290,7 +290,7 @@ std::enable_shared_from_this<MbDMath>
    |  |  |     `- MbD::GESpMat (matrixA, markowitzPivotRowCount, markowitzPivotColCount, rowPositionsOfNonZerosInPivotColumn)
    |  |  |        |- MbD::GESpMatFullPv (positionsOfOriginalCols, rowPositionsOfNonZerosInColumns)
    |  |  |        |  `- MbD::GESpMatFullPvPosIC (system, pivotRowLimits, pivotRowLimit)
-   |  |  |        `- MbD::GESpMatParPv
+   |  |  |        `- MbD::GESpMatParPv (rhsExponents)
    |  |  |           |- MbD::GESpMatParPvMarko
    |  |  |           |  `- MbD::GESpMatParPvMarkoFast
    |  |  |           `- MbD::GESpMatParPvPrecise

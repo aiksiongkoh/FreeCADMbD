@@ -6,10 +6,13 @@
  *   See LICENSE file for details about copyright.                         *
  ***************************************************************************/
  
-#include <cassert>
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <limits>
 
 #include "GESpMatParPvMarko.h"
-#include "SingularMatrixError.h"
+#include "SimulationStoppingError.h"
 
 using namespace MbD;
 
@@ -22,64 +25,64 @@ std::shared_ptr<GESpMatParPvMarko> GESpMatParPvMarko::With()
 
 void GESpMatParPvMarko::doPivoting(size_t p)
 {
-    //"Search from bottom to top."
-    //"Check for singular pivot."
-    //"Do scaling. Do partial pivoting."
-    //"criterion := mag / (2.0d raisedTo: rowiCount)."
-    //| lookForFirstNonZeroInPivotCol i rowi aip criterionMax rowPivoti criterion max |
-    int i;    //Use int because of decrement
-    size_t rowPivoti;
-    double aip, mag, max, criterion, criterionMax;
-    rowPositionsOfNonZerosInPivotColumn->clear();
-    auto lookForFirstNonZeroInPivotCol = true;
-    i = (int)m - 1;
-    while (lookForFirstNonZeroInPivotCol) {
-        const auto& spRowi = matrixA->at(i);
-        if (const auto it = spRowi->find(p); it == spRowi->end()) {
-            if (i <= (int)p) throwSingularMatrixError("GESpMatParPvMarko::doPivoting"); //Use int because i can be negative
-        }
-        else {
-            markowitzPivotColCount = 0;
-            aip = it->second;
-            mag = aip * rowScalings->at(i);
-            if (mag < 0) mag = -mag;
-            max = mag;
-            criterionMax = mag / std::pow(2.0, spRowi->size());
-            rowPivoti = (size_t)i;
-            lookForFirstNonZeroInPivotCol = false;
-        }
-        i--;
+    selectPivot(p, pivotThreshold, rowScalings.get());
+}
+
+void GESpMatParPvMarko::selectPivot(size_t p, double threshold, FullColumn<double>* scales)
+{
+    auto& rows = *rowPositionsOfNonZerosInPivotColumn;
+    rows.clear();
+    const auto magnitude = [scales](size_t i, double value) {
+        return std::abs(scales ? value * scales->at(i) : value);
+    };
+
+    // Include stored zeros in the elimination list, even though they cannot pivot.
+    double largest = 0.0;
+    for (size_t i = m; i-- > p;) {
+        const auto& row = *matrixA->at(i);
+        const auto it = row.find(p);
+        if (it == row.end()) continue;
+        const double mag = magnitude(i, it->second);
+        if (!std::isfinite(mag))
+            throw SimulationStoppingError("Nonfinite scaled Markowitz pivot candidate.");
+        largest = std::max(largest, mag);
+        rows.push_back(i);
     }
-    while (i >= (int)p) { //Use int because i can be negative
-        const auto& spRowi = matrixA->at(i);
-        if (const auto it = spRowi->find(p); it == spRowi->end()) {
-            aip = std::numeric_limits<double>::min();
+    if (largest == 0.0 || largest < singularPivotTolerance)
+        throwSingularMatrixError(scales ? "GESpMatParPvMarko::doPivoting" : "GESpMatParPvMarkoFast::doPivoting");
+
+    // Apply both bounds before preferring sparse rows. Compare mag / 2^size
+    // as exponent and significand so wide rows cannot underflow to tied zeros.
+    const double cutoff = std::max(singularPivotTolerance, threshold * largest);
+    size_t best = 0;
+    std::int64_t bestExponent = std::numeric_limits<std::int64_t>::min();
+    double bestFraction = 0.0;
+    for (size_t k = 0; k < rows.size(); ++k) {
+        const auto i = rows[k];
+        const auto& row = *matrixA->at(i);
+        const double mag = magnitude(i, row.at(p));
+        if (mag < cutoff || mag == 0.0) continue;
+        int exponent;
+        const double fraction = std::frexp(mag, &exponent);
+        const auto scoreExponent = exponent - static_cast<std::int64_t>(row.size());
+        if (scoreExponent > bestExponent || (scoreExponent == bestExponent && fraction > bestFraction)) {
+            best = k;
+            bestExponent = scoreExponent;
+            bestFraction = fraction;
         }
-        else {
-            aip = it->second;
-            markowitzPivotColCount++;
-            mag = aip * rowScalings->at(i);
-            if (mag < 0) mag = -mag;
-            criterion = mag / std::pow(2.0, spRowi->size());
-            if (criterion > criterionMax) {
-                max = mag;
-                criterionMax = criterion;
-                rowPositionsOfNonZerosInPivotColumn->push_back(rowPivoti);
-                rowPivoti = (size_t)i;
-            }
-            else {
-                rowPositionsOfNonZerosInPivotColumn->push_back(i);
-            }
-        }
-        i--;
     }
-    if (p != rowPivoti) {
-        matrixA->swapElems(p, rowPivoti);
-        rightHandSideB->swapElems(p, rowPivoti);
-        rowScalings->swapElems(p, rowPivoti);
-        if (aip != std::numeric_limits<double>::min()) rowPositionsOfNonZerosInPivotColumn->at(markowitzPivotColCount - 1) = rowPivoti;
+
+    // If p occurs it is last. Replace it by the displaced row and remove
+    // the pivot in one operation, including when the pivot was already p.
+    const auto pivot = rows[best];
+    if (pivot != p) {
+        matrixA->swapElems(p, pivot);
+        swapRightHandSide(p, pivot);
+        if (scales) scales->swapElems(p, pivot);
     }
-    if (max < singularPivotTolerance) throwSingularMatrixError("GESpMatParPvMarko::doPivoting");
+    rows[best] = rows.back() == p ? pivot : rows.back();
+    rows.pop_back();
+    markowitzPivotColCount = rows.size();
 }
 
 void GESpMatParPvMarko::preSolvewithsaveOriginal(SpMatDsptr spMat, FColDsptr fullCol, bool saveOriginal)
@@ -92,18 +95,17 @@ void GESpMatParPvMarko::preSolvewithsaveOriginal(SpMatDsptr spMat, FColDsptr ful
         rowScalings = std::make_shared<FullColumn<double>>(m);
         rowPositionsOfNonZerosInPivotColumn = std::make_shared<std::vector<size_t>>();
     }
-    if (saveOriginal) {
-        rightHandSideB = fullCol->copy();
-    }
-    else {
-        rightHandSideB = fullCol;
-    }
+    prepareRightHandSide(fullCol, saveOriginal);
     for (size_t i = 0; i < m; i++)
     {
         auto spRowi = spMat->at(i);
         double maxRowMagnitude = spRowi->maxMagnitude();
         if (maxRowMagnitude == 0) {
             throwSingularMatrixError("GESpMatParPvMarko::preSolvewithsaveOriginal");
+        }
+        if (normalizeExtremeRow(i, spRowi, maxRowMagnitude)) {
+            rowScalings->atiput(i, 1.0);
+            continue;
         }
         rowScalings->atiput(i, 1.0 / maxRowMagnitude);
         matrixA->atiput(i, spRowi->conditionedWithTol(singularPivotTolerance * maxRowMagnitude));

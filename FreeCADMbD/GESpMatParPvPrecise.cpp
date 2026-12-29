@@ -51,10 +51,7 @@ void GESpMatParPvPrecise::doPivoting(size_t p)
     }
     while (i >= (int)p) { //Use int because i can be negative
         const auto& spRowi = matrixA->at(i);
-        if (const auto it = spRowi->find(p); it == spRowi->end()) {
-            aip = std::numeric_limits<double>::min();
-        }
-        else {
+        if (const auto it = spRowi->find(p); it != spRowi->end()) {
             aip = it->second;
             markowitzPivotColCount++;
             mag = aip * rowScalings->at(i);
@@ -72,10 +69,12 @@ void GESpMatParPvPrecise::doPivoting(size_t p)
     }
     if (p != rowPivoti) {
         matrixA->swapElems(p, rowPivoti);
-        rightHandSideB->swapElems(p, rowPivoti);
+        swapRightHandSide(p, rowPivoti);
         rowScalings->swapElems(p, rowPivoti);
         rowOrder->swapElems(p, rowPivoti);
-        if (aip != std::numeric_limits<double>::min()) rowPositionsOfNonZerosInPivotColumn->at(markowitzPivotColCount - 1) = rowPivoti;
+        // The descending scan visits row p last. Follow it if it needs elimination.
+        auto& rows = *rowPositionsOfNonZerosInPivotColumn;
+        if (!rows.empty() && rows.back() == p) rows.back() = rowPivoti;
     }
     pivotValues->at(p) = max;
     if (max < singularPivotTolerance) throwSingularMatrixError("GESpMatParPvPrecise::doPivoting");
@@ -94,19 +93,19 @@ void GESpMatParPvPrecise::preSolvewithsaveOriginal(SpMatDsptr spMat, FColDsptr f
         rowOrder = std::make_shared<FullColumn<size_t>>(m);
         rowPositionsOfNonZerosInPivotColumn = std::make_shared<std::vector<size_t>>();
     }
-    if (saveOriginal) {
-        rightHandSideB = fullCol->copy();
-    }
-    else {
-        rightHandSideB = fullCol;
-    }
+    prepareRightHandSide(fullCol, saveOriginal);
     for (size_t i = 0; i < m; i++)
     {
         auto spRowi = spMat->at(i);
         double maxRowMagnitude = spRowi->maxMagnitude();
         if (maxRowMagnitude == 0) throwSingularMatrixError("GESpMatParPvPrecise::preSolvewithsaveOriginal");
-        rowScalings->at(i) = 1.0 / maxRowMagnitude;
-        matrixA->at(i) = spRowi->conditionedWithTol(singularPivotTolerance * maxRowMagnitude);
+        if (normalizeExtremeRow(i, spRowi, maxRowMagnitude)) {
+            rowScalings->at(i) = 1.0;
+        }
+        else {
+            rowScalings->at(i) = 1.0 / maxRowMagnitude;
+            matrixA->at(i) = spRowi->conditionedWithTol(singularPivotTolerance * maxRowMagnitude);
+        }
         rowOrder->at(i) = i;
     }
 }

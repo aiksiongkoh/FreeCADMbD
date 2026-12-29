@@ -9,6 +9,7 @@
 #pragma once
 
 #include "GESpMat.h"
+#include <vector>
 
 namespace MbD {
     class GESpMatParPv : public GESpMat
@@ -21,6 +22,15 @@ namespace MbD {
         void backSubstituteIntoDU() override;
         void postSolve() override;
 
+    protected:
+        void prepareRightHandSide(const FColDsptr& column, bool saveOriginal);
+        void swapRightHandSide(size_t i, size_t j);
+        bool normalizeExtremeRow(size_t i, const SpRowDsptr& row, double maximum);
+
+    private:
+        // Empty for ordinary solves. Otherwise B[i] represents B[i] * 2^exponent[i].
+        std::vector<int> rhsExponents;
+        void backSubstituteScaled();
     };
 }
 

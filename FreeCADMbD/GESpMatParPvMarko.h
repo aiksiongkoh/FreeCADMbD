@@ -20,6 +20,9 @@ namespace MbD {
         void doPivoting(size_t p) override;
         void preSolvewithsaveOriginal(SpMatDsptr spMat, FColDsptr fullCol, bool saveOriginal) override;
 
+    protected:
+        static constexpr double pivotThreshold = 0.1;
+        void selectPivot(size_t p, double threshold, FullColumn<double>* scales);
     };
 }
 

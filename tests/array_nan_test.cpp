@@ -270,6 +270,235 @@ TEST(SparseElimination, MarkowitzAndPreciseRetainDistinctPivotOrders)
     checkPivotOrder(GESpMatParPvPrecise::With(), matrix, rhs, {1, 0, 2, 3});
 }
 
+TEST(SparseElimination, PartialPivotSolversScaleExtremeFiniteRowsWithoutOverflow)
+{
+    const std::shared_ptr<GESpMatParPv> solvers[] = {
+        GESpMatParPvMarko::With(), GESpMatParPvMarkoFast::With(), GESpMatParPvPrecise::With()
+    };
+    for (const auto& solver : solvers) {
+        SCOPED_TRACE(typeid(*solver).name());
+        constexpr double smallestNormal = std::numeric_limits<double>::min();
+        for (double scale : {1e-310, smallestNormal, 1.0 / smallestNormal, 1e308,
+                             std::numeric_limits<double>::max()}) {
+            SCOPED_TRACE(scale);
+            auto a = std::make_shared<SparseMatrix<double>>(2, 2);
+            a->atijput(0, 0, scale); a->atijput(0, 1, scale);
+            a->atijput(1, 0, scale); a->atijput(1, 1, -scale);
+            for (bool save : {true, false}) {
+                auto b = std::make_shared<FullColumn<double>>(ListD{scale, 0.0});
+                auto x = solver->solvewithsaveOriginal(a, b, save);
+                EXPECT_EQ(x->at(0), 0.5);
+                EXPECT_EQ(x->at(1), 0.5);
+                EXPECT_EQ(a->at(1)->at(1), -scale);
+                if (save) EXPECT_EQ(b->at(0), scale);
+            }
+        }
+    }
+}
+
+TEST(SparseElimination, MixedRowScalesPreserveBothEquations)
+{
+    const std::shared_ptr<GESpMatParPv> solvers[] = {
+        GESpMatParPvMarko::With(), GESpMatParPvMarkoFast::With(), GESpMatParPvPrecise::With()
+    };
+    for (const auto& solver : solvers) {
+        SCOPED_TRACE(typeid(*solver).name());
+        for (bool save : {true, false}) {
+            for (double first : {1e-200, 1e200}) {
+                SCOPED_TRACE(first);
+                const double second = first < 1 ? 1e200 : 1e-200;
+                // x + y = 1, x - y = 0, with independently scaled equations.
+                auto a = std::make_shared<SparseMatrix<double>>(2, 2);
+                a->atijput(0, 0, first); a->atijput(0, 1, first);
+                a->atijput(1, 0, second); a->atijput(1, 1, -second);
+                auto b = std::make_shared<FullColumn<double>>(ListD{first, 0.0});
+                auto x = solver->solvewithsaveOriginal(a, b, save);
+                EXPECT_EQ(x->at(0), 0.5);
+                EXPECT_EQ(x->at(1), 0.5);
+                EXPECT_EQ(a->at(0)->at(0), first);
+                EXPECT_EQ(a->at(1)->at(1), -second);
+                if (save) EXPECT_EQ(b->at(0), first);
+            }
+        }
+    }
+}
+
+TEST(SparseElimination, LargeRightHandSidesRetainIndependentTinySolutions)
+{
+    const std::shared_ptr<GESpMatParPv> solvers[] = {
+        GESpMatParPvMarko::With(), GESpMatParPvMarkoFast::With(), GESpMatParPvPrecise::With()
+    };
+    const double tiny = std::numeric_limits<double>::denorm_min();
+    for (const auto& solver : solvers) {
+        SCOPED_TRACE(typeid(*solver).name());
+        for (bool save : {true, false}) {
+            // The second pivot requires an intermediate right-hand side of 2e308.
+            auto a = std::make_shared<SparseMatrix<double>>(3, 3);
+            a->atijput(0, 0, 1); a->atijput(0, 1, 1);
+            a->atijput(1, 0, 1); a->atijput(1, 1, -1);
+            a->atijput(2, 2, 1);
+            auto b = std::make_shared<FullColumn<double>>(ListD{1e308, -1e308, tiny});
+            auto x = solver->solvewithsaveOriginal(a, b, save);
+            EXPECT_EQ(x->at(0), 0.0);
+            EXPECT_EQ(x->at(1), 1e308);
+            EXPECT_EQ(x->at(2), tiny);
+            if (save) {
+                EXPECT_EQ(b->at(0), 1e308);
+                EXPECT_EQ(b->at(1), -1e308);
+                EXPECT_EQ(b->at(2), tiny);
+            }
+
+            // A normalized first equation has RHS 2e308, with two finite unknowns.
+            a->atijput(0, 0, 0.5); a->atijput(0, 1, 0.5);
+            b = std::make_shared<FullColumn<double>>(ListD{1e308, 0.0, 1.0});
+            x = solver->solvewithsaveOriginal(a, b, save);
+            EXPECT_EQ(x->at(0), 1e308);
+            EXPECT_EQ(x->at(1), 1e308);
+            EXPECT_EQ(x->at(2), 1.0);
+
+            // Back substitution computes 1e308 - 2 * 1e308.
+            a->atijput(0, 0, 1); a->atijput(0, 1, 2);
+            a->at(1)->erase(0); a->atijput(1, 1, 1);
+            b = std::make_shared<FullColumn<double>>(ListD{1e308, 1e308, 1.0});
+            x = solver->solvewithsaveOriginal(a, b, save);
+            EXPECT_EQ(x->at(0), -1e308);
+            EXPECT_EQ(x->at(1), 1e308);
+
+            // Sum cancelling terms before subtracting so the unit RHS survives.
+            a->atijput(0, 1, 1); a->atijput(0, 2, 1);
+            b = std::make_shared<FullColumn<double>>(ListD{1.0, 1e308, -1e308});
+            x = solver->solvewithsaveOriginal(a, b, save);
+            EXPECT_EQ(x->at(0), 1.0);
+            EXPECT_EQ(x->at(1), 1e308);
+            EXPECT_EQ(x->at(2), -1e308);
+        }
+    }
+}
+
+TEST(SparseElimination, RejectsUnrepresentableSolutionsAndRecovers)
+{
+    const std::shared_ptr<GESpMatParPv> solvers[] = {
+        GESpMatParPvMarko::With(), GESpMatParPvMarkoFast::With(), GESpMatParPvPrecise::With()
+    };
+    for (const auto& solver : solvers) {
+        SCOPED_TRACE(typeid(*solver).name());
+        auto a = std::make_shared<SparseMatrix<double>>(1, 1);
+        a->atijput(0, 0, 0.5);
+        auto b = std::make_shared<FullColumn<double>>(ListD{1e308});
+        EXPECT_THROW(solver->solvewithsaveOriginal(a, b, true), SimulationStoppingError);
+        EXPECT_EQ(b->at(0), 1e308);
+        b->at(0) = infinity;
+        EXPECT_THROW(solver->solvewithsaveOriginal(a, b, true), SimulationStoppingError);
+        b->at(0) = 3;
+        auto x = solver->solvewithsaveOriginal(a, b, true);
+        EXPECT_EQ(x->at(0), 6);
+    }
+}
+
+TEST(SparseElimination, PrecisePreservesOrdinaryScalingAcrossExtremeSolves)
+{
+    auto solver = GESpMatParPvPrecise::With();
+    for (bool save : {true, false}) {
+        for (double scale : {0x1p1023, 8.0, 0x1p-1030, 8.0}) {
+            SCOPED_TRACE(scale);
+            auto a = std::make_shared<SparseMatrix<double>>(2, 2);
+            a->atijput(0, 0, scale / 2); a->atijput(0, 1, scale);
+            a->atijput(1, 0, 4); a->atijput(1, 1, -2);
+            auto b = std::make_shared<FullColumn<double>>(ListD{scale, 3.0});
+            auto x = solver->solvewithsaveOriginal(a, b, save);
+            EXPECT_EQ(x->at(0), 1.0);
+            EXPECT_EQ(x->at(1), 0.5);
+            EXPECT_EQ(solver->rowOrder->at(0), 1u);
+            EXPECT_EQ(solver->rowOrder->at(1), 0u);
+            EXPECT_EQ(solver->pivotValues->at(0), 1.0);
+            EXPECT_EQ(solver->pivotValues->at(1), 1.25);
+            EXPECT_EQ(solver->rowScalings->at(0), 0.25);
+            EXPECT_EQ(solver->rowScalings->at(1), scale == 8.0 ? 0.125 : 1.0);
+            EXPECT_EQ(solver->matrixA->at(1)->at(1), scale == 8.0 ? 10.0 : 1.25);
+            if (save) EXPECT_EQ(b->at(0), scale);
+        }
+    }
+}
+
+TEST(SparseElimination, MarkowitzUsesInclusiveScaledThresholdAndKeepsRejectedRowsForElimination)
+{
+    const std::shared_ptr<GESpMatParPvMarko> solvers[] = {
+        GESpMatParPvMarko::With(), GESpMatParPvMarkoFast::With()
+    };
+    for (const auto& solver : solvers) {
+        SCOPED_TRACE(typeid(*solver).name());
+        for (double ratio : {0.099, 0.1}) {
+            auto a = std::make_shared<SparseMatrix<double>>(6, 6);
+            // The first row has the larger raw pivot but the smaller scaled
+            // magnitude. Its two entries beat six only when it qualifies.
+            a->atijput(0, 0, -16 * ratio);
+            a->atijput(0, 1, 16);
+            for (size_t j = 0; j < 6; ++j) a->atijput(1, j, 1);
+            for (size_t j = 2; j < 6; ++j) a->atijput(j, j, 1);
+            auto b = std::make_shared<FullColumn<double>>(6, 1.0);
+            solver->preSolvewithsaveOriginal(a, b, true);
+            const auto expected = solver->matrixA->at(ratio < 0.1 ? 1 : 0);
+            solver->doPivoting(0);
+            EXPECT_EQ(solver->matrixA->at(0), expected);
+            ASSERT_EQ(solver->markowitzPivotColCount, 1u);
+            EXPECT_EQ(solver->rowPositionsOfNonZerosInPivotColumn->at(0), 1u);
+            solver->forwardEliminateWithPivot(0);
+            EXPECT_EQ(solver->matrixA->at(1)->count(0), 0u);
+        }
+    }
+}
+
+TEST(SparseElimination, MarkowitzRejectsTinyFillPivotEvenWhenTheAlternativeIsDense)
+{
+    const std::shared_ptr<GESpMatParPvMarko> solvers[] = {
+        GESpMatParPvMarko::With(), GESpMatParPvMarkoFast::With()
+    };
+    for (const auto& solver : solvers) {
+        SCOPED_TRACE(typeid(*solver).name());
+        for (double delta : {0x1p-52, 5 * 0x1p-52}) {
+            auto a = std::make_shared<SparseMatrix<double>>(60, 60);
+            a->atijput(0, 0, 1); a->atijput(0, 1, 1);
+            a->atijput(1, 0, 1); a->atijput(1, 1, 1 + delta); a->atijput(1, 2, 1);
+            for (size_t j = 1; j < 60; ++j) a->atijput(2, j, 1);
+            for (size_t j = 3; j < 60; ++j) a->atijput(j, j, 1);
+            // The trailing identity forces x[3..] = 0. Subtract equation 3
+            // from equation 2 and substitute x[0] = 2 - x[1].
+            const double y = (2.0 - (3.3 - 2.3)) / (1.0 - delta);
+            for (bool save : {false, true}) {
+                auto b = std::make_shared<FullColumn<double>>(60, 0.0);
+                b->at(0) = 2; b->at(1) = 3.3; b->at(2) = 2.3;
+                const auto x = solver->solvewithsaveOriginal(a, b, save);
+                constexpr double tol = 32 * std::numeric_limits<double>::epsilon();
+                EXPECT_NEAR(x->at(0), 2 - y, tol);
+                EXPECT_NEAR(x->at(1), y, tol);
+                EXPECT_NEAR(x->at(2), 2.3 - y, tol);
+                for (size_t j = 3; j < 60; ++j) EXPECT_EQ(x->at(j), 0.0);
+                EXPECT_NEAR(x->at(1) + x->at(2), 2.3, tol);
+            }
+        }
+    }
+}
+
+TEST(SparseElimination, MarkowitzComparesWideRowsWithoutUnderflow)
+{
+    const std::shared_ptr<GESpMatParPvMarko> solvers[] = {
+        GESpMatParPvMarko::With(), GESpMatParPvMarkoFast::With()
+    };
+    // Only the first pivot is needed. Both scores underflow as doubles.
+    auto a = std::make_shared<SparseMatrix<double>>(2, 1100);
+    for (size_t j = 0; j < 1100; ++j) {
+        if (j < 1099) a->atijput(0, j, 1);
+        a->atijput(1, j, 1);
+    }
+    for (const auto& solver : solvers) {
+        auto b = std::make_shared<FullColumn<double>>(2, 1.0);
+        solver->preSolvewithsaveOriginal(a, b, true);
+        const auto shorter = solver->matrixA->at(0);
+        solver->doPivoting(0);
+        EXPECT_EQ(solver->matrixA->at(0), shorter);
+    }
+}
+
 TEST(SparseElimination, OrderedUpdatesPreserveGapsAndExplicitZeros)
 {
     using Entries = std::map<size_t, double>;
