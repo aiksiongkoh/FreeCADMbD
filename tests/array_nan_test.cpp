@@ -3,6 +3,7 @@
 #include "GESpMatParPvMarko.h"
 #include "GESpMatParPvMarkoFast.h"
 #include "GESpMatParPvPrecise.h"
+#include "SingularMatrixError.h"
 
 #include <array>
 #include <limits>
@@ -268,6 +269,62 @@ TEST(SparseElimination, MarkowitzAndPreciseRetainDistinctPivotOrders)
     checkPivotOrder(GESpMatParPvMarko::With(), matrix, rhs, {3, 0, 2, 1});
     checkPivotOrder(GESpMatParPvMarkoFast::With(), matrix, rhs, {3, 0, 2, 1});
     checkPivotOrder(GESpMatParPvPrecise::With(), matrix, rhs, {1, 0, 2, 3});
+}
+
+TEST(SparseElimination, SmallCoefficientsCanMakeUnitContributions)
+{
+    const std::shared_ptr<GESpMatParPv> solvers[] = {
+        GESpMatParPvMarko::With(), GESpMatParPvMarkoFast::With(), GESpMatParPvPrecise::With()
+    };
+    for (const auto& solver : solvers) {
+        SCOPED_TRACE(typeid(*solver).name());
+        for (double scale : {1.0, 0x1p-600, 0x1p600}) {
+            SCOPED_TRACE(scale);
+            for (double c : {0x1p-50, 0x1p-51, -0x1p-52}) {
+                SCOPED_TRACE(c);
+                for (bool lower : {false, true}) {
+                    // x + c*y = 0 and y = 1/c. Reverse the variable and
+                    // equation order to exercise elimination as well as substitution.
+                    const size_t x = lower ? 1 : 0, y = 1 - x;
+                    auto a = std::make_shared<SparseMatrix<double>>(2, 2);
+                    a->atijput(x, x, scale); a->atijput(x, y, scale * c);
+                    a->atijput(y, y, 1);
+                    for (bool save : {false, true}) {
+                        auto b = std::make_shared<FullColumn<double>>(2, 0.0);
+                        b->at(y) = 1 / c;
+                        auto answer = solver->solvewithsaveOriginal(a, b, save);
+                        EXPECT_EQ(answer->at(x), -1);
+                        EXPECT_EQ(answer->at(y), 1 / c);
+                        EXPECT_EQ(answer->at(x) + c * answer->at(y), 0);
+                        EXPECT_EQ(a->at(x)->at(y), scale * c);
+                        if (save) {
+                            EXPECT_EQ(b->at(x), 0);
+                            EXPECT_EQ(b->at(y), 1 / c);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST(SparseElimination, RetainingSmallEntriesDoesNotRelaxPivotAcceptance)
+{
+    const std::shared_ptr<GESpMatParPv> solvers[] = {
+        GESpMatParPvMarko::With(), GESpMatParPvMarkoFast::With(), GESpMatParPvPrecise::With()
+    };
+    for (const auto& solver : solvers) {
+        SCOPED_TRACE(typeid(*solver).name());
+        auto a = std::make_shared<SparseMatrix<double>>(2, 2);
+        a->atijput(0, 0, std::numeric_limits<double>::denorm_min());
+        a->atijput(0, 1, 1);
+        a->atijput(1, 0, -0.0); a->atijput(1, 1, 1);
+        auto b = std::make_shared<FullColumn<double>>(2, 1.0);
+        solver->preSolvewithsaveOriginal(a, b, true);
+        EXPECT_EQ(solver->matrixA->at(0)->at(0), std::numeric_limits<double>::denorm_min());
+        EXPECT_EQ(solver->matrixA->at(1)->count(0), 0u);
+        EXPECT_THROW(solver->doPivoting(0), SingularMatrixError);
+    }
 }
 
 TEST(SparseElimination, PartialPivotSolversScaleExtremeFiniteRowsWithoutOverflow)

@@ -93,7 +93,7 @@ bool GESpMatParPv::normalizeExtremeRow(size_t i, const SpRowDsptr& row, double m
 
     auto normalized = row->clonesptr();
     for (auto& entry : *normalized) entry.second /= maximum;
-    matrixA->at(i) = normalized->conditionedWithTol(singularPivotTolerance);
+    matrixA->at(i) = normalized->conditionedWithTol(smallestCoefficient);
     return true;
 }
 

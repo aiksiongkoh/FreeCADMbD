@@ -9,6 +9,7 @@
 #pragma once
 
 #include "GESpMat.h"
+#include <limits>
 #include <vector>
 
 namespace MbD {
@@ -23,6 +24,10 @@ namespace MbD {
         void postSolve() override;
 
     protected:
+        // SparseRow keeps magnitudes >= the cutoff. Exclude only exact zeros:
+        // even a poor pivot can multiply a large unknown in another equation.
+        static constexpr double smallestCoefficient = std::numeric_limits<double>::denorm_min();
+
         void prepareRightHandSide(const FColDsptr& column, bool saveOriginal);
         void swapRightHandSide(size_t i, size_t j);
         bool normalizeExtremeRow(size_t i, const SpRowDsptr& row, double maximum);

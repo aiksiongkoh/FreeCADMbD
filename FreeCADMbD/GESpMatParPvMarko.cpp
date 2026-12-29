@@ -108,6 +108,6 @@ void GESpMatParPvMarko::preSolvewithsaveOriginal(SpMatDsptr spMat, FColDsptr ful
             continue;
         }
         rowScalings->atiput(i, 1.0 / maxRowMagnitude);
-        matrixA->atiput(i, spRowi->conditionedWithTol(singularPivotTolerance * maxRowMagnitude));
+        matrixA->atiput(i, spRowi->conditionedWithTol(smallestCoefficient));
     }
 }

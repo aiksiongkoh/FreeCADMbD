@@ -26,6 +26,21 @@ outside the same range, activate separate binary exponents for the
 right-hand side through elimination and back substitution. The solver
 retains double precision and rejects nonfinite solutions.
 
+## Coefficient retention
+
+Precise, Marko and MarkoFast keep all nonzero coefficients representable
+after row scaling. The sparse row copy uses an inclusive magnitude cutoff,
+so the smallest positive subnormal double excludes both signs of zero.
+The singular pivot tolerance still controls pivot acceptance. Scaling can
+still round a coefficient below the representable range to zero.
+
+For example, let x + c y = 0 and y = 1/c. At c = 2^-52, dropping c
+changes x from -1 to 0 and leaves a residual of 1 in the original first
+equation. Both orderings of these equations and unknowns are covered by
+the [sparse regression tests](../tests/array_nan_test.cpp). Additional
+entries can change row lengths, pivot choices and adaptive step sequences.
+The original threshold measurements below predate this change.
+
 ## Known solutions
 
 Build the optional benchmark in a configured Release build tree.
@@ -96,3 +111,32 @@ damping 10 N s/m, initial y = 0.72970303805188985 m and initial speed
 from equilibrium solves m z'' + 10 z' + 100 z = 0. The other five models
 provide workload and completion checks. This experiment does not establish
 a universal threshold or an accuracy bound for arbitrary mechanisms.
+
+## Effect of retaining small coefficients
+
+The [paired measurements](sparse-coefficients.csv) repeat the six-model
+experiment above on Windows x64 MSVC Release. Both builds use threshold
+0.1. The baseline is `ffe6a68`. The run order alternated by model and
+round. Counts come from a separate instrumented pass.
+
+| Row preparation | Solves | Fill | Median (s) | Range (s) | Max spring position error (m) |
+|---|---:|---:|---:|---:|---:|
+| Before | 2,965 | 224,062 | 1.165 | 1.124–1.244 | 6.168e-6 |
+| After | 2,966 | 252,836 | 1.194 | 1.164–1.245 | 6.168e-6 |
+
+Fill increased 12.8%. The measured median increased 2.4% with overlapping
+timing ranges. All 1,920 ordinary-scale comparisons (320 matrices, three
+solvers, both input preservation settings) matched byte for byte.
+
+Separately, automatic scaling on the 232-model ASMT inventory preserved
+all scheduled output times, 218 completed trajectories, 10 initialization
+cases and four existing stops. Exported data matched byte for byte for 59
+models and differed for 173. The largest position component difference
+was 19.74 micrometres in McPherson. The largest force component difference
+was 5.185 N in Coast Harbor 2.
+
+With the original error tolerances and smaller maximum time steps, the
+McPherson position difference fell to 7.77e-10 m at 0.0005 s. The Coast
+Harbor 2 force difference varied nonmonotonically with step size and
+fell to 1.27e-4 N at 0.00005 s. These are differences between builds.
+Neither trajectory supplies an independent exact solution.

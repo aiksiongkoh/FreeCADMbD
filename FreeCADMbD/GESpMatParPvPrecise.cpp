@@ -104,7 +104,7 @@ void GESpMatParPvPrecise::preSolvewithsaveOriginal(SpMatDsptr spMat, FColDsptr f
         }
         else {
             rowScalings->at(i) = 1.0 / maxRowMagnitude;
-            matrixA->at(i) = spRowi->conditionedWithTol(singularPivotTolerance * maxRowMagnitude);
+            matrixA->at(i) = spRowi->conditionedWithTol(smallestCoefficient);
         }
         rowOrder->at(i) = i;
     }

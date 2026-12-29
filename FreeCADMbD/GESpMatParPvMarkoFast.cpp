@@ -37,7 +37,7 @@ void GESpMatParPvMarkoFast::preSolvewithsaveOriginal(SpMatDsptr spMat, FColDsptr
         if (maxRowMagnitude == 0) throwSingularMatrixError("GESpMatParPvMarkoFast::preSolvewithsaveOriginal");
         if (normalizeExtremeRow(i, spRowi, maxRowMagnitude)) continue;
         auto scaling = 1.0 / maxRowMagnitude;
-        matrixA->at(i) = spRowi->timesconditionedWithTol(scaling, singularPivotTolerance);
+        matrixA->at(i) = spRowi->timesconditionedWithTol(scaling, smallestCoefficient);
         rightHandSideB->atitimes(i, scaling);
     }
 }
