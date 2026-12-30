@@ -11,6 +11,7 @@
 #include <memory>
 
 #include "QuasiIntegrator.h"
+#include "QuasiStaticIntegrator.h"
 #include "Item.h"
 #include "SystemSolver.h"
 #include "BasicQuasiIntegrator.h"
@@ -208,6 +209,9 @@ void QuasiIntegrator::throwDiscontinuityError(const std::string& str, std::share
 
 void QuasiIntegrator::checkForOutputThrough(double t)
 {
+    // Static solves verify geometry in runStaticIC and have no solved rates.
+    if (!dynamic_cast<QuasiStaticIntegrator*>(this))
+        system->verifyRemovedConstraints(true);
     if (hasScheduledOutput() && t == tout) {
         system->output();
         advanceOutputTime();

@@ -142,6 +142,10 @@ namespace MbD {
 		size_t iterMaxDyn = 0;
 		size_t orderMax = 0;
 		bool highAccuracy = false;
+        // Opt-in warnings only. Geometric verification is always active.
+        bool diagnoseRemovedDerivatives = false;
+        double diagnosticTimeScale = 0.0;
+        void verifyRemovedConstraints(bool solvedDerivatives);
 		double translationLimit = 0.0;
 		double rotationLimit = 0.0;
 

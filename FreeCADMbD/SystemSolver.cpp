@@ -245,6 +245,7 @@ void SystemSolver::runAllIC(PositionAssemblyAttempt* initial, bool verifyRestart
         auto discontinuities = system->discontinuitiesAtIC();
         if (discontinuities->empty())
         {
+            verifyRemovedConstraints(true);
             break;
         }
 
@@ -324,6 +325,7 @@ void MbD::SystemSolver::runStaticIC()
     icTypeSolver = StaticICNewtonRaphson::With();
     icTypeSolver->setSystem(this);
     icTypeSolver->run();
+    verifyRemovedConstraints(false);
 }
 
 bool SystemSolver::needToRedoPosIC()

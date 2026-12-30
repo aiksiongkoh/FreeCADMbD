@@ -3,6 +3,8 @@
 #include "AccuracySurvey.h"
 #include "ASMTAssembly.h"
 #include "ASMTJoint.h"
+#include "ASMTRevoluteJoint.h"
+#include "ASMTRotationalMotion.h"
 #include "ASMTTime.h"
 #include "EndFrameq.h"
 #include "EndFramet.h"
@@ -1478,6 +1480,88 @@ namespace {
             EXPECT_NEAR(axis->dot(offset) - 0.072, 0.557 - 0.1 * std::sin(frequency * t), 1.0e-8);
             EXPECT_NEAR(axis->dot(velocity) + a->omeFfF->cross(axis)->dot(offset),
                         -0.1 * frequency * std::cos(frequency * t), 1.0e-8);
+        }
+    }
+
+    TEST_F(SystemPreparation, MovingMarkerRejectsReuseBeforeAndAfterFrameResolution)
+    {
+        auto part = body(1.0, 1.0);
+        auto ground = endpoint(model->asmFrame, 0.0);
+        auto moving = endpoint(part->partFrame, 0.0);
+        for (const auto& i : {ground, moving}) {
+            const auto j = i == ground ? moving : ground;
+            auto first = MbD::PrescribedMotion::With("first");
+            auto second = MbD::PrescribedMotion::With("second");
+            first->connectsItoJ(i, j);
+            EXPECT_THROW(second->connectsItoJ(i, j), SimulationStoppingError);
+            EXPECT_FALSE(second->geteFrmI());
+            EXPECT_FALSE(second->geteFrmJ());
+            auto sibling = i == ground ? MbD::EndFrame::With() : MbD::EndFrameq::With();
+            i->getMarkerFrame()->addEndFrame(sibling);
+            EXPECT_THROW(second->connectsItoJ(sibling, j), SimulationStoppingError);
+            first->initializeLocally();
+            ASSERT_NE(first->geteFrmI(), i);
+            EXPECT_THROW(second->connectsItoJ(first->geteFrmI(), j), SimulationStoppingError);
+            EXPECT_EQ(first->geteFrmJ(), j);
+        }
+    }
+
+    TEST(PrescribedOutput, MovingMarkerRequiresOneJointAndOneDriveRegardlessOfName)
+    {
+        for (auto analysis : {MbD::ScheduledAnalysis::Kinematic, MbD::ScheduledAnalysis::Dynamic}) {
+            auto assembly = MbD::ASMTAssembly::With();
+            assembly->setName("shafts");
+            auto shared = MbD::ASMTMarker::With();
+            shared->setName("support");
+            assembly->addMarker(shared);
+            for (int k = 1; k <= 2; ++k) {
+                auto part = MbD::ASMTPart::With();
+                part->setName("shaft" + std::to_string(k));
+                assembly->addPart(part);
+                part->principalMassMarker->setMass(1.0);
+                part->principalMassMarker->setMomentOfInertias(0.1, 0.1, 0.1);
+                auto center = MbD::ASMTMarker::With();
+                center->setName("center");
+                part->addMarker(center);
+                auto joint = MbD::ASMTRevoluteJoint::With();
+                joint->setName("hinge" + std::to_string(k));
+                joint->setMarkerI(shared);
+                joint->setMarkerJ(center);
+                assembly->addJoint(joint);
+                auto drive = MbD::ASMTRotationalMotion::With();
+                drive->setName("drive" + std::to_string(k));
+                drive->setMotionJoint(joint->fullName(""));
+                drive->setRotationZ(k == 1 ? "2*pi*time" : "4*pi*time");
+                assembly->addMotion(drive);
+            }
+            assembly->simulationParameters->tend = 0.02;
+            assembly->simulationParameters->hout = 0.01;
+            const auto second = assembly->motions->back();
+            auto reject = [&] {
+                assembly->runScheduledWithPositionRetry(analysis, MbD::ScalingMode::Automatic);
+                EXPECT_TRUE(assembly->simulationFailed());
+                EXPECT_NE(assembly->simulationErrorMessage().find("support"), std::string::npos)
+                    << assembly->simulationErrorMessage();
+                EXPECT_TRUE(assembly->times->empty());
+            };
+            reject();
+            second->setName("drive0");
+            reject();
+            assembly->motions->pop_back();
+            reject(); // The other joint would silently follow the first drive.
+
+            auto independent = MbD::ASMTMarker::With();
+            independent->setName("independent");
+            assembly->addMarker(independent);
+            assembly->joints->back()->setMarkerI(independent);
+            assembly->addMotion(second);
+            assembly->runScheduledWithPositionRetry(analysis, MbD::ScalingMode::Automatic);
+            ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+            ASSERT_EQ(assembly->times->size(), 4u);
+            for (size_t i = 1; i < assembly->times->size(); ++i) {
+                EXPECT_NEAR(assembly->parts->at(0)->omezs->at(i), 2 * std::numbers::pi, 1.0e-10);
+                EXPECT_NEAR(assembly->parts->at(1)->omezs->at(i), 4 * std::numbers::pi, 1.0e-10);
+            }
         }
     }
 

@@ -14,6 +14,7 @@
 #include "PrescribedMotion.h"
 #include "EndFramet.h"
 #include "EndFrameqt.h"
+#include "MarkerFrame.h"
 #include "EulerAngles.h"
 #include "Constant.h"
 #include "Reciprocal.h"
@@ -136,6 +137,22 @@ void PrescribedMotion::initMotions()
 
 void PrescribedMotion::connectsItoJ(EndFrmsptr frmi, EndFrmsptr frmj)
 {
+    if (!frmi) throw SimulationStoppingError("Motion '" + name + "' requires marker I.");
+    // Before local initialization the original endpoint holds the moving
+    // frame. Afterwards the marker contains the moving frame itself.
+    const auto driven = [](const EndFrmsptr& end) {
+        if (!end) return false;
+        const auto* moving = dynamic_cast<const EndFrameq*>(end.get());
+        return end->endFramet || (moving && moving->endFrameqt) ||
+            dynamic_cast<const EndFramet*>(end.get()) || dynamic_cast<const EndFrameqt*>(end.get());
+    };
+    const auto* marker = frmi->getMarkerFrame();
+    if (driven(frmi) || (marker && marker->endFrames &&
+        std::any_of(marker->endFrames->begin(), marker->endFrames->end(), driven))) {
+        const auto& markerName = marker ? marker->name : frmi->name;
+        throw SimulationStoppingError("Motion '" + name + "' cannot reuse moving marker I '" +
+            markerName + "'. Use a separate marker for each prescribed motion.");
+    }
     ConstraintSet::connectsItoJ(frmi, frmj);
     eFrmI->initEndFrameqt();
 }

@@ -1,4 +1,9 @@
 #include "ASMTAssembly.h"
+#include "ASMTMarker.h"
+#include "ASMTRevoluteJoint.h"
+#include "ASMTRotationalMotion.h"
+#include "ASMTSimulationParameters.h"
+#include "SimulationStoppingError.h"
 #include "ASMTGeneralMotion.h"
 #include "ASMTJoint.h"
 #include "ASMTPlanarJoint.h"
@@ -28,6 +33,131 @@
 
 namespace {
 using namespace MbD;
+
+TEST(RemovedConstraints, RechecksLiveRowsAndExcludesReleasesAndInactiveLimits)
+{
+    auto system = System::With();
+    system->mbdTimeValue(2.5);
+    auto limit = std::make_shared<LimitIJ>();
+    limit->initialize();
+    limit->name = "travel";
+    system->limits->push_back(limit);
+    auto i = EndFrameq::With(), j = EndFrameq::With();
+    auto point = std::make_shared<AtPointConstraintIeJe>(i, j, 0);
+    point->aConstant = 0.0;
+    point->aG = 0.0;
+    auto removed = RedundantConstraint::With();
+    removed->constraint = point;
+    limit->constraints->push_back(removed);
+    auto verify = [&] { system->systemSolver->verifyRemovedConstraints(false); };
+    j->rOeO->at(0) = 1.0;
+    EXPECT_NO_THROW(verify());
+    limit->active = true;
+    removed->releasedAfterPosition = true;
+    EXPECT_NO_THROW(verify());
+    removed->releasedAfterPosition = false;
+    j->rOeO->at(0) = -1.0e-10;
+    EXPECT_NO_THROW(verify());
+    j->rOeO->at(0) = std::nextafter(-1.0e-10, -1.0);
+    EXPECT_THROW(verify(), SimulationStoppingError);
+    EXPECT_EQ(point->aG, 0.0);
+    j->rOeO->at(0) = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_THROW(verify(), SimulationStoppingError);
+    removed->constraint.reset();
+    EXPECT_THROW(verify(), SimulationStoppingError);
+    limit->active = false;
+    EXPECT_NO_THROW(verify());
+}
+
+// Two separate ground markers prescribe rotation of the same shaft.
+std::shared_ptr<ASMTAssembly> drivenShaft(const std::string& difference)
+{
+    auto assembly = ASMTAssembly::With();
+    assembly->setName("fixture");
+    auto part = ASMTPart::With();
+    part->setName("shaft");
+    assembly->addPart(part);
+    part->principalMassMarker->setMass(1.0);
+    part->principalMassMarker->setMomentOfInertias(0.1, 0.1, 0.1);
+    auto center = ASMTMarker::With();
+    center->setName("center");
+    part->addMarker(center);
+    for (const std::string id : {"1", "2"}) {
+        auto support = ASMTMarker::With();
+        support->setName("support" + id);
+        assembly->addMarker(support);
+        auto hinge = ASMTRevoluteJoint::With();
+        hinge->setName("hinge" + id);
+        hinge->setMarkerI(support);
+        hinge->setMarkerJ(center);
+        assembly->addJoint(hinge);
+        auto drive = ASMTRotationalMotion::With();
+        drive->setName("drive" + id);
+        drive->setMotionJoint(hinge->fullName(""));
+        drive->setRotationZ("2*pi*time+" + (id == "1" ? "0" : difference));
+        assembly->addMotion(drive);
+    }
+    assembly->simulationParameters->tend = 0.08;
+    assembly->simulationParameters->hout = 0.04;
+    return assembly;
+}
+
+TEST(RemovedConstraints, RejectsCubicDivergenceBeforePublishingInvalidHistory)
+{
+    for (auto mode : {ScalingMode::Identity, ScalingMode::Automatic}) {
+        for (auto analysis : {ScheduledAnalysis::Kinematic, ScheduledAnalysis::Dynamic}) {
+            for (bool high : {false, true}) {
+                auto assembly = drivenShaft("time*time*time");
+                assembly->simulationParameters->highAccuracy = high;
+                assembly->runScheduledWithPositionRetry(analysis, mode);
+                const auto message = assembly->simulationErrorMessage();
+                ASSERT_TRUE(assembly->simulationFailed()) << message;
+                EXPECT_NE(message.find("Removed constraint /fixture/drive"), std::string::npos) << message;
+                EXPECT_NE(message.find("DirectionCosine"), std::string::npos);
+                EXPECT_NE(message.find("normalized = "), std::string::npos);
+                ASSERT_EQ(assembly->positionAttempts().size(), 1u);
+                EXPECT_EQ(assembly->positionAttempts().front().outcome, PositionAssemblyAttempt::Outcome::Accepted);
+                ASSERT_EQ(assembly->times->size(), 2u);
+                EXPECT_EQ(assembly->times->back(), 0.0);
+
+                auto consistent = drivenShaft("0");
+                consistent->simulationParameters->highAccuracy = high;
+                consistent->simulationParameters->diagnoseRemovedDerivatives = true;
+                consistent->runScheduledWithPositionRetry(analysis, mode);
+                ASSERT_TRUE(consistent->simulationSucceeded()) << consistent->simulationErrorMessage();
+                ASSERT_EQ(consistent->times->size(), 4u);
+                EXPECT_NEAR(consistent->parts->front()->omezs->back(), 2 * std::numbers::pi, 1.0e-10);
+            }
+        }
+    }
+}
+
+TEST(RemovedConstraints, DerivativeWarningsAreOptInAndDoNotRejectInitialConditions)
+{
+    for (auto mode : {ScalingMode::Identity, ScalingMode::Automatic}) {
+        for (const std::string difference : {"time", "time*time"}) {
+            for (bool enabled : {false, true}) {
+                auto assembly = drivenShaft(difference);
+                auto parameters = assembly->simulationParameters;
+                EXPECT_FALSE(parameters->diagnoseRemovedDerivatives);
+                parameters->diagnoseRemovedDerivatives = enabled;
+                parameters->tend = 0.0;
+                testing::internal::CaptureStdout();
+                assembly->runScheduledWithPositionRetry(ScheduledAnalysis::Dynamic, mode);
+                const auto text = testing::internal::GetCapturedStdout();
+                ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+                EXPECT_EQ(text.find("derivative warning") != std::string::npos, enabled) << text;
+                if (!enabled) continue;
+                // Initial-condition-only runs use one second as the reference time.
+                const std::string key = difference == "time" ? "normalized velocity = " : "normalized acceleration = ";
+                const auto start = text.find(key);
+                ASSERT_NE(start, std::string::npos) << text;
+                EXPECT_NEAR(std::abs(std::stod(text.substr(start + key.size()))),
+                            difference == "time" ? 1.0 : 2.0, 1.0e-12);
+            }
+        }
+    }
+}
 
 TEST(PositionAssemblyReport, MeasuresFinalGeometryWithoutUpdatingRemovedEquation)
 {

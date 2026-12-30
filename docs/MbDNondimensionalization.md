@@ -30,7 +30,8 @@ on [ASMTAssembly](../FreeCADMbD/ASMTAssembly.cpp) use
 `runScheduledWithPositionRetry` with `ScalingMode::Automatic`.
 Pass `ScalingMode::Identity` to that method for an unscaled control with
 the same position policy. The explicit `runScheduled` path allows either
-mode without enforcing the position report or retrying. Direct no-argument
+mode without enforcing the full initial position report or retrying. Both
+paths verify removed equations at accepted states. Direct no-argument
 System runs and dragging retain identity scales. Each ASMT request creates a new
 System from the selected SI state. To compare modes from identical
 initial conditions, use `PreviousInput` on the second run. Scaling mode is
@@ -75,6 +76,38 @@ failure can therefore recur. In `positionAttempts()`, the legacy
 many steps the solver shortened on either attempt.
 Preparation, velocity, acceleration and integration failures cannot trigger
 this retry. Check the run status even when a history is present.
+
+### Removed equations during simulation
+
+An equation that was dependent at startup can become inconsistent as the
+mechanism moves. At initialization, restarts, accepted in-range steps and
+recovered scheduled outputs, the solver checks removed equations against
+the current frame geometry. It skips inactive sets and deliberate releases
+after assembly, including the free rotation in AllowZRotation. The same
+normalized position limit of `1.0e-10` applies in both accuracy modes.
+A missing, nonfinite or excessive residual stops the run before publication
+of that state. The error identifies the owner, zero-based slot, equation
+kind, physical time and residuals. Previously accepted results may remain.
+
+To request derivative warnings, set
+`assembly->simulationParameters->diagnoseRemovedDerivatives = true` before
+running. This runtime option defaults to false and is omitted from ASMT
+files. For direction cosine, translation and point coincidence equations
+with supported frames, the solver differentiates the geometric expressions
+at solved initial conditions, kinematic steps and recovered dynamic outputs.
+It logs unavailable derivatives and absolute normalized values above
+`1.0e-8`. A warning does not reject a state. Internal dynamic steps use
+position alone because differentiated integration history can contain
+truncation error and acceleration may still belong to an earlier state.
+
+The first and second derivatives use the position normalization multiplied
+by the model characteristic time and its square, respectively. The time
+comes from the original SI model even with identity solver units. The
+warning threshold is an empirical diagnostic independent of the integration
+tolerances. These checks sample solver states and cannot establish continuous
+agreement between them. Angular equations use the existing position report's
+nearest stored winding. If a removed equation's winding stops updating,
+frame geometry alone cannot recover the number of intervening full turns.
 
 ### Scheduled output times
 

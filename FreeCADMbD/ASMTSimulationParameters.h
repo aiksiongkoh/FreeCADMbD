@@ -36,6 +36,8 @@ namespace MbD {
         size_t iterMaxPosKine = 25, iterMaxAccKine = 25, iterMaxDyn = 4, orderMax = 5;
         // Runtime option for dynamic integration. Not serialized in ASMT files.
         bool highAccuracy = false;
+        // Runtime warnings for removed equations at solved states.
+        bool diagnoseRemovedDerivatives = false;
     };
 }
 

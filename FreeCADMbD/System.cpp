@@ -325,6 +325,28 @@ void System::prepareDimensions(const Units* prescribed)
         checkItems(limits);
         checkItems(forcesTorques);
         checkItems(fields);
+        // ConstraintSet::initializeLocally follows a prescribed I frame for
+        // the associated joint too. No other joint may inherit that motion.
+        std::unordered_map<const MarkerFrame*, const PrescribedMotion*> driven;
+        for (const auto& motion : *motions) {
+            const auto i = motion->geteFrmI();
+            if (!i || !i->getMarkerFrame()) continue;
+            const auto* marker = i->getMarkerFrame();
+            if (!driven.emplace(marker, motion.get()).second)
+                throw SimulationStoppingError("Moving marker I '" + marker->name +
+                    "' cannot be used by multiple prescribed motions.");
+        }
+        std::unordered_set<const MarkerFrame*> paired;
+        for (const auto& joint : *joints) {
+            const auto i = joint->geteFrmI();
+            if (!i) continue;
+            const auto* marker = i->getMarkerFrame();
+            const auto found = driven.find(marker);
+            if (found == driven.end()) continue;
+            if (found->second->eFrmJ != joint->geteFrmJ() || !paired.insert(marker).second)
+                throw SimulationStoppingError("Joint '" + joint->name + "' cannot reuse moving marker I '" +
+                    marker->name + "'. Use a separate marker for each joint.");
+        }
         // A parameterized frame may exist before its contact becomes active.
         std::unordered_map<EndFrame*, std::unique_ptr<ContactFrameState>> contactStates;
         const auto checkMarkers = [&](const auto& frame) {
@@ -367,6 +389,15 @@ void System::prepareDimensions(const Units* prescribed)
         units->validate();
         // Capture the SI geometry before prescribed or automatic scales change the graph.
         geometricReferenceLength = positionReferenceLength();
+        if (systemSolver->diagnoseRemovedDerivatives) {
+            // Use the same physical clock even when solver units are prescribed.
+            try {
+                systemSolver->diagnosticTimeScale = prescribed ? candidateDimensions().time() : units->time;
+            }
+            catch (const SimulationStoppingError&) {
+                systemSolver->diagnosticTimeScale = 0.0;
+            }
+        }
         // Stage every geometry and both state snapshots before changing any SI inputs.
         for (auto& [end, state] : contactStates)
             state = end->scaledContactState(*units);

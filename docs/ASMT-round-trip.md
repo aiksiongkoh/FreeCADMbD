@@ -76,6 +76,14 @@ the component expressions. Use `I` for marker I, `J` for marker J or `O` for
 the global frame. The identifiers are case-sensitive. The reader checks
 the field on import and the solver checks it again after in-memory edits.
 
+A prescribed motion makes its `MarkerI` time-dependent. When using
+`MotionJoint`, this is the referenced joint's I marker. The solver allows
+one motion and its associated joint to use that moving marker on side I.
+For two independently driven shafts on the same support, create two
+separate ground markers. They may have identical positions and orientations.
+Reusing the moving marker for a second drive or joint stops the simulation
+before it produces results.
+
 Before building the solver model, [ASMTAssembly](../FreeCADMbD/ASMTAssembly.cpp)
 checks the current assembly, parts, principal mass markers, reference frames
 and markers. Each rotation must have positive determinant. Every entry of

@@ -414,6 +414,7 @@ void DynIntegrator::checkForOutputThrough(double t)
                     recoverOutput();
                     restoreNumbering();
                     recoveryLayout = false;
+                    system->verifyRemovedConstraints(true);
                 }
             }
             system->output();
@@ -585,6 +586,8 @@ void DynIntegrator::postDAEFirstStep()
         //"Noise make checking at the start unreliable."
         checkForDiscontinuity();
     }
+    if (direction * (integrator->t - tend) <= 0.0)
+        system->verifyRemovedConstraints(false);
     checkForOutputThrough(integrator->t);
 }
 
@@ -681,6 +684,8 @@ void DynIntegrator::postDAEStep()
         //"Noise make checking at the start unreliable."
         checkForDiscontinuity();
     }
+    if (direction * (integrator->t - tend) <= 0.0)
+        system->verifyRemovedConstraints(false);
     checkForOutputThrough(integrator->t);
 }
 

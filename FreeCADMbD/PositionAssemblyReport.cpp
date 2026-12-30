@@ -1,4 +1,6 @@
 #include "PositionAssemblyObservation.h"
+#include "SystemSolver.h"
+#include "SimulationStoppingError.h"
 #include "System.h"
 #include "Part.h"
 #include "PartFrame.h"
@@ -19,7 +21,10 @@
 #include "AngleZIeJe.h"
 #include "OrbitAnglezIeJe.h"
 
+#include <array>
 #include <cmath>
+#include <iomanip>
+#include <sstream>
 #include <numbers>
 #include <unordered_set>
 
@@ -145,16 +150,12 @@ PositionResidual RedundantConstraint::positionResidual() const
     return constraint->positionResidual();
 }
 
-std::vector<PositionAssemblyObservation::Slot> PositionAssemblyObservation::inventory() const
+namespace {
+// Revisit the current graph after each topology change. No equation or owner
+// references from an earlier assembly survive in the accepted-state check.
+template<class Visitor>
+void visitPositionSlots(const System& system, const Visitor& add)
 {
-    std::vector<Slot> slots;
-    auto add = [&](const Item* owner, size_t index, const std::shared_ptr<Constraint>& c) {
-        if (auto wrapper = std::dynamic_pointer_cast<RedundantConstraint>(c))
-            slots.push_back({owner, index, wrapper->constraint,
-                wrapper->releasedAfterPosition ? PositionRole::Released : PositionRole::Removed});
-        else
-            slots.push_back({owner, index, c, PositionRole::Active});
-    };
     for (const auto& part : *system.parts) {
         const auto& frame = part->partFrame;
         add(part.get(), 0, frame->aGeu);
@@ -165,6 +166,19 @@ std::vector<PositionAssemblyObservation::Slot> PositionAssemblyObservation::inve
         if (!set->participatesInEquations()) return;
         size_t slot = 0;
         for (const auto& c : *set->constraints) add(set.get(), slot++, c);
+    });
+}
+}
+
+std::vector<PositionAssemblyObservation::Slot> PositionAssemblyObservation::inventory() const
+{
+    std::vector<Slot> slots;
+    visitPositionSlots(system, [&](const Item* owner, size_t index, const std::shared_ptr<Constraint>& c) {
+        if (auto wrapper = std::dynamic_pointer_cast<RedundantConstraint>(c))
+            slots.push_back({owner, index, wrapper->constraint,
+                wrapper->releasedAfterPosition ? PositionRole::Released : PositionRole::Removed});
+        else
+            slots.push_back({owner, index, c, PositionRole::Active});
     });
     return slots;
 }
@@ -218,4 +232,136 @@ PositionAssemblyReport PositionAssemblyObservation::measure() const
             report.worst = report.equations.size() - 1;
     }
     return report;
+}
+
+namespace {
+struct Component {
+    double value = 0.0, rate = 0.0, acceleration = 0.0;
+};
+using VectorState = std::array<Component, 3>;
+
+// Differentiate AOp * Apm * Ame including explicit prescribed motion.
+// Removed constraints no longer receive Newton cache updates.
+VectorState axisState(const EndFrmsptr& end, size_t column)
+{
+    VectorState result;
+    auto* part = dynamic_cast<PartFrame*>(end->getPartFrame());
+    const auto velocity = part ? part->aAdotOp() : nullptr;
+    const auto acceleration = part ? part->aAddotOp() : nullptr;
+    const auto explicitRate = end->getpAOept();
+    const auto explicitAcceleration = end->getppAOeptpt();
+    const auto mixed = part && explicitRate ? end->getppAOepEpt() : nullptr;
+    for (size_t i = 0; i < 3; ++i) {
+        auto& component = result[i];
+        component.value = end->aAOe->atij(i, column);
+        if (explicitRate) component.rate = explicitRate->atij(i, column);
+        if (explicitAcceleration) component.acceleration = explicitAcceleration->atij(i, column);
+        if (mixed) {
+            for (size_t k = 0; k < 4; ++k)
+                component.acceleration += 2 * mixed->at(k)->atij(i, column) * part->qEdotState->at(k);
+        }
+        if (!part) continue;
+        for (size_t k = 0; k < 3; ++k) {
+            for (size_t l = 0; l < 3; ++l) {
+                const double local = end->getMarkerFrame()->aApm->atij(k, l) * end->aAme->atij(l, column);
+                component.rate += velocity->atij(i, k) * local;
+                component.acceleration += acceleration->atij(i, k) * local;
+            }
+        }
+    }
+    return result;
+}
+
+struct Derivatives {
+    double rate = unavailable, acceleration = unavailable;
+};
+
+Derivatives removedDerivatives(const Constraint& equation, const PositionResidual& residual)
+{
+    const auto* pair = dynamic_cast<const ConstraintIeJe*>(&equation);
+    if (!pair || !residual.axisI) return {};
+    const auto& i = pair->eFrmI;
+    const auto& j = pair->eFrmJ;
+    if (!i || !j || !i->getMarkerFrame() || !j->getMarkerFrame() || i->has_s() || j->has_s())
+        return {};
+    VectorState x{}, y{};
+    if (residual.kind == "DirectionCosine" && residual.axisJ) {
+        x = axisState(i, *residual.axisI);
+        y = axisState(j, *residual.axisJ);
+    }
+    else if (residual.kind == "Translation" || residual.kind == "AtPoint") {
+        if (residual.kind == "AtPoint") x.at(*residual.axisI).value = 1.0;
+        else x = axisState(i, *residual.axisI);
+        const auto vi = i->vOeO(), vj = j->vOeO();
+        const auto ai = i->aOeO(), aj = j->aOeO();
+        for (size_t k = 0; k < 3; ++k)
+            y[k] = {worldOffset(*pair, k), vj->at(k) - vi->at(k), aj->at(k) - ai->at(k)};
+    }
+    else return {};
+
+    Derivatives result{0.0, 0.0};
+    for (size_t k = 0; k < 3; ++k) {
+        result.rate += x[k].rate * y[k].value + x[k].value * y[k].rate;
+        result.acceleration += x[k].acceleration * y[k].value + 2 * x[k].rate * y[k].rate
+                             + x[k].value * y[k].acceleration;
+    }
+    return result;
+}
+}
+
+void SystemSolver::verifyRemovedConstraints(bool solvedDerivatives)
+{
+    visitPositionSlots(*system, [&](const Item* owner, size_t index, const std::shared_ptr<Constraint>& row) {
+        const auto* wrapper = dynamic_cast<RedundantConstraint*>(row.get());
+        if (!wrapper || wrapper->releasedAfterPosition) return;
+        PositionResidual residual;
+        try {
+            residual = wrapper->positionResidual();
+        }
+        catch (const std::exception&) {
+            // An unreadable equation cannot certify an accepted state.
+        }
+        const auto& units = *system->mbdUnits;
+        const double seconds = system->mbdTimeValue() * units.time;
+        const bool length = residual.unit == PositionUnit::Metre;
+        const double si = length ? residual.value * units.length : residual.value;
+        const double reference = length ? system->positionReferenceLength() : 1.0;
+        const double normalized = reference > 0.0 ? si / reference : unavailable;
+        auto label = [&]() {
+            std::ostringstream out;
+            out << std::setprecision(17) << "Removed constraint " << owner->name << " slot " << index
+                << " (" << residual.kind << ") at " << seconds << " s";
+            return out.str();
+        };
+        if (!std::isfinite(seconds) || !std::isfinite(reference) || !std::isfinite(normalized)
+            || std::abs(normalized) > PositionAssemblyReport::tolerance) {
+            std::ostringstream out;
+            out << std::setprecision(17) << label() << " failed position verification, residual = " << si
+                << (length ? " m" : residual.unit == PositionUnit::Radian ? " rad" : "")
+                << ", normalized = " << normalized << ", tolerance = " << PositionAssemblyReport::tolerance;
+            throw SimulationStoppingError(out.str());
+        }
+        if (!solvedDerivatives || !diagnoseRemovedDerivatives) return;
+
+        Derivatives d;
+        try {
+            if (diagnosticTimeScale > 0.0) d = removedDerivatives(*wrapper->constraint, residual);
+        }
+        catch (const std::exception&) {
+            // Unsupported frame derivatives are diagnostic only.
+        }
+        const double clockRatio = diagnosticTimeScale / units.time;
+        const double scale = length ? units.length / reference : 1.0;
+        const double rate = d.rate * scale * clockRatio;
+        const double acceleration = d.acceleration * scale * clockRatio * clockRatio;
+        constexpr double warning = 1.0e-8;
+        if (!std::isfinite(rate) || !std::isfinite(acceleration))
+            logString(label() + " has unavailable or nonfinite derivative diagnostics.");
+        else if (std::abs(rate) > warning || std::abs(acceleration) > warning) {
+            std::ostringstream out;
+            out << std::setprecision(17) << label() << " derivative warning, normalized velocity = "
+                << rate << ", normalized acceleration = " << acceleration << ", threshold = " << warning;
+            logString(out.str());
+        }
+    });
 }
