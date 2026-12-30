@@ -34,6 +34,8 @@ namespace MbD {
         double errorTolPosKine = 1.0e-6, errorTolAccKine = 1.0e-6, corAbsTol = 1.0e-6, corRelTol = 1.0e-6;
         double intAbsTol = 1.0e-6, intRelTol = 1.0e-6, translationLimit = 1.0e9, rotationLimit = 1.0e9;
         size_t iterMaxPosKine = 25, iterMaxAccKine = 25, iterMaxDyn = 4, orderMax = 5;
+        // Runtime option for dynamic integration. Not serialized in ASMT files.
+        bool highAccuracy = false;
     };
 }
 

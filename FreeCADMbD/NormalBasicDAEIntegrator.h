@@ -36,8 +36,14 @@ namespace MbD {
         void selectOrder() override;
         void selectOrderNormal();
         void selectStepSize() override;
+        double selectBasicStepSize() override;
 
         std::shared_ptr<StableBackwardDifference> opBDFhigher;
+
+    private:
+        double heldStepSize(double proposal) override;
+        double heldSize = 0.0;
+        size_t lastHeldStep = 0, heldCount = 0;
     };
 }
 

@@ -170,5 +170,7 @@ std::string ASMTSimulationParameters::reportComparisonWith(std::shared_ptr<ASMTI
     if (!report.empty()) return report;
     report = sizeReport("iterMaxDyn", iterMaxDyn, other->iterMaxDyn);
     if (!report.empty()) return report;
-    return sizeReport("orderMax", orderMax, other->orderMax);
+    report = sizeReport("orderMax", orderMax, other->orderMax);
+    if (!report.empty()) return report;
+    return sizeReport("highAccuracy", highAccuracy, other->highAccuracy);
 }

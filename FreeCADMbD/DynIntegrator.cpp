@@ -18,6 +18,7 @@
 #include "AccKineNewtonRaphson.h"
 #include "PosKineNewtonRaphson.h"
 #include "VelKineSolver.h"
+#include "VelICSolver.h"
 #include "BasicIntegrator.h"
 #include "SystemSolver.h"
 #include "System.h"
@@ -97,6 +98,30 @@ FColDsptr DynIntegrator::integrationAbsoluteTolerance()
         for (size_t i = 0; i < frame->sSize(); ++i)
             result->atiput(frame->parameterIndex()+i,std::numeric_limits<double>::min());
     return result;
+}
+
+// Propagate coordinate uncertainty through the current mass blocks. The
+// caller supplies both difference gains and applies the common RMS divisor.
+double DynIntegrator::momentumRoundoffNorm(const std::vector<double>& error,
+    const std::vector<double>& weight, double gain) const
+{
+    double norm = 0.0;
+    for (const auto& part : *system->parts()) {
+        for (size_t i = 0; i < 3; ++i) {
+            const double w = weight.at(part->ipX + i);
+            if (w > 0.0)
+                norm = std::hypot(norm, gain * part->mX->at(i) * error.at(part->iqX() + i) / w);
+        }
+        for (size_t i = 0; i < 4; ++i) {
+            const double w = weight.at(part->ipE + i);
+            if (w == 0.0) continue;
+            double bound = 0.0;
+            for (size_t j = 0; j < 4; ++j)
+                bound += std::abs(part->mE->atij(i, j)) * error.at(part->iqE() + j);
+            norm = std::hypot(norm, gain * bound / w);
+        }
+    }
+    return norm;
 }
 
 bool DynIntegrator::activateIntegrationRoundoffAllowance()
@@ -205,6 +230,11 @@ void DynIntegrator::recoverOutput()
         solve(VelKineSolver::With());
         solve(AccKineNewtonRaphson::With());
     } else {
+        if (!system->system->motions->empty()) {
+            auto velocity = VelICSolver::With();
+            velocity->setSystem(system);
+            velocity->recoverPrescribedRates();
+        }
         solve(AccICNewtonRaphson::With());
     }
 }

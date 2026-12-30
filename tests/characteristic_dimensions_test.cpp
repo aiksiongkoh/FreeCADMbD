@@ -12,6 +12,7 @@
 #include "ASMTPart.h"
 #include "ASMTPrincipalMassMarker.h"
 #include "ASMTMarker.h"
+#include "ASMTGeneralMotion.h"
 #include "ASMTRefCurve.h"
 #include "ASMTCurveMarker.h"
 #include "ASMTCVCVContact.h"
@@ -437,6 +438,73 @@ namespace {
         }
         EXPECT_EQ(0.25, relTol->at(j));
         EXPECT_EQ(std::numeric_limits<double>::min(), relTol->at(j+2));
+    }
+
+    TEST_F(SystemPreparation, HighAccuracyLimitsOnlyTheExtraReduction)
+    {
+        using Column = MbD::FullColumn<double>;
+        using Matrix = MbD::FullMatrix<double>;
+        struct Trial final : MbD::NormalBasicDAEIntegrator {
+            MbD::FColDsptr dyOrderPlusOnedt() override { return Column::With(14, 12.0); }
+        };
+        auto part = body(1.0, 1.0);
+        model->nondimensionalize();
+        auto dyn = MbD::DynIntegrator::With();
+        dyn->setSystem(model->systemSolver.get());
+        dyn->assignEquationNumbers();
+        part->mX = Inertia::With(3, 1.0);
+        part->mE = Matrix::With(4, 4);
+        Trial step;
+        step.initialize();
+        step.setSystem(dyn.get());
+        step.order = step.orderNew = 3;
+        step.istep = step.orderMax = 5;
+        step.h = 1.0;
+        step.integAbsTol = Column::With(14, 1.0);
+        step.integRelTol = Column::With(14, 0.0);
+        step.y = Column::With(14, 0.0);
+        step.ypast = std::make_shared<std::vector<MbD::FColDsptr>>(4, Column::With(14, 0.0));
+        step.opBDF = MbD::StableBackwardDifference::With();
+        step.opBDF->operatorMatrix = Matrix::With({{1.0}});
+        step.opBDFhigher->operatorMatrix = Matrix::With({{0.0}, {0.0}, {0.0}, {12.0}});
+        ASSERT_FALSE(model->systemSolver->highAccuracy);
+        EXPECT_DOUBLE_EQ(1.0, step.selectBasicStepSize());
+        model->systemSolver->highAccuracy = true;
+        EXPECT_DOUBLE_EQ(1.0, step.selectBasicStepSize());
+        ++step.istep;
+        EXPECT_NEAR(std::sqrt(0.1), step.selectBasicStepSize(), 1.0e-14);
+
+        // Including the implicit coefficients gives D = 24/4! and L = 2.
+        // A = 0.001 and B = 0.002 require H >= 0.002/(0.005 - 0.001).
+        auto& x = step.ypast->back()->at(part->iqX());
+        x = std::ldexp(0.001 * std::sqrt(14.0), 53);
+        EXPECT_NEAR(0.5, step.selectBasicStepSize(), 1.0e-14);
+        x *= 2.0;
+        EXPECT_DOUBLE_EQ(1.0, step.selectBasicStepSize());
+        x *= 3.0;
+        EXPECT_DOUBLE_EQ(1.0, step.selectBasicStepSize());
+        model->systemSolver->highAccuracy = false;
+        x = 0.0;
+        EXPECT_DOUBLE_EQ(1.0, step.selectBasicStepSize());
+
+        // A 1.58x proposal would normally be held indefinitely. Allow it
+        // after two full windows, but respect a retry and reset on a new h.
+        model->systemSolver->highAccuracy = true;
+        step.h = 0.2;
+        step.iTry = 1;
+        for (size_t i = 0; i < 12; ++i, ++step.istep) {
+            step.selectStepSizeNormal();
+            EXPECT_EQ(step.h, step.hnew);
+        }
+        step.selectStepSizeNormal();
+        EXPECT_NEAR(std::sqrt(0.1), step.hnew, 1.0e-14);
+        ++step.istep;
+        step.h = 0.25;
+        step.selectStepSizeNormal();
+        EXPECT_EQ(step.h, step.hnew);
+        step.iTry = 2;
+        step.selectStepSizeNormal();
+        EXPECT_LT(step.hnew, step.h);
     }
 
     TEST_F(SystemPreparation, MomentumAllowanceFollowsCorrectedTrialsAcrossStartup)
@@ -1163,6 +1231,142 @@ namespace {
         }
     }
 
+    TEST(CenterOfMassVelocity, RotatedOffsetIsIndependentOfWorldPosition)
+    {
+        auto body = MbD::ASMTPart::With();
+        body->setRotationMatrix(0,-1,0, 1,0,0, 0,0,1);
+        body->principalMassMarker->setPosition3D(0.375, -0.25, 0.125);
+        body->setVelocity3D(1.0, -0.5, 0.25);
+        body->setOmega3D(2.0, -3.0, 4.0);
+        // A quarter turn about Z gives the world offset (1/4, 3/8, 1/8).
+        // The rotational contribution is (-15/8, 3/4, 3/2) m/s.
+        for (double shift : {0.0, 2.0, 1.0e6, -1.0e16, 1.0e16}) {
+            SCOPED_TRACE(shift);
+            body->setPosition3D(shift, -shift, shift);
+            const auto velocity = body->vOcmO();
+            EXPECT_EQ(velocity->at(0), -0.875);
+            EXPECT_EQ(velocity->at(1), 0.25);
+            EXPECT_EQ(velocity->at(2), 1.75);
+        }
+    }
+
+    TEST(CenterOfMassVelocity, TranslationPreservesSmallAndCancellingComponents)
+    {
+        auto body = MbD::ASMTPart::With();
+        body->setRotationMatrix(1,0,0, 0,1,0, 0,0,1);
+        body->setOmega3D(0.0, 0.0, 1.0);
+        constexpr double small = 0x1p-50;
+        for (double shift : {0.0, 16.0, -16.0, 1.0e16}) {
+            SCOPED_TRACE(shift);
+            body->setPosition3D(shift, 0.0, 0.0);
+            // Spin is (-1, small, 0). The X component cannot set the Y tolerance.
+            body->principalMassMarker->setPosition3D(small, 1.0, 0.0);
+            body->setVelocity3D(0.0, 0.0, 0.0);
+            EXPECT_EQ(body->vOcmO()->at(1), small);
+            body->setVelocity3D(0.0, 1.0, 0.0);
+            EXPECT_EQ(body->vOcmO()->at(1), 1.0 + small);
+
+            // A small residual after addition needs its own error bound.
+            body->principalMassMarker->setPosition3D(0.1, 1.0, 0.0);
+            body->setVelocity3D(0.0, -0.1 - small, 0.0);
+            EXPECT_EQ(body->vOcmO()->at(1), -small);
+            body->setVelocity3D(0.0, -0.1, 0.0);
+            EXPECT_EQ(body->vOcmO()->at(1), 0.0);
+        }
+    }
+
+    TEST(CenterOfMassVelocity, TranslatedFreeSpinPreservesTransverseTrajectory)
+    {
+        constexpr double offset = 0.001, omega = 100.0;
+        for (auto mode : {MbD::ScalingMode::Identity, MbD::ScalingMode::Automatic}) {
+            for (double x : {0.0, 1.0e6, 1.0e9, 1.0e13, 1.0e14}) {
+                SCOPED_TRACE(testing::Message() << "mode=" << static_cast<int>(mode) << " x=" << x);
+                auto assembly = MbD::ASMTAssembly::With();
+                assembly->setName("spin");
+                auto body = MbD::ASMTPart::With();
+                body->setName("rotor");
+                assembly->addPart(body);
+                body->setPosition3D(x, 0.0, 0.0);
+                body->setVelocity3D(0.0, 0.0, 0.0);
+                body->setOmega3D(0.0, 0.0, omega);
+                auto center = body->principalMassMarker;
+                center->setMass(1.0);
+                center->setMomentOfInertias(0.001, 0.001, 0.001);
+                center->setPosition3D(offset, 0.0, 0.0);
+                EXPECT_DOUBLE_EQ(body->vOcmO()->at(1), 0.1);
+                assembly->constantGravity->setg(0.0, 0.0, 0.0);
+                auto schedule = assembly->simulationParameters;
+                schedule->tstart = 0.0;
+                schedule->tend = 0.001;
+                schedule->hout = 0.00025;
+                schedule->seterrorTol(1.0e-10);
+                assembly->runScheduled(MbD::ScheduledAnalysis::Dynamic, mode);
+                ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+                ASSERT_EQ(assembly->times->size(), 6u);
+                EXPECT_NEAR(body->vys->at(1), 0.0, 1.0e-14);
+                // The center moves uniformly in Y while the origin rotates
+                // around it. Y remains resolvable even when X loses the offset.
+                for (size_t i = 1; i < assembly->times->size(); ++i) {
+                    const double angle = omega * assembly->times->at(i);
+                    EXPECT_NEAR(body->ys->at(i), offset * (angle - std::sin(angle)), 1.0e-11);
+                }
+            }
+        }
+    }
+
+    TEST(PrescribedOutput, RecoversDriveRateAndReactionWithoutChangingFreeFlight)
+    {
+        for (auto mode : {MbD::ScalingMode::Identity, MbD::ScalingMode::Automatic}) {
+            SCOPED_TRACE(static_cast<int>(mode));
+            auto assembly = MbD::ASMTAssembly::With();
+            assembly->setName("mixed");
+            auto driven = MbD::ASMTPart::With();
+            auto freeBody = MbD::ASMTPart::With();
+            driven->setName("driven");
+            freeBody->setName("free");
+            for (const auto& part : {driven, freeBody}) {
+                assembly->addPart(part);
+                part->principalMassMarker->setMass(2.0);
+                part->principalMassMarker->setMomentOfInertias(0.1, 0.1, 0.1);
+            }
+            freeBody->setVelocity3D(1.25, 0.0, 0.0);
+            assembly->constantGravity->setg(0.0, 0.0, 0.0);
+            auto ground = MbD::ASMTMarker::With();
+            auto center = MbD::ASMTMarker::With();
+            ground->setName("ground");
+            center->setName("center");
+            assembly->addMarker(ground);
+            driven->addMarker(center);
+            auto drive = MbD::ASMTGeneralMotion::With();
+            drive->setName("drive");
+            drive->setMarkerI(ground);
+            drive->setMarkerJ(center);
+            assembly->addMotion(drive);
+            for (size_t i = 0; i < 3; ++i) {
+                drive->rIJI->at(i) = i == 0 ? "0.1*sin(4*time)" : "0";
+                drive->angIJJ->at(i) = "0";
+            }
+            auto schedule = assembly->simulationParameters;
+            schedule->tstart = 0.0;
+            schedule->tend = 0.25;
+            schedule->hout = 0.01;
+            schedule->seterrorTol(1.0e-6);
+            assembly->runScheduled(MbD::ScheduledAnalysis::Dynamic, mode);
+            ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+            ASSERT_EQ(assembly->times->size(), 27u);
+            ASSERT_EQ(drive->cFIO->size(), assembly->times->size());
+            for (size_t i = 1; i < assembly->times->size(); ++i) {
+                const double t = (i - 1) * 0.01;
+                const double acceleration = -1.6 * std::sin(4 * t);
+                EXPECT_NEAR(driven->vxs->at(i), 0.4 * std::cos(4 * t), 1.0e-12);
+                EXPECT_NEAR(driven->axs->at(i), acceleration, 1.0e-10);
+                EXPECT_NEAR(drive->cFIO->at(i)->at(0), -2 * acceleration, 1.0e-9);
+                EXPECT_NEAR(freeBody->vxs->at(i), 1.25, 1.0e-8);
+                EXPECT_NEAR(freeBody->xs->at(i), 1.25 * t, 1.0e-8);
+            }
+        }
+    }
+
     class FreeBodyDynamics : public PreparedModel
     {
     protected:
@@ -1303,7 +1507,7 @@ namespace {
         void adaptiveProjection(bool trace);
 
         void checkSwing(bool automatic, double tolerance, size_t intervals, Errors& peak,
-                        bool fromFile = false)
+                        bool fromFile = false, bool highAccuracy = false)
         {
             constexpr double mass = 0.2, length = 0.2, gravity = 9.81;
             constexpr double halfPi = std::numbers::pi / 2.0;
@@ -1318,6 +1522,8 @@ namespace {
                 : MbD::ASMTAssembly::pointPendulumRevJt_XY();
             const auto savedTimes = *assembly->itimes;
             if (fromFile) ASSERT_EQ(102u, savedTimes.size());
+            ASSERT_FALSE(assembly->simulationParameters->highAccuracy);
+            assembly->simulationParameters->highAccuracy = highAccuracy;
             const auto schedule = assembly->simulationParameters;
             schedule->seterrorTol(tolerance);
             schedule->hmin = 1.0e-12;
@@ -2259,6 +2465,18 @@ namespace {
             EXPECT_LT(fine.force, coarse.force);
             EXPECT_LT(fine.energy, coarse.energy);
         }
+    }
+
+    TEST_F(PendulumDynamics, HighAccuracyImprovesSwingAgainstExactSolution)
+    {
+        Errors standard, high;
+        ASSERT_NO_FATAL_FAILURE(checkSwing(true, 1.0e-7, 100, standard, true));
+        ASSERT_NO_FATAL_FAILURE(checkSwing(true, 1.0e-7, 100, high, true, true));
+        EXPECT_TRUE(model->systemSolver->highAccuracy);
+        EXPECT_LT(high.angle, standard.angle);
+        EXPECT_LT(high.acceleration, standard.acceleration);
+        EXPECT_LT(high.force, standard.force);
+        EXPECT_LT(high.energy, standard.energy);
     }
 
     TEST_F(PendulumDynamics, FileBackedSwingOnDenserGrid)

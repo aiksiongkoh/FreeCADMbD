@@ -6,7 +6,14 @@
  *   See LICENSE file for details about copyright.                         *
  ***************************************************************************/
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
 #include <memory>
+#include <vector>
+
+#include "DynIntegrator.h"
+#include "SystemSolver.h"
 
 #include "NormalBasicDAEIntegrator.h"
 #include "LinearMultiStepMethod.h"
@@ -140,6 +147,79 @@ void NormalBasicDAEIntegrator::selectOrder()
 {
     if (tpast->size() < order + 1) return;    //Needed to transition from Starting to Normal
     selectOrderNormal();
+}
+
+double NormalBasicDAEIntegrator::selectBasicStepSize()
+{
+    const double standard = BasicDAEIntegrator::selectBasicStepSize();
+    if (!system || !system->system || !system->system->highAccuracy
+        || istep <= orderMax || order < 3)
+        return standard;
+    auto dynamics = dynamic_cast<DynIntegrator*>(system);
+    const size_t r = orderNew < order ? order : order + 1;
+    if (!dynamics || !ypast || ypast->size() < r || !(h > 0.0))
+        return standard;
+
+    // The stored rows act on differences. Include the implicit current node.
+    const auto rowNorm = [](const auto& row) {
+        double sum = 0.0, norm = 0.0;
+        for (double x : *row) {
+            sum += x;
+            norm += std::abs(x);
+        }
+        return norm + std::abs(sum);
+    };
+    const auto estimator = r == order ? opBDF->operatorMatrix : opBDFhigher->operatorMatrix;
+    const double D = rowNorm(estimator->at(r - 1))
+        * DifferenceOperator::OneOverFactorials->at(r) * std::pow(h, r);
+    const double L = rowNorm(opBDF->operatorMatrix->at(0)) * h;
+    if (!(D > 0.0 && L > 0.0) || !std::isfinite(D * L)) return standard;
+
+    constexpr double unitRoundoff = std::numeric_limits<double>::epsilon() / 2;
+    std::vector<double> error(y->size()), weight(y->size());
+    size_t active = 0;
+    double stateNorm = 0.0;
+    for (size_t i = 0; i < y->size(); ++i) {
+        const double relative = integRelTol->at(i);
+        if (relative == std::numeric_limits<double>::min()) continue;
+        double magnitude = std::abs(y->at(i));
+        weight[i] = integAbsTol->at(i) + relative * magnitude;
+        if (!(weight[i] > 0.0) || !std::isfinite(weight[i])) return standard;
+        for (size_t j = 0; j < r; ++j)
+            magnitude = std::max(magnitude, std::abs(ypast->at(j)->at(i)));
+        error[i] = unitRoundoff * magnitude;
+        stateNorm = std::hypot(stateNorm, D * error[i] / weight[i]);
+        ++active;
+    }
+    if (!active) return standard;
+
+    // For a locally fixed stencil and mass matrix, the estimated noise
+    // at step H is A + B/H. Only spend the remaining error budget on B/H.
+    constexpr double target = 0.005;
+    const double divisor = std::sqrt(static_cast<double>(active));
+    const double A = stateNorm / divisor;
+    if (!(A < target)) return standard;
+    const double B = dynamics->momentumRoundoffNorm(error, weight, D * L) / divisor;
+    if (!std::isfinite(B)) return standard;
+    const double candidate = standard * std::pow(target / 0.5, 1.0 / r);
+    return std::min(standard, std::max(candidate, B / (target - A)));
+}
+
+double NormalBasicDAEIntegrator::heldStepSize(double proposal)
+{
+    if (!system || !system->system || !system->system->highAccuracy
+        || istep <= orderMax || order < 3 || !dynamic_cast<DynIntegrator*>(system))
+        return h;
+
+    // Normally growth below a factor of two is suppressed. At a small
+    // noise-limited step that can prevent growth indefinitely. After two
+    // complete history windows of holds, allow the proposed smaller increase.
+    if (heldSize != h || lastHeldStep + 1 != istep) heldCount = 0;
+    heldSize = h;
+    lastHeldStep = istep;
+    if (++heldCount <= 2 * (orderMax + 1)) return h;
+    heldCount = 0;
+    return proposal;
 }
 
 void NormalBasicDAEIntegrator::selectStepSize()

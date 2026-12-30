@@ -511,7 +511,7 @@ void BasicDAEIntegrator::selectStepSizeNormal()
                 hnew = twoH;
             }
             else {
-                hnew = h;
+                hnew = heldStepSize(hdum);
             }
         }
         else {

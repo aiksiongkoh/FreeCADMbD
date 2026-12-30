@@ -26,6 +26,8 @@ namespace MbD {
         FColDsptr integrationRelativeTolerance() override;
         FColDsptr integrationAbsoluteTolerance() override;
         bool activateIntegrationRoundoffAllowance() override;
+        double momentumRoundoffNorm(const std::vector<double>& error,
+            const std::vector<double>& weight, double gain) const;
         FColDsptr effectiveIntegrationAbsoluteTolerance(
             const FColDsptr& absolute, const FColDsptr& relative,
             const FColDsptr& reference, double derivativeCoefficient) const override;

@@ -36,7 +36,7 @@ namespace MbD {
         void predictFirstStep();
         void correctFirstStep();
         void changeTime();
-        double selectBasicStepSize();
+        virtual double selectBasicStepSize();
         double integErrorNormFromwrt(FColDsptr err, FColDsptr ref);
         double rmswrtrelativeTolabsoluteTol(FColDsptr vector, FColDsptr baseVector, FColDsptr relativeTol, FColDsptr absoluteTol);
         void predictValuesAtFirstStep();
@@ -65,6 +65,7 @@ namespace MbD {
         void predict();
         void correct();
         void selectStepSizeNormal();
+        virtual double heldStepSize(double) { return h; }
         void useDAECorrectorStats(std::shared_ptr<SolverStatistics> stats) const;
 
         FColDsptr y, ydot, dy, aF, corAbsTol, corRelTol, integAbsTol, integRelTol;

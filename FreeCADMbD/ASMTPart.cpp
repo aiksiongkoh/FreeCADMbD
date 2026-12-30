@@ -191,11 +191,9 @@ std::shared_ptr<EulerParameters<double>> ASMTPart::qEp()
 
 FColDsptr ASMTPart::vOcmO()
 {
-    auto rOPO = position3D;
-    auto vOPO = velocity3D;
-    auto omeOPO = omega3D;
-    auto rPcmO = rOcmO()->minusFullColumn(rOPO);
-    return vOPO->plusFullColumn(omeOPO->cross(rPcmO));
+    // Form the rotational velocity without subtracting large world positions.
+    const auto arm = rotationMatrix->timesFullColumn(principalMassMarker->position3D);
+    return velocity3D->plusFullColumn(omega3D->cross(arm));
 }
 
 FColDsptr ASMTPart::omeOpO()

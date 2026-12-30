@@ -2320,6 +2320,7 @@ void ASMTAssembly::createMbD()
     mbdSysSolver->intRelTol = simulationParameters->intRelTol;
     mbdSysSolver->iterMaxDyn = simulationParameters->iterMaxDyn;
     mbdSysSolver->orderMax = simulationParameters->orderMax;
+    mbdSysSolver->highAccuracy = simulationParameters->highAccuracy;
     mbdSysSolver->translationLimit = simulationParameters->translationLimit;
     mbdSysSolver->rotationLimit = simulationParameters->rotationLimit;
     // animationParameters = nullptr;

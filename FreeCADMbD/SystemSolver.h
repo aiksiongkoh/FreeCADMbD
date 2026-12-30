@@ -141,6 +141,7 @@ namespace MbD {
 		double intRelTol = 0.0;
 		size_t iterMaxDyn = 0;
 		size_t orderMax = 0;
+		bool highAccuracy = false;
 		double translationLimit = 0.0;
 		double rotationLimit = 0.0;
 

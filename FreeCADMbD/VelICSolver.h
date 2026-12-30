@@ -21,8 +21,12 @@ namespace MbD {
         void assignEquationNumbers() override;
         void run() override;
         void runBasic();
+        void recoverPrescribedRates();
 
         size_t nqsu = SIZE_MAX;
+
+    private:
+        FColDsptr assembleVelocitySystem(bool initialConditions);
     };
 }
 

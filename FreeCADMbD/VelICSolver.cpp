@@ -10,6 +10,8 @@
 #include "SystemSolver.h"
 #include "Part.h"
 #include "Constraint.h"
+#include "PrescribedMotion.h"
+#include "System.h"
 
 using namespace MbD;
 
@@ -56,43 +58,58 @@ void VelICSolver::run()
     runBasic();
 }
 
+FColDsptr VelICSolver::assembleVelocitySystem(bool initialConditions)
+{
+    system->partsJointsMotionsLimitsDo([](const auto& item) { item->preVelIC(); });
+    assignEquationNumbers();
+    system->partsJointsMotionsLimitsDo([](const auto& item) { item->useEquationNumbers(); });
+
+    auto rates = FullColumn<double>::With(nqsu, 0);
+    auto weights = DiagonalMatrix<double>::With(nqsu);
+    system->partsJointsMotionsLimitsDo([&](const auto& item) { item->fillqsudot(rates); });
+    system->partsJointsMotionsLimitsDo([&](const auto& item) { item->fillqsudotWeights(weights); });
+
+    errorVector = FullColumn<double>::With(n, 0);
+    if (initialConditions) {
+        errorVector->atiplusFullColumn(0, weights->timesFullColumn(rates));
+        system->partsJointsMotionsLimitsDo([&](const auto& item) { item->fillVelICError(errorVector); });
+    }
+    jacobian = std::make_shared<SparseMatrix<double>>(n, n);
+    jacobian->zeroSelf();
+    jacobian->atijplusDiagonalMatrix(0, 0, weights);
+    system->partsJointsMotionsLimitsDo([&](const auto& item) { item->fillVelICJacob(jacobian); });
+    matrixSolver = matrixSolverClassNew();
+    return rates;
+}
+
 void VelICSolver::runBasic()
 {
-    //| qsudotOld qsudotWeights qsudotlam |
-        system->partsJointsMotionsLimitsDo([&](std::shared_ptr<Item> item) { 
-            item->preVelIC(); 
-        });
-        assignEquationNumbers();
-        system->partsJointsMotionsLimitsDo([&](std::shared_ptr<Item> item) { 
-            item->useEquationNumbers(); 
-            });
-        auto qsudotOld = std::make_shared<FullColumn<double>>(nqsu);
-        auto qsudotWeights = DiagonalMatrix<double>::With(nqsu);
-        errorVector = std::make_shared<FullColumn<double>>(n);
-        jacobian = std::make_shared<SparseMatrix<double>>(n, n);
-        system->partsJointsMotionsLimitsDo([&](std::shared_ptr<Item> item) { 
-            item->fillqsudot(qsudotOld); 
-            });
-        system->partsJointsMotionsLimitsDo([&](std::shared_ptr<Item> item) { 
-            item->fillqsudotWeights(qsudotWeights); 
-            });
-        errorVector->zeroSelf();
-        errorVector->atiplusFullColumn(0, qsudotWeights->timesFullColumn(qsudotOld));
-        system->partsJointsMotionsLimitsDo([&](std::shared_ptr<Item> item) { 
-            item->fillVelICError(errorVector); 
-            });
-        jacobian->zeroSelf();
-        jacobian->atijplusDiagonalMatrix(0, 0, qsudotWeights);
-        system->partsJointsMotionsLimitsDo([&](std::shared_ptr<Item> item) { 
-            item->fillVelICJacob(jacobian); 
-            });
-        matrixSolver = matrixSolverClassNew();
-        solveEquations();
-        auto qsudotlam = x;
-        system->partsJointsMotionsLimitsDo([&](std::shared_ptr<Item> item) { 
-            item->setqsudotlam(qsudotlam); 
-            });
-        system->partsJointsMotionsLimitsDo([&](std::shared_ptr<Item> item) { 
-            item->postVelIC(); 
-            });
+    assembleVelocitySystem(true);
+    solveEquations();
+    system->partsJointsMotionsLimitsDo([&](const auto& item) { item->setqsudotlam(x); });
+    system->partsJointsMotionsLimitsDo([](const auto& item) { item->postVelIC(); });
+}
+
+void VelICSolver::recoverPrescribedRates()
+{
+    auto prescribed = std::make_shared<std::vector<std::shared_ptr<Constraint>>>();
+    for (const auto& motion : *system->system->motions)
+        motion->fillConstraints(prescribed);
+    if (prescribed->empty()) return;
+
+    // Solve for the minimum inertia-weighted change to the interpolated rates.
+    // Only prescribed rows have a residual. All other rows require J * delta = 0.
+    const auto rates = assembleVelocitySystem(false);
+    auto state = FullColumn<double>::With(n, 0);
+    state->atiputFullColumn(0, rates);
+    for (const auto& constraint : *prescribed) {
+        const auto row = constraint->iG;
+        constraint->fillVelICError(errorVector);
+        errorVector->at(row) -= jacobian->at(row)->timesFullColumn(state);
+    }
+    solveEquations();
+    for (size_t i = 0; i < nqsu; ++i)
+        rates->at(i) += x->at(i);
+    system->partsJointsMotionsLimitsDo([&](const auto& item) { item->setqsudot(rates); });
+    system->partsJointsMotionsLimitsDo([](const auto& item) { item->postVelIC(); });
 }

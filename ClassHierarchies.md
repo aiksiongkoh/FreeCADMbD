@@ -75,7 +75,7 @@ std::enable_shared_from_this<ASMTItem>
    |  |  |- MbD::ASMTForceTorqueGeneral (markerKSign, markerK, aFIeKe, aTIeKe)
    |  |  `- MbD::ASMTForceTorqueInLine (tensionFunc, twistFunc)
    |  `- MbD::ASMTKinematicIJ
-   |- MbD::ASMTSimulationParameters (tstart, tend, hmin, hmax, hout, errorTol, errorTolPosKine, errorTolAccKine, corAbsTol, corRelTol, intAbsTol, intRelTol, translationLimit, rotationLimit, iterMaxPosKine, iterMaxAccKine, iterMaxDyn, orderMax)
+   |- MbD::ASMTSimulationParameters (tstart, tend, hmin, hmax, hout, errorTol, errorTolPosKine, errorTolAccKine, corAbsTol, corRelTol, intAbsTol, intRelTol, translationLimit, rotationLimit, iterMaxPosKine, iterMaxAccKine, iterMaxDyn, orderMax, highAccuracy)
    `- MbD::ASMTSpatialItem (position3D, rotationMatrix, xs, ys, zs, bryxs, bryys, bryzs, inxs, inys, inzs, inbryxs, inbryys, inbryzs)
       |- MbD::ASMTMarker
       |  |- MbD::ASMTCurveMarker (parameter)
@@ -260,7 +260,7 @@ std::enable_shared_from_this<MbDMath>
    |  |  |- MbD::Integrator (direction)
    |  |  |  |- MbD::BasicIntegrator (system, istep, iTry, maxTry, tpast, t, tnew, h, hnew, order, orderNew, orderMax, opBDF, _continue)
    |  |  |  |  |- MbD::BasicDAEIntegrator (y, ydot, dy, aF, corAbsTol, corRelTol, integAbsTol, integRelTol, ypast, ydotpast, pFpy, pFpydot, matG, alp, truncError, corOK, extrapolator, newtonRaphson)
-   |  |  |  |  |  |- MbD::NormalBasicDAEIntegrator (opBDFhigher)
+   |  |  |  |  |  |- MbD::NormalBasicDAEIntegrator (opBDFhigher, heldSize, lastHeldStep, heldCount)
    |  |  |  |  |  `- MbD::StartingBasicDAEIntegrator (startingBDF)
    |  |  |  |  `- MbD::BasicQuasiIntegrator
    |  |  |  `- MbD::IntegratorInterface (system, motionBoundary, outputIndex, tout, hout, hmin, hmax, tstart, tend, integrator)
@@ -311,7 +311,7 @@ std::enable_shared_from_this<MbDMath>
    |  |  |        |  |  `- MbD::PosICNewtonRaphson (pivotRowLimits, completedUpdates, updates)
    |  |  |        |  `- MbD::PosKineNewtonRaphson
    |  |  |        `- MbD::StaticICNewtonRaphson (nqsu, qsuOld, qsuWeights)
-   |  |  |- MbD::SystemSolver (system, icTypeSolver, setsOfRedundantConstraints, errorTolPosKine, errorTolAccKine, iterMaxPosKine, iterMaxAccKine, basicIntegrator, collisionIntegrator, collisionJoint, collisionMaxStep, tstartPasts, tstart, tend, toutFirst, firstOutputIndex, hmin, hmax, hout, direction, corAbsTol, corRelTol, intAbsTol, intRelTol, iterMaxDyn, orderMax, translationLimit, rotationLimit, positionReport, movementLimitsClosed, timeConversionClosed, scheduleTimeScale, startSeconds, endSeconds, intervalSeconds)
+   |  |  |- MbD::SystemSolver (system, icTypeSolver, setsOfRedundantConstraints, errorTolPosKine, errorTolAccKine, iterMaxPosKine, iterMaxAccKine, basicIntegrator, collisionIntegrator, collisionJoint, collisionMaxStep, tstartPasts, tstart, tend, toutFirst, firstOutputIndex, hmin, hmax, hout, direction, corAbsTol, corRelTol, intAbsTol, intRelTol, iterMaxDyn, orderMax, highAccuracy, translationLimit, rotationLimit, positionReport, movementLimitsClosed, timeConversionClosed, scheduleTimeScale, startSeconds, endSeconds, intervalSeconds)
    |  |  `- MbD::VelSolver (system, n, x, errorVector, jacobian, matrixSolver)
    |  |     |- MbD::VelICSolver (nqsu)
    |  |     |  `- MbD::VelICKineSolver
