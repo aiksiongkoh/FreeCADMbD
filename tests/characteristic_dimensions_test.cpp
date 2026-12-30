@@ -1400,6 +1400,51 @@ namespace {
         EXPECT_EQ(dynamics.startupConstraintBlend(*step, 1.0e8), 0.0);
     }
 
+    TEST_F(SystemPreparation, UndrivenRetryRequiresMeasuredAndPredictedMomentumRoundoff)
+    {
+        using Column = MbD::FullColumn<double>;
+        auto part = body(1.0, 1.0);
+        model->nondimensionalize(MbD::Units());
+        auto dynamics = MbD::DynIntegrator::With();
+        dynamics->setSystem(model->systemSolver.get());
+        dynamics->assignEquationNumbers();
+        part->useEquationNumbers();
+        part->mX = Inertia::With(3, 1.0);
+        part->mE = MbD::FullMatrix<double>::With(4, 4);
+        auto step = std::dynamic_pointer_cast<MbD::BasicDAEIntegrator>(dynamics->integrator);
+        ASSERT_TRUE(step);
+        const auto n = dynamics->neqn;
+        ASSERT_EQ(15u, n);
+        step->istep = 1;
+        step->corOK = true;
+        step->truncError = 2.0;
+        step->y = Column::With(n, 0.0);
+        step->ypast->push_back(step->y);
+        step->aF = Column::With(n, 0.0);
+        step->integAbsTol = Column::With(n, 1.0);
+        step->integRelTol = Column::With(n, std::numeric_limits<double>::min());
+        // Four active components. The rotational row has weight 1 + 0.5*2.
+        part->mE->atijput(0, 0, 1.0);
+        step->integRelTol->at(part->ipX) = 0.0;
+        step->integRelTol->at(part->iqX()) = 0.0;
+        step->integRelTol->at(part->iqE()) = 0.0;
+        step->integRelTol->at(part->ipE) = 0.5;
+        step->y->at(part->ipE) = 2.0;
+        step->aF->at(part->ipE+1) = 1.0e6;
+        auto retry = [&](double residual, double coefficient) {
+            dynamics->preFirstStep();
+            step->iTry = 1;
+            step->aF->at(part->ipE) = residual;
+            dynamics->activateIntegrationRoundoffAllowance();
+            step->iTry = 2;
+            return dynamics->startupConstraintBlend(*step, coefficient);
+        };
+        EXPECT_EQ(0.0, retry(3.99, 1.0e20));
+        EXPECT_EQ(0.0, retry(4.0, 1.0));
+        EXPECT_GT(retry(-4.0, -1.0e20), 0.0);
+        EXPECT_EQ(0.0, retry(0.0, 1.0e20));
+    }
+
     TEST(StartupConstraints, LegacyTreePullerTracksAnalyticSliderWithoutRelaxingTolerance)
     {
         auto assembly = MbD::ASMTAssembly::assemblyFromFile(
@@ -2615,7 +2660,7 @@ namespace {
         std::shared_ptr<MbD::ASMTAssembly> assembly;
 
         void simulate(const std::string& file, bool automatic, bool kinematic,
-                      double duration, size_t intervals, double tolerance)
+                      double duration, size_t intervals, double tolerance, bool highAccuracy = false)
         {
             model = MbD::System::With();
             assembly = MbD::ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/" + file);
@@ -2623,6 +2668,7 @@ namespace {
             ASSERT_GT(saved.size(), 2u);
             const auto schedule = assembly->simulationParameters;
             const double interval = duration / intervals;
+            schedule->highAccuracy = highAccuracy;
             schedule->seterrorTol(tolerance);
             schedule->hmin = 1.0e-12;
             schedule->hout = interval;
@@ -3215,14 +3261,13 @@ namespace {
         constexpr double equilibrium = 1.0 - m*g/k, decay = c/(2.0*m);
         const double w = std::sqrt(k/m - decay*decay);
         const double a = 0.72970303805189 - equilibrium, b = (-3.0 + decay*a)/w;
-        for (bool automatic : {false, true}) {
+        for (bool highAccuracy : {false, true}) for (bool automatic : {false, true}) {
+            SCOPED_TRACE(testing::Message() << "highAccuracy=" << highAccuracy);
             struct Errors { double position, velocity, acceleration, force; };
             Errors previous{};
-            for (double tolerance : {1.0e-6, 1.0e-9, 1.0e-10}) {
-                // Identity integration stops at the minimum step at 1.0e-10.
-                if (!automatic && tolerance == 1.0e-10) continue;
+            for (double tolerance : {1.0e-6, 1.0e-9, 1.0e-10, 1.0e-12}) {
                 SCOPED_TRACE(testing::Message() << "automatic=" << automatic << " errorTol=" << tolerance);
-                ASSERT_NO_FATAL_FAILURE(simulate("springdamper.asmt", automatic, false, 3.0, 100, tolerance));
+                ASSERT_NO_FATAL_FAILURE(simulate("springdamper.asmt", automatic, false, 3.0, 100, tolerance, highAccuracy));
                 if (automatic) EXPECT_NEAR(model->mbdUnits->length / 3.0, model->mbdUnits->time, 1.0e-12);
                 const auto slider = assembly->parts->at(0);
                 const auto forces = assembly->forcesTorques->at(0)->dataSeries;
@@ -3230,6 +3275,7 @@ namespace {
                 Errors peak{};
                 const Errors budget = tolerance == 1.0e-6 ? Errors{5.0e-4, 3.0e-3, 1.0e-1, 5.0e-2}
                                     : tolerance == 1.0e-9 ? Errors{3.0e-6, 3.0e-5, 2.0e-3, 5.0e-4}
+                                    : tolerance == 1.0e-12 ? Errors{3.0e-8, 3.0e-7, 3.0e-6, 1.0e-5}
                                                          : Errors{1.0e-6, 1.0e-5, 5.0e-4, 1.0e-4};
                 for (size_t i = 1; i < assembly->times->size(); ++i) {
                     const double t = assembly->times->at(i);
@@ -3374,16 +3420,8 @@ namespace {
             trace->initialize();
             trace->setSystem(start.get());
             start->newtonRaphson = trace;
-            try {
-                dynamics->run();
-                EXPECT_EQ(102u, assembly->times->size());
-            } catch (const SimulationStoppingError& error) {
-                const std::string reason = error.what();
-                if (automatic && tolerance == 1.0e-10) throw;
-                if (reason.find(tolerance == 1.0e-10 ? "user specified minimum" : "tolerance is too demanding")
-                    == std::string::npos) throw;
-                std::cout << "SliderStop " << reason << '\n';
-            }
+            dynamics->run();
+            EXPECT_EQ(102u, assembly->times->size());
             ASSERT_NO_FATAL_FAILURE(trace->report(*dynamics, tolerance));
         };
         for (bool automatic : {false, true}) for (double tolerance : {1.0e-10, 1.0e-12})

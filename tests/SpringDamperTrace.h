@@ -174,10 +174,16 @@ namespace {
                 const double value = std::abs(dx->at(j)) / weight;
                 if (regression::recordMaximum(peak, value)) component = j;
             }
+            // Replay evaluates the original position equations. Capture their
+            // live values even when Newton uses a blended constraint row.
+            auto residual = y->copy();
+            const auto constraints = daeSystem->system->system->allConstraints();
+            for (const auto& constraint : *constraints)
+                residual->at(constraint->iG) = constraint->aG;
             samples.push_back({daeSystem->istep, daeSystem->iTry, iterNo, component,
                 daeSystem->tnew, daeSystem->h, daeSystem->alp, peak,
                 x->at(10) - xold->at(10), x->at(11) - xold->at(11), accepted, stalled,
-                !accepted && iterNo + 1 == iterMax, x->copy(), daeSystem->ydot->copy(), y->copy(),
+                !accepted && iterNo + 1 == iterMax, x->copy(), daeSystem->ydot->copy(), residual,
                 BdfHistoryScale(*daeSystem), {dx->at(10), dx->at(11), dx->at(12), dx->at(13)}});
             return accepted;
         }

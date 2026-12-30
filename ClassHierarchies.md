@@ -266,7 +266,7 @@ std::enable_shared_from_this<MbDMath>
    |  |  |  `- MbD::IntegratorInterface (system, motionBoundary, outputIndex, tout, hout, hmin, hmax, tstart, tend, integrator)
    |  |  |     |- MbD::DAEIntegrator (neqn, ncon)
    |  |  |     |  |- MbD::CollisionIntegrator (contact_, state_, derivative_, incomingState_, result_, terminalImpulse_)
-   |  |  |     |  `- MbD::DynIntegrator (outputAtMotionBoundary, squareKinematics, translationalMomentumRoundoffActive, startupCorrectionActive, startupPositionConsistent)
+   |  |  |     |  `- MbD::DynIntegrator (outputAtMotionBoundary, rotationalStartupRetry, squareKinematics, translationalMomentumRoundoffActive, startupCorrectionActive, startupPositionConsistent)
    |  |  |     `- MbD::QuasiIntegrator
    |  |  |        |- MbD::ICKineIntegrator
    |  |  |        |- MbD::KineIntegrator

@@ -113,7 +113,9 @@ The first BDF derivative contains a factor of `2/h`. At very small steps
 this amplifies coordinate roundoff into velocity and then momentum. A
 smaller step can therefore increase the estimated local error.
 
-This fallback applies to driven systems with free dynamic coordinates.
+This fallback requires free dynamic coordinates. For undriven systems
+the rejected trial must also show a [measured rotational momentum
+inconsistency](MbDNondimensionalization.md#rotational-momentum-at-startup).
 After a rejected first step, the dynamic integrator estimates the weighted RMS
 of momentum roundoff using the BDF derivative coefficient, current mass
 blocks and coordinate magnitudes. If the estimate `s` reaches 1, the

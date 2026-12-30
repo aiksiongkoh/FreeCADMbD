@@ -938,13 +938,33 @@ is unchanged.
 | --- | --- | ---: | ---: | ---: | ---: |
 | 1.0e-6 | Both | 5.0e-4 | 3.0e-3 | 1.0e-1 | 5.0e-2 |
 | 1.0e-9 | Both | 3.0e-6 | 3.0e-5 | 2.0e-3 | 5.0e-4 |
-| 1.0e-10 | Automatic | 1.0e-6 | 1.0e-5 | 5.0e-4 | 1.0e-4 |
+| 1.0e-10 | Both | 1.0e-6 | 1.0e-5 | 5.0e-4 | 1.0e-4 |
+| 1.0e-12 | Both | 3.0e-8 | 3.0e-7 | 3.0e-6 | 1.0e-5 |
 
-**Open numerical limitation.** With the same spring-damper schedule, the
-identity run at 1.0e-10 requested a step below hmin near 3.16404e-5 s.
-At 1.0e-12 both modes exhausted first-step attempts. These exploratory
-cases remain unresolved. The diagnostic below examines their iterations
-separately from the trajectory acceptance tests.
+### Rotational momentum at startup
+
+The slider guide holds the orientation fixed. A Newton increment smaller
+than half an orientation component's floating-point spacing can leave that
+component unchanged while updating its conjugate momentum. The first BDF
+coefficient has magnitude 2/h, so shortening the step can amplify this
+inconsistency. At `errorTol = 1e-12` the original first trial on Windows
+had a rotational contribution of 35.77 (identity) or 102.08 (automatic)
+in units of the weighted integration error.
+
+On a corrected first trial rejected for excessive truncation error,
+measure the rotational momentum rows of the final residual before
+prediction overwrites the trial state. For each included row use
+`r = pE - mE qEdot` and `w = atol + rtol abs(pE)`. Divide the Euclidean
+norm of these ratios by the square root of the number of **all** active
+integration components, as in the full RMS. An undriven system needs
+both this measured contribution and the predicted roundoff estimate
+to reach one for the [startup constraint correction](ASMT-simulation-survey.md#startup-constraint-correction)
+to activate. The measured trigger applies only to the next attempt.
+The solver retains the original position checks and integration weights.
+
+The trajectory test checks the four tolerance levels above in both
+accuracy modes. These are local solver tolerances. At very tight settings,
+roundoff can limit further improvement in individual output peaks.
 
 ### Spring-damper convergence diagnostics
 
@@ -955,8 +975,10 @@ The [test](../tests/characteristic_dimensions_test.cpp) installs a
 The production corrector makes each convergence decision. After integration
 the test replays the captured states and rates, verifies the residuals and
 checks the axial stiffness and damping derivatives in solver coordinates.
-The diagnostic permits the three known stops. Passing it verifies the
-diagnostics and the successful control run, not completion of all trajectories.
+The diagnostic requires completion at 1.0e-10 and 1.0e-12 in both scaling
+modes. It records the original position residuals for replay even when the
+corrector blends them with velocity equations. The historical traces below
+describe earlier solver versions before the startup correction.
 
 The trace uses zero-based indexing. Columns 3–6 are momenta conjugate to
 the Euler parameters in columns 10–13. Rows 10–13 are their generalized

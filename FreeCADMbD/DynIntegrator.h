@@ -78,6 +78,8 @@ namespace MbD {
 
     private:
         void recoverOutput();
+        bool rotationalMomentumExceedsTolerance(const BasicDAEIntegrator& step) const;
+        bool rotationalStartupRetry = false;
         bool squareKinematics = false;
         bool translationalMomentumRoundoffActive = false;
         bool startupCorrectionActive = false;

@@ -128,10 +128,10 @@ void DynIntegrator::preFirstStep()
 {
     DAEIntegrator::preFirstStep();
     startupCorrectionActive = false;
+    rotationalStartupRetry = false;
     const auto& model = *system->system;
-    // Restrict this fallback to driven systems with free dynamic coordinates.
     // Fully prescribed systems already have a kinematic solution path.
-    startupPositionConsistent = !squareKinematics && !model.motions->empty()
+    startupPositionConsistent = !squareKinematics
         && ncon > 0 && model.limits->empty() && model.contactEndFrames().empty();
     if (!startupPositionConsistent) return;
     const auto constraints = system->allConstraints();
@@ -146,8 +146,11 @@ void DynIntegrator::preFirstStep()
 
 double DynIntegrator::startupConstraintBlend(const BasicDAEIntegrator& step, double coefficient)
 {
+    const bool measuredRetry = rotationalStartupRetry;
+    rotationalStartupRetry = false;
     if (!startupPositionConsistent ||
         (!startupCorrectionActive && (step.istep != 1 || step.iTry <= 1
+            || (system->system->motions->empty() && !measuredRetry)
             || (step.corOK && step.truncError <= 1.0))))
         return 0.0;
 
@@ -183,11 +186,46 @@ double DynIntegrator::startupConstraintBlend(const BasicDAEIntegrator& step, dou
     return noise * noise / (1.0 + noise * noise);
 }
 
+bool DynIntegrator::rotationalMomentumExceedsTolerance(const BasicDAEIntegrator& step) const
+{
+    // Part::fillDynError stores pE - mE*qEdot in the momentum rows.
+    // Measure their contribution to the full RMS before the next predictor
+    // replaces the corrected state. Use the original integration weights.
+    size_t count = 0;
+    constexpr double excluded = std::numeric_limits<double>::min();
+    for (double relative : *step.integRelTol)
+        if (relative != excluded) ++count;
+    if (!count) return false;
+
+    double norm = 0.0;
+    for (const auto& part : *system->parts()) {
+        for (size_t k = 0; k < 4; ++k) {
+            const auto i = part->ipE + k;
+            const double relative = step.integRelTol->at(i);
+            if (relative == excluded) continue;
+            const double weight = step.integAbsTol->at(i) + relative * std::abs(step.y->at(i));
+            if (!(weight > 0.0) || !std::isfinite(weight)) return false;
+            norm = std::hypot(norm, step.aF->at(i) / weight);
+        }
+    }
+    return std::isfinite(norm) && norm >= std::sqrt(static_cast<double>(count));
+}
+
 bool DynIntegrator::activateIntegrationRoundoffAllowance()
 {
-    if (startupCorrectionActive || translationalMomentumRoundoffActive || !system || !system->system)
+    if (startupCorrectionActive || !system || !system->system)
         return false;
     const auto& model = *system->system;
+    // calcTruncError calls here only after a corrected trial exceeds tolerance.
+    // A rotational inconsistency requires a retry with unchanged tolerances.
+    if (startupPositionConsistent && model.motions->empty() && integrator->istep == 1) {
+        const auto& step = static_cast<const BasicDAEIntegrator&>(*integrator);
+        if (step.corOK && rotationalMomentumExceedsTolerance(step)) {
+            rotationalStartupRetry = true;
+            return false;
+        }
+    }
+    if (translationalMomentumRoundoffActive) return false;
     // Identity runs finalize the clock without selecting characteristic units.
     model.requireUsablePreparation();
     if (!model.physicalTime()->isFinalized()) return false;
