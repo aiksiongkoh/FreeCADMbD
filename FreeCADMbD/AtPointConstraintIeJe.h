@@ -28,6 +28,8 @@ namespace MbD {
         std::string constraintSpec() override;
         void fillPosICJacob(SpMatDsptr mat) override;
         void fillPosICError(FColDsptr col) override;
+        bool supportsConstraintRate() const override { return true; }
+        void fillConstraintRate(ConstraintRate& rate) const override;
         void fillPosKineJacob(SpMatDsptr mat) override;
         void preVelIC() override;
         void fillVelICError(FColDsptr col) override;

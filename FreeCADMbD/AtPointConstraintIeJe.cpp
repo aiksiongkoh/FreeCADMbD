@@ -7,6 +7,7 @@
  ***************************************************************************/
 
 #include "AtPointConstraintIeJe.h"
+#include "ConstraintRate.h"
 #include "EndFrameq.h"
 #include "EndFrameqt.h"
 #include "EndFramet.h"
@@ -189,6 +190,16 @@ void AtPointConstraintIeJe::assembleJacobian(SpMatDsptr mat,
 void AtPointConstraintIeJe::fillPosICJacob(SpMatDsptr mat)
 {
     assembleJacobian(mat,true,true,true);
+}
+
+void AtPointConstraintIeJe::fillConstraintRate(ConstraintRate& rate) const
+{
+    rate.block(iqEI, iqEI, ppGpEIpEI);
+    rate.block(iqEJ, iqEJ, ppGpEJpEJ);
+    if (!hasPrescribedTime()) return;
+    rate.explicitRate = dispIeJeO->getpVectorpt()->at(axis);
+    if (iqEI != SIZE_MAX)
+        rate.timePartial(iqEI, dispIeJeO->getppVectorpEIpt()->at(axis));
 }
 
 void AtPointConstraintIeJe::fillPosKineJacob(SpMatDsptr mat)

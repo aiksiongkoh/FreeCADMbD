@@ -41,5 +41,10 @@ namespace MbD {
 
         SpMatDsptr pypx;
         BasicDAEIntegrator* daeSystem;
+
+    private:
+        void prepareConstraintCorrection();
+        double constraintBlend = 0.0;
+        bool positionSatisfied = true;
     };
 }

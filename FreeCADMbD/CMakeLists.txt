@@ -548,6 +548,7 @@ set(FREECADMBD_HEADERS
 		ConstantGravity.h
 		ConstantVelocityJoint.h
 		Constraint.h
+		ConstraintRate.h
 		ConstraintIeJe.h
 		ConstraintSet.h
 		ConstVelConstraintIeJe.h

@@ -10,6 +10,7 @@
 #include "EndFrameq.h"
 #include "EndFrameqt.h"
 #include "DirectionCosineConstraintIeJe.h"
+#include "ConstraintRate.h"
 #include "SimulationStoppingError.h"
 
 using namespace MbD;
@@ -325,6 +326,17 @@ void DirectionCosineConstraintIeJe::fillPosICError(FColDsptr col)
     if (hasContactParameters()) parameters_.addResidual(col, lam);
     ConstraintIeJe::fillPosICError(col);
     addBodyResidual(col);
+}
+
+void DirectionCosineConstraintIeJe::fillConstraintRate(ConstraintRate& rate) const
+{
+    rate.block(iqEI, iqEI, ppGpEIpEI);
+    rate.block(iqEI, iqEJ, ppGpEIpEJ, true);
+    rate.block(iqEJ, iqEJ, ppGpEJpEJ);
+    if (!hasPrescribedTime()) return;
+    rate.explicitRate = aAijIeJe->pvaluept();
+    if (iqEI != SIZE_MAX) rate.timePartial(iqEI, aAijIeJe->ppvaluepEIpt());
+    if (iqEJ != SIZE_MAX) rate.timePartial(iqEJ, aAijIeJe->ppvaluepEJpt());
 }
 
 void DirectionCosineConstraintIeJe::fillPosKineJacob(SpMatDsptr mat)

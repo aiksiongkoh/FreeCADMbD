@@ -9,6 +9,8 @@
 #include "PositionAssemblyObservation.h"
 #include "ExactPendulum.h"
 #include "SparseMatrix.h"
+#include "DAECorrector.h"
+#include "ConstraintRate.h"
 #include "ASMTPart.h"
 #include "ASMTPrincipalMassMarker.h"
 #include "ASMTMarker.h"
@@ -1311,6 +1313,126 @@ namespace {
                     EXPECT_NEAR(body->ys->at(i), offset * (angle - std::sin(angle)), 1.0e-11);
                 }
             }
+        }
+    }
+
+    TEST(StartupConstraints, VelocityJacobianIncludesMixedAndExplicitTimeTerms)
+    {
+        // G = x*y + t*x at x=2, y=3, t=1 and rates (5,7).
+        // V = (y+t)*xdot + x*ydot + x = 36. At fixed rates Vq = (8,5).
+        for (double coefficient : {-4.0, 4.0}) {
+            auto matrix = std::make_shared<MbD::SparseMatrix<double>>(2, 2);
+            matrix->atijput(0, 0, 4.0);
+            matrix->atijput(0, 1, 2.0);
+            const auto rates = std::make_shared<MbD::FullColumn<double>>(
+                std::initializer_list<double>{5.0, 7.0});
+            const double scale = 0.5 / coefficient;
+            MbD::ConstraintRate row(matrix, 0, rates, scale);
+            const auto one = MbD::FullMatrix<double>::With({{1.0}});
+            row.block(0, 1, one, true);
+            row.timePartial(0, one->at(0));
+            row.explicitRate = 2.0;
+            EXPECT_DOUBLE_EQ(row.residual(8.0, 0.5), 4.0 + scale * 36.0);
+            EXPECT_DOUBLE_EQ(matrix->at(0)->at(0), 4.0 + scale * 8.0);
+            EXPECT_DOUBLE_EQ(matrix->at(0)->at(1), 2.0 + scale * 5.0);
+        }
+    }
+
+    TEST_F(SystemPreparation, StartupGuardRejectsDriftEvenWithZeroBlendedResidual)
+    {
+        using Column = MbD::FullColumn<double>;
+        struct TrialDynamics final : MbD::DynIntegrator {
+            double gap = 0.0;
+            void fillF(MbD::FColDsptr residual) override { residual->at(neqn - 1) = gap; }
+            void fillpFpy(MbD::SpMatDsptr) override {}
+            void fillpFpydot(MbD::SpMatDsptr) override {}
+        } dynamics;
+        auto part = body(1.0, 1.0);
+        auto drive = MbD::PrescribedMotion::With("drive");
+        drive->connectsItoJ(endpoint(model->asmFrame, 0.0), endpoint(part->partFrame, 0.0));
+        model->addMotion(drive);
+        model->nondimensionalize(MbD::Units());
+        dynamics.initialize();
+        dynamics.setSystem(model->systemSolver.get());
+        dynamics.assignEquationNumbers();
+        part->useEquationNumbers();
+        part->mX = Inertia::With(3, 1.0);
+        part->mE = MbD::FullMatrix<double>::With(4, 4);
+        const size_t n = dynamics.neqn;
+        ASSERT_EQ(n, 15u);
+        dynamics.preFirstStep();
+        auto step = MbD::NormalBasicDAEIntegrator::With();
+        step->setSystem(&dynamics);
+        step->istep = step->iTry = 1;
+        step->y = Column::With(n, 0.0);
+        step->ydot = Column::With(n, 0.0);
+        step->ypast->push_back(step->y);
+        step->integAbsTol = step->corAbsTol = Column::With(n, 1.0e-8);
+        step->integRelTol = Column::With(n, 0.0);
+        step->aF = Column::With(n, 0.0);
+        step->pFpy = std::make_shared<MbD::SparseMatrix<double>>(n, n);
+        step->pFpydot = std::make_shared<MbD::SparseMatrix<double>>(n, n);
+        step->opBDF = MbD::StableBackwardDifference::With();
+        step->opBDF->order = 1;
+        step->opBDF->operatorMatrix = MbD::FullMatrix<double>::With({{-1.0e20}});
+        EXPECT_EQ(dynamics.startupConstraintBlend(*step, 1.0e20), 0.0);
+        step->iTry = 2;
+        EXPECT_EQ(dynamics.startupConstraintBlend(*step, 1.0), 0.0);
+        step->corOK = true;
+        step->truncError = 0.5;
+        EXPECT_EQ(dynamics.startupConstraintBlend(*step, 1.0e20), 0.0);
+        step->truncError = 1.5;
+        auto corrector = step->newtonRaphson;
+        corrector->preRun();
+        corrector->initializeGlobally();
+        corrector->iterNo = 0;
+        corrector->dxNorms = std::make_shared<std::vector<double>>(1, 0.0);
+        dynamics.gap = 2 * model->systemSolver->errorTolPosKine;
+        corrector->fillY();
+        EXPECT_EQ(corrector->y->at(n - 1), 0.0);
+        EXPECT_FALSE(corrector->isConverged());
+        dynamics.gap = 0.0;
+        corrector->fillY();
+        EXPECT_TRUE(corrector->isConverged());
+        step->istep = 2;
+        EXPECT_GT(dynamics.startupConstraintBlend(*step, 1.0e8), 0.0);
+        dynamics.preFirstStep();
+        EXPECT_EQ(dynamics.startupConstraintBlend(*step, 1.0e8), 0.0);
+    }
+
+    TEST(StartupConstraints, LegacyTreePullerTracksAnalyticSliderWithoutRelaxingTolerance)
+    {
+        auto assembly = MbD::ASMTAssembly::assemblyFromFile(
+            std::string(TEST_DATA_PATH) + "/legacy/TreePuller2.asmt");
+        const auto settings = assembly->simulationParameters;
+        ASSERT_EQ(settings->errorTol, 1.0e-8);
+        assembly->runScheduledWithPositionRetry(MbD::ScheduledAnalysis::Dynamic, MbD::ScalingMode::Automatic);
+        ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+        ASSERT_TRUE(assembly->mbdSystem->selectedDimensions());
+        EXPECT_EQ(settings->intAbsTol, 1.0e-8);
+        EXPECT_EQ(settings->intRelTol, 1.0e-8);
+        EXPECT_EQ(settings->corAbsTol, 1.0e-8);
+        EXPECT_EQ(settings->corRelTol, 1.0e-8);
+        ASSERT_EQ(assembly->times->size(), 202u);
+        ASSERT_EQ(assembly->parts->size(), 6u);
+        // Slider 1110 measures part 7 relative to the marker 72 mm along
+        // part 8's moving Z axis. Differentiate that projection independently.
+        for (size_t i = 1; i < assembly->times->size(); ++i) {
+            const double t = 0.01 * (i - 1);
+            SCOPED_TRACE(t);
+            EXPECT_NEAR(assembly->times->at(i), t, 1.0e-14);
+            const auto a = std::dynamic_pointer_cast<MbD::PosVelAccData>(
+                assembly->parts->at(5)->dataSeries->at(i));
+            const auto b = std::dynamic_pointer_cast<MbD::PosVelAccData>(
+                assembly->parts->at(4)->dataSeries->at(i));
+            ASSERT_TRUE(a && b);
+            const auto axis = a->aAFf->column(2);
+            const auto offset = b->rFfF->minusFullColumn(a->rFfF);
+            const auto velocity = b->vFfF->minusFullColumn(a->vFfF);
+            const double frequency = std::numbers::pi / 2;
+            EXPECT_NEAR(axis->dot(offset) - 0.072, 0.557 - 0.1 * std::sin(frequency * t), 1.0e-8);
+            EXPECT_NEAR(axis->dot(velocity) + a->omeFfF->cross(axis)->dot(offset),
+                        -0.1 * frequency * std::cos(frequency * t), 1.0e-8);
         }
     }
 

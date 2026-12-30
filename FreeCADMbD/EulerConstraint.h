@@ -30,6 +30,8 @@ namespace MbD {
         void useEquationNumbers() override;
         void fillPosICError(FColDsptr col) override;
         void fillPosICJacob(SpMatDsptr mat) override;
+        bool supportsConstraintRate() const override { return true; }
+        void fillConstraintRate(ConstraintRate& rate) const override;
         void fillPosKineJacob(SpMatDsptr mat) override;
         void fillVelICJacob(SpMatDsptr mat) override;
         void fillAccICIterError(FColDsptr col) override;

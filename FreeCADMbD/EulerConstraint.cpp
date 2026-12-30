@@ -7,6 +7,7 @@
  ***************************************************************************/
  
 #include "EulerConstraint.h"
+#include "ConstraintRate.h"
 #include "Item.h"
 #include "PartFrame.h"
 
@@ -69,6 +70,12 @@ void EulerConstraint::fillPosICJacob(SpMatDsptr mat)
         auto ii = iqE + i;
         mat->atijplusNumber(ii, ii, twolam);
     }
+}
+
+void EulerConstraint::fillConstraintRate(ConstraintRate& rate) const
+{
+    for (size_t i = 0; i < 4; ++i)
+        rate.add(iqE + i, 2.0 * rate.velocity(iqE + i));
 }
 
 void EulerConstraint::fillPosKineJacob(SpMatDsptr mat)

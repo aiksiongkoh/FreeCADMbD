@@ -15,6 +15,7 @@
 #include "PositionAssemblyReport.h"
 
 namespace MbD {
+    class ConstraintRate;
     class Constraint : public Item
     {
         //iG aG lam mu lamDeriv owner 
@@ -23,6 +24,9 @@ namespace MbD {
         Constraint(const std::string& str) : Item(str) {}
         void initialize() override;
 
+        // Opt in only when the complete velocity linearization is available.
+        virtual bool supportsConstraintRate() const { return false; }
+        virtual void fillConstraintRate(ConstraintRate&) const {}
         void fillAccICIterJacob(SpMatDsptr mat) override;
         void fillConstraints(std::shared_ptr<std::vector<std::shared_ptr<Constraint>>> allConstraints) override;
         void fillDispConstraints(std::shared_ptr<std::vector<std::shared_ptr<Constraint>>> dispConstraints) override;

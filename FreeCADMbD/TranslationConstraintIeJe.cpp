@@ -9,6 +9,7 @@
 #include <algorithm>
 
 #include "TranslationConstraintIeJe.h"
+#include "ConstraintRate.h"
 #include "DispCompiIeJeIe.h"
 #include "System.h"
 #include "EndFrameqt.h"
@@ -501,6 +502,25 @@ void TranslationConstraintIeJe::fillPosICError(FColDsptr col)
     if (hasContactParameters()) parameters_.addResidual(col,lam);
     ConstraintIeJe::fillPosICError(col);
     addBodyResidual(col);
+}
+
+void TranslationConstraintIeJe::fillConstraintRate(ConstraintRate& rate) const
+{
+    rate.block(iqXI, iqEI, ppGpXIpEI, true);
+    rate.block(iqEI, iqEI, ppGpEIpEI);
+    rate.block(iqEI, iqXJ, ppGpEIpXJ, true);
+    rate.block(iqEI, iqEJ, ppGpEIpEJ, true);
+    rate.block(iqEJ, iqEJ, ppGpEJpEJ);
+    if (!hasPrescribedTime()) return;
+    rate.explicitRate = riIeJeIe->pvaluept();
+    if (iqXI != SIZE_MAX) {
+        rate.timePartial(iqXI, riIeJeIe->ppvaluepXIpt());
+        rate.timePartial(iqEI, riIeJeIe->ppvaluepEIpt());
+    }
+    if (iqXJ != SIZE_MAX) {
+        rate.timePartial(iqXJ, riIeJeIe->ppvaluepXJpt());
+        rate.timePartial(iqEJ, riIeJeIe->ppvaluepEJpt());
+    }
 }
 
 void TranslationConstraintIeJe::fillPosKineJacob(SpMatDsptr mat)

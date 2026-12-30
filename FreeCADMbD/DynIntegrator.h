@@ -16,6 +16,7 @@
 #include <functional>
 
 namespace MbD {
+    class BasicDAEIntegrator;
     class DynIntegrator : public DAEIntegrator
     {
         //
@@ -26,6 +27,7 @@ namespace MbD {
         FColDsptr integrationRelativeTolerance() override;
         FColDsptr integrationAbsoluteTolerance() override;
         bool activateIntegrationRoundoffAllowance() override;
+        double startupConstraintBlend(const BasicDAEIntegrator& step, double coefficient);
         double momentumRoundoffNorm(const std::vector<double>& error,
             const std::vector<double>& weight, double gain) const;
         FColDsptr effectiveIntegrationAbsoluteTolerance(
@@ -59,6 +61,7 @@ namespace MbD {
         void preDAEOutput() override;
         void preDAEPredictor();
         void preDAEStep();
+        void preFirstStep() override;
         void preRun() override;
         void run() override;
         double suggestSmallerOrAcceptFirstStepSize(double hnew) override;
@@ -77,6 +80,8 @@ namespace MbD {
         void recoverOutput();
         bool squareKinematics = false;
         bool translationalMomentumRoundoffActive = false;
+        bool startupCorrectionActive = false;
+        bool startupPositionConsistent = false;
     };
 }
 

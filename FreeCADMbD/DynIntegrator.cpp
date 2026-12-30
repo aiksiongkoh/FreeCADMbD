@@ -124,9 +124,68 @@ double DynIntegrator::momentumRoundoffNorm(const std::vector<double>& error,
     return norm;
 }
 
+void DynIntegrator::preFirstStep()
+{
+    DAEIntegrator::preFirstStep();
+    startupCorrectionActive = false;
+    const auto& model = *system->system;
+    // Restrict this fallback to driven systems with free dynamic coordinates.
+    // Fully prescribed systems already have a kinematic solution path.
+    startupPositionConsistent = !squareKinematics && !model.motions->empty()
+        && ncon > 0 && model.limits->empty() && model.contactEndFrames().empty();
+    if (!startupPositionConsistent) return;
+    const auto constraints = system->allConstraints();
+    for (const auto& constraint : *constraints) {
+        if (!constraint->supportsConstraintRate() ||
+            !(std::abs(constraint->aG) <= system->errorTolPosKine)) {
+            startupPositionConsistent = false;
+            break;
+        }
+    }
+}
+
+double DynIntegrator::startupConstraintBlend(const BasicDAEIntegrator& step, double coefficient)
+{
+    if (!startupPositionConsistent ||
+        (!startupCorrectionActive && (step.istep != 1 || step.iTry <= 1
+            || (step.corOK && step.truncError <= 1.0))))
+        return 0.0;
+
+    // Estimate how coordinate rounding propagates through qdot and p = M qdot.
+    // Use the previous accepted state and the predictor mass. Freeze this
+    // estimate for the entire Newton solve, including its convergence checks.
+    const auto& reference = step.ypast->at(0);
+    std::vector<double> error(reference->size()), weight(reference->size());
+    size_t count = 0;
+    constexpr double u = std::numeric_limits<double>::epsilon() / 2.0;
+    for (size_t i = 0; i < reference->size(); ++i) {
+        const double relative = step.integRelTol->at(i);
+        if (relative == std::numeric_limits<double>::min()) continue;
+        const double magnitude = std::abs(reference->at(i));
+        weight[i] = step.integAbsTol->at(i) + relative * magnitude;
+        if (!(weight[i] > 0.0) || !std::isfinite(weight[i])) return 0.0;
+        error[i] = u * std::max(1.0, magnitude);
+        ++count;
+    }
+    if (!count) return 0.0;
+    const double noise = momentumRoundoffNorm(error, weight, 1.0)
+        / std::sqrt(static_cast<double>(count)) * std::abs(coefficient);
+    if (!std::isfinite(noise) || !(noise > 0.0)) return 0.0;
+    if (!startupCorrectionActive && noise < 1.0) return 0.0;
+    startupCorrectionActive = true;
+
+    // Fade back to position equations as steps grow. A hard switch at
+    // the end of startup can reintroduce the same momentum error.
+    if (noise >= 1.0) {
+        const double inverse = 1.0 / noise;
+        return 1.0 / (1.0 + inverse * inverse);
+    }
+    return noise * noise / (1.0 + noise * noise);
+}
+
 bool DynIntegrator::activateIntegrationRoundoffAllowance()
 {
-    if (translationalMomentumRoundoffActive || !system || !system->system)
+    if (startupCorrectionActive || translationalMomentumRoundoffActive || !system || !system->system)
         return false;
     const auto& model = *system->system;
     // Identity runs finalize the clock without selecting characteristic units.
@@ -140,7 +199,7 @@ FColDsptr DynIntegrator::effectiveIntegrationAbsoluteTolerance(
     const FColDsptr& absolute, const FColDsptr& relative,
     const FColDsptr& reference, double derivativeCoefficient) const
 {
-    if (!translationalMomentumRoundoffActive || derivativeCoefficient == 0.0)
+    if (startupCorrectionActive || !translationalMomentumRoundoffActive || derivativeCoefficient == 0.0)
         return absolute;
 
     // With BDF history fixed, delta pX = m * a0 * delta qX. One solver

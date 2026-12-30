@@ -230,4 +230,4 @@ testapp/ASMT/torsionSprDmpTol8.asmt,D,exact,101,11009,167,true,completed
 testapp/ASMT/torsionTol8.asmt,D,exact,101,11009,1136,true,completed
 testapp/ASMT/torsionXX.asmt,D,exact,101,11009,534,true,completed
 testapp/ASMT/wobpump.asmt,D,exact,51,20553,77,true,completed
-testapp/legacy/TreePuller2.asmt,D,same stop,1,199,101,true,use identity scaling
+testapp/legacy/TreePuller2.asmt,D,same stop,1,199,101,true,completed after fix

@@ -14,6 +14,8 @@
 #include "BasicDAEIntegrator.h"
 #include "ConstantGravity.h"
 #include "Constraint.h"
+#include "ConstraintRate.h"
+#include "LinearMultiStepMethod.h"
 #include "DynIntegrator.h"
 #include "ForceTorqueIJ.h"
 #include "GESpMatParPvMarkoFast.h"
@@ -85,14 +87,39 @@ void DAECorrector::iterate()
     }
 }
 
+void DAECorrector::prepareConstraintCorrection()
+{
+    constraintBlend = 0.0;
+    positionSatisfied = true;
+    auto dynamics = dynamic_cast<DynIntegrator*>(daeSystem->system);
+    if (!dynamics) return;
+    constraintBlend = dynamics->startupConstraintBlend(*daeSystem,
+        daeSystem->correctorBDF()->pvdotpv());
+}
+
 void DAECorrector::fillPyPx()
 {
-    pypx = daeSystem->calcG();
+    // With blended rows fillY has already assembled the matching Jacobian
+    // at the current iterate, including after each in-place linear solve.
+    if (constraintBlend == 0.0) pypx = daeSystem->calcG();
 }
 
 void DAECorrector::fillY()
 {
     y = daeSystem->fillF();
+    if (constraintBlend == 0.0) return;
+    pypx = daeSystem->calcG();
+    const auto solver = daeSystem->system->system;
+    positionSatisfied = true;
+    const auto constraints = solver->allConstraints();
+    for (const auto& constraint : *constraints) {
+        const auto i = constraint->iG;
+        const double position = y->at(i);
+        if (!(std::abs(position) <= solver->errorTolPosKine)) positionSatisfied = false;
+        ConstraintRate rate(pypx, i, daeSystem->ydot, constraintBlend / daeSystem->alp);
+        constraint->fillConstraintRate(rate);
+        y->at(i) = rate.residual(position, constraintBlend);
+    }
 }
 
 void DAECorrector::passRootToSystem()
@@ -167,7 +194,9 @@ void DAECorrector::run()
 
 void DAECorrector::preRun()
 {
-    //auto basicDAEIntegrator = static_cast<BasicDAEIntegrator*>(system);
+    // Inspect the previous trial before clearing its status. A retry solely
+    // to grow an already acceptable first step must not activate the guard.
+    prepareConstraintCorrection();
     daeSystem->preDAECorrector();
 }
 
@@ -178,6 +207,8 @@ void DAECorrector::askSystemToUpdate()
 
 bool DAECorrector::isConverged()
 {
+    // The blended residual alone cannot certify the original position constraints.
+    if (!positionSatisfied) return false;
     if (daeSystem->isConvergedForand(iterNo, dxNorms)) return true;
     if (iterNo == 0 || !std::isfinite(dxNorm) || dxNorm < 0.5 * dxNorms->at(iterNo - 1)) return false;
 

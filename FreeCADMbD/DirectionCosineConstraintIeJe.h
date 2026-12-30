@@ -63,6 +63,8 @@ namespace MbD {
         virtual void initaAijIeJe();
         void useEquationNumbers() override;
         void fillPosICError(FColDsptr col) override;
+        bool supportsConstraintRate() const override { return true; }
+        void fillConstraintRate(ConstraintRate& rate) const override;
         void fillPosKineJacob(SpMatDsptr mat) override;
 
 
