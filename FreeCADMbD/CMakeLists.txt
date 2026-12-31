@@ -308,6 +308,7 @@ set(FREECADMBD_SRC
 		MbDSymbolicFunction.cpp
 		MomentOfInertiaSolver.cpp
 		MotionFunctionParser.cpp
+		MovementLimits.cpp
 		Negative.cpp
 		NewtonRaphson.cpp
 		NewtonRaphsonError.cpp
@@ -719,6 +720,7 @@ set(FREECADMBD_HEADERS
 		MbDSymbolicFunction.h
 		MomentOfInertiaSolver.h
 		MotionFunctionParser.h
+		MovementLimits.h
 		Negative.h
 		NewtonRaphson.h
 		NewtonRaphsonError.h

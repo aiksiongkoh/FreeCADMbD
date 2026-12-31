@@ -38,6 +38,7 @@
 #include "MotionSplineEvents.h"
 #include "PosICDragNewtonRaphson.h"
 #include "PosICDragLimitNewtonRaphson.h"
+#include "LimitIJ.h"
 #include "SimulationStoppingError.h"
 #include "CollisionIntegrator.h"
 #include "CollisionDerivativeICSolver.h"
@@ -145,6 +146,8 @@ void SystemSolver::nondimensionalizeTimes(const std::shared_ptr<Units>& units)
         startSeconds = tstart;
         endSeconds = tend;
         intervalSeconds = hout;
+        minStepSeconds = hmin;
+        maxStepSeconds = hmax;
         hout = output;
         hmin = minimum;
         hmax = maximum;
@@ -203,6 +206,17 @@ void SystemSolver::initializeGlobally()
     //Do nothing.
 }
 
+void SystemSolver::verifyAcceptedState(bool solvedDerivatives)
+{
+    verifyRemovedConstraints(solvedDerivatives);
+    // A zero-duration assembly can represent a pre-drag pose outside its stops.
+    if ((intervalSeconds == 0.0 && tstart == tend) || system->limits->empty()) return;
+    const auto& units = *system->mbdUnits;
+    const double seconds = system->mbdTimeValue() * units.time;
+    for (const auto& limit : *system->limits)
+        limit->verifyTravel(units, seconds);
+}
+
 void SystemSolver::runAllIC(PositionAssemblyAttempt* initial, bool verifyRestart)
 {
     using Outcome = PositionAssemblyAttempt::Outcome;
@@ -245,7 +259,7 @@ void SystemSolver::runAllIC(PositionAssemblyAttempt* initial, bool verifyRestart
         auto discontinuities = system->discontinuitiesAtIC();
         if (discontinuities->empty())
         {
-            verifyRemovedConstraints(true);
+            verifyAcceptedState(true);
             break;
         }
 
@@ -325,7 +339,7 @@ void MbD::SystemSolver::runStaticIC()
     icTypeSolver = StaticICNewtonRaphson::With();
     icTypeSolver->setSystem(this);
     icTypeSolver->run();
-    verifyRemovedConstraints(false);
+    verifyAcceptedState(false);
 }
 
 bool SystemSolver::needToRedoPosIC()
@@ -648,6 +662,19 @@ double SystemSolver::minStepSize()
 double SystemSolver::firstOutputTime()
 {
     return toutFirst;
+}
+
+SystemSolver::OutputInterval SystemSolver::scheduledInterval(size_t index) const
+{
+    if (!index) throw SimulationStoppingError("Output intervals are numbered from one.");
+    // Preserve the nominal SI bounds even when scaled timestamps round in
+    // opposite directions. A standalone solver already works in seconds.
+    if (intervalSeconds > 0.0) {
+        const double sign = startSeconds < endSeconds ? 1.0 : -1.0;
+        return {std::fma(static_cast<double>(index - 1), sign * intervalSeconds, startSeconds),
+                intervalSeconds, minStepSeconds, maxStepSeconds, scheduleTimeScale};
+    }
+    return {scheduledOutputTime(index - 1), hout, hmin, hmax, 1.0};
 }
 
 double SystemSolver::scheduledOutputTime(size_t index) const

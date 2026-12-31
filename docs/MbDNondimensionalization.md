@@ -117,6 +117,17 @@ in seconds with a fused multiply-add, then converts the result to solver
 time. Dynamic restarts carry the next index across contact and motion
 events. A coincident motion knot uses the outgoing solution once.
 
+For kinematic and quasi-static runs, a complete output interval is divided
+into equal steps using the original `hout`, `hmin` and `hmax` in seconds.
+For example, a 1 s interval with step bounds of 0.2 and 0.3 s takes four
+0.25 s steps. Each internal time is computed from the interval origin and
+the step index. The last step lands on the scheduled output. This avoids
+a tiny extra step caused by repeatedly adding rounded time increments.
+The bounds apply to nominal steps, since subtracting two stored timestamps
+can introduce additional rounding. A tighter movement limit triggers a new
+partition of the remaining time in solver units. If no equal subdivision
+satisfies the bounds or time cannot advance, the solver stops.
+
 An off-grid end time leaves the last regular sample inside the requested
 interval. For example, with start 0 s, interval 0.1 s and end 0.195 s,
 the physical outputs are 0 and 0.1 s. A grid point within a rounding
@@ -627,12 +638,26 @@ the bound and tolerance by L. RotationLimitIJ uses the fixed angular scale
 of 1.0 rad. Conversion preserves the ASMT expressions, inequality direction
 and active state. A failed conversion leaves both values available for retry.
 
-The upper limit is satisfied when G < tol and the lower when G > −tol.
+During dragging the upper limit is satisfied when G < tol and the lower when G > −tol.
 Equality at the tolerance threshold remains unsatisfied. This includes
 equality at the bound when the tolerance is 0.0. The
 [limit tests](../tests/characteristic_dimensions_test.cpp) exercise these
 comparisons and the effect of activation on the equation count.
 
+For a nonzero scheduled interval the solver independently verifies both
+inactive and active limits at solved initial conditions, accepted steps and
+reconstructed output states. It recalculates G from the current marker
+geometry using the constraint's position residual. Translation is measured
+along marker I's Z axis. Rotation uses the existing relative angle branch.
+The signed excess is G for an upper bound and −G for a lower bound.
+An excess equal to the tolerance is permitted in this check, so an exact
+stop is admissible even with zero tolerance. Nonfinite residuals and excesses
+above the tolerance stop simulation before the offending state is published.
+Diagnostics use seconds, metres and radians.
+
+This check does not locate the exact crossing, detect every excursion between
+checked states, or apply an impact or sustained reaction. Initial-condition-only
+runs retain their existing behavior so a pre-drag pose can start outside a stop.
 Dragging retains identity scales. The solver's
 translationLimit and rotationLimit step restrictions are separate parameters.
 
@@ -674,6 +699,15 @@ progress check applies to them.
 
 ### Movement per integration step
 
+The default `rotationLimit` is π/6 radians (30 degrees) per body. The ASMT
+translation default remains 1e9 m. These are internal step controls. Changing
+them does not change the requested output times. The solver keeps explicit
+limits and separately caps estimated prescribed relative rotation at π/3.
+Two bodies rotating 30 degrees in opposite directions can move 60 degrees
+relative to one another. For a simple axial drive the direction-cosine
+residual is a signed sine of the angular discrepancy. At 60 degrees its
+slope still has magnitude 0.5. At 90 degrees the slope vanishes.
+
 Call [SystemSolver::nondimensionalizeMovementLimits](../FreeCADMbD/SystemSolver.cpp)
 once with the same units used for the parts, before local initialization.
 This conversion requires positive finite movement limits. It divides
@@ -682,16 +716,36 @@ Both converted limits must be representable before the solver installs them.
 The linear and angular speed cutoffs are fixed at 1.0e-15 in solver
 coordinates. They apply to the already nondimensionalized part rates.
 
-For ordinary steps [PartFrame](../FreeCADMbD/PartFrame.cpp) applies each
-movement restriction only at or above its corresponding dimensionless speed cutoff.
-Below that cutoff the proposed step passes unchanged to the remaining
-checks. At a nonzero speed the translation cap in solver time is
+For ordinary steps [PartFrame](../FreeCADMbD/PartFrame.cpp) ignores the
+speed contribution below its corresponding dimensionless cutoff.
+At a nonzero speed above the cutoff the translation cap in solver time is
 (translationLimit / L) / (speed / (L/T)), which recovers the physical
-duration after multiplication by T. Rotation follows the same rule.
+duration after multiplication by T. Angular travel is likewise unchanged
+by time scaling. The local rotational estimate includes angular acceleration,
+using |ω| h + |α| h² / 2. Startup uses all nonzero initial rates and keeps
+the starting movement bound across dynamic retries. Impulse integration
+has its own step policy.
 
-The [step tests](../tests/characteristic_dimensions_test.cpp) supply
-integrator time bounds separately in solver coordinates. This conversion
-leaves hmin, hmax, scheduling and first-step policies unchanged.
+[MovementLimits](../FreeCADMbD/MovementLimits.cpp) samples the prepared
+Euler rates at the ends, midpoint and quarter points of the proposed
+interval. For each component the quadratic interpolant through the ends
+and midpoint has Bernstein coefficients v0, 2 vm − (v0 + v1)/2 and v1.
+Their largest absolute value bounds the rate for a cubic angle law.
+The sum of component bounds allows for arbitrary Euler axis order.
+Connected fixed-axis gear ratios increase the estimate when a follower
+rotates faster. Quasi-static equilibrium clears body velocities, so the
+solver checks the prescribed rates on every step, including translation.
+At the beginning of a complete kinematic or quasi-static output interval,
+the solver also evaluates the prescribed angles at the scheduled target.
+This preserves expression errors at the target, such as division by zero,
+before the solver tries to approach it through shrinking internal steps.
+The checks restore the model clock before integration resumes.
+
+These estimates cannot certify the winding of an arbitrary motion.
+Unobserved oscillations, moving gear carriers and accelerations that change
+inside a step can invalidate the estimates. Use a smaller `hmax` when
+independent bounds on the motion require finer resolution. The solver
+does not relax `hmin` to accommodate an incompatible movement cap.
 
 ### Symbolic kinematic inputs
 

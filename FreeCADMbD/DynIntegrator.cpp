@@ -13,6 +13,7 @@
 #include <limits>
 
 #include "DynIntegrator.h"
+#include "MovementLimits.h"
 #include "MotionEvaluation.h"
 #include "AccICNewtonRaphson.h"
 #include "AccKineNewtonRaphson.h"
@@ -127,6 +128,9 @@ double DynIntegrator::momentumRoundoffNorm(const std::vector<double>& error,
 void DynIntegrator::preFirstStep()
 {
     DAEIntegrator::preFirstStep();
+    // A failed corrector may leave trial rates in the part frames. All
+    // attempts, including the growth check, share the accepted start state.
+    startupMovementLimit = detail::initialMovementLimit(*system);
     startupCorrectionActive = false;
     rotationalStartupRetry = false;
     const auto& model = *system->system;
@@ -414,7 +418,7 @@ void DynIntegrator::checkForOutputThrough(double t)
                     recoverOutput();
                     restoreNumbering();
                     recoveryLayout = false;
-                    system->verifyRemovedConstraints(true);
+                    system->verifyAcceptedState(true);
                 }
             }
             system->output();
@@ -587,7 +591,7 @@ void DynIntegrator::postDAEFirstStep()
         checkForDiscontinuity();
     }
     if (direction * (integrator->t - tend) <= 0.0)
-        system->verifyRemovedConstraints(false);
+        system->verifyAcceptedState(false);
     checkForOutputThrough(integrator->t);
 }
 
@@ -600,10 +604,13 @@ void DynIntegrator::postDAEOutput()
 
 double DynIntegrator::suggestSmallerOrAcceptFirstStepSize(double hnew)
 {
-    auto hnew2 = hnew;
+    const double limit = startupMovementLimit ? *startupMovementLimit : detail::initialMovementLimit(*system);
+    auto hnew2 = std::min(hnew, limit);
     system->partsJointsMotionsLimitsForcesTorquesDo([&](std::shared_ptr<Item> item) { 
         hnew2 = item->suggestSmallerOrAcceptDynFirstStepSize(hnew2); 
         });
+    hnew2 = detail::prescribedStep(*this, hnew2, false);
+    if (limit < hmin || (hnew2 < hnew && hnew2 < hmin)) throw TooSmallStepSizeError("");
     return hnew2;
 }
 
@@ -617,6 +624,7 @@ double DynIntegrator::suggestSmallerOrAcceptStepSize(double hnew)
         hnew2 = hmax;
         system->logString("MbD: Step size is at user specified maximum.");
     }
+    hnew2 = detail::prescribedStep(*this, hnew2, false);
     if (hnew2 < hmin) {
         std::stringstream ss;
         ss << "MbD: Step size " << hnew2 << " < " << hmin << "  user specified minimum.";
@@ -685,7 +693,7 @@ void DynIntegrator::postDAEStep()
         checkForDiscontinuity();
     }
     if (direction * (integrator->t - tend) <= 0.0)
-        system->verifyRemovedConstraints(false);
+        system->verifyAcceptedState(false);
     checkForOutputThrough(integrator->t);
 }
 

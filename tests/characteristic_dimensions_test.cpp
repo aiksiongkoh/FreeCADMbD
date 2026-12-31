@@ -63,6 +63,7 @@
 #include "PhysicalTime.h"
 #include "DynIntegrator.h"
 #include "BasicDAEIntegrator.h"
+#include "BasicQuasiIntegrator.h"
 #include "StartingBasicDAEIntegrator.h"
 #include "NormalBasicDAEIntegrator.h"
 #include "StableBackwardDifference.h"
@@ -3099,6 +3100,122 @@ namespace {
         EXPECT_NEAR(end, assembly->asmtTime->getValue(), 1.0e-12);
     }
 
+    // Exercise the real step selection and time history without a mechanism.
+    struct QuasiClock : MbD::IntegratorInterface
+    {
+        MbD::SystemSolver solver;
+        std::shared_ptr<MbD::BasicQuasiIntegrator> step = MbD::BasicQuasiIntegrator::With();
+        double movementLimit = std::numeric_limits<double>::max();
+
+        QuasiClock(double start, double sign, double interval, double minimum, double maximum, double scale)
+        {
+            solver.tstart = start;
+            solver.tend = start + sign * 10 * interval;
+            solver.hout = interval;
+            solver.hmin = minimum;
+            solver.hmax = maximum;
+            solver.nondimensionalizeTimes(std::make_shared<MbD::Units>(scale, 1.0, 1.0, 1.0));
+            system = &solver;
+            hmin = solver.hmin;
+            hmax = solver.hmax;
+            hout = solver.hout;
+            tend = solver.tend;
+            outputIndex = 1;
+            tout = solver.scheduledOutputTime(outputIndex);
+            step->setSystem(this);
+            step->direction = direction = sign;
+            step->sett(solver.tstart);
+            step->iTry = step->orderNew = 1;
+            step->orderMax = 5;
+        }
+
+        double suggestSmallerOrAcceptStepSize(double proposal) override
+        {
+            const double limit = std::min({proposal, hmax, movementLimit});
+            if (limit < hmin) throw MbD::TooSmallStepSizeError("");
+            return limit;
+        }
+        double suggestSmallerOrAcceptFirstStepSize(double proposal) override
+        {
+            return suggestSmallerOrAcceptStepSize(proposal);
+        }
+        void incrementTime(double) override {}
+        void postFirstStep() override {}
+        void postStep() override {}
+
+        void advance()
+        {
+            const bool first = step->istep == 0;
+            if (first) step->selectFirstStepSize();
+            else step->selectStepSize();
+            step->incrementTime();
+            if (first) step->postFirstStep();
+            else step->postStep();
+        }
+    };
+
+    TEST(QuasiStep, FixedDecimalStepsTrackOriginalScheduleInBothDirections)
+    {
+        for (double sign : {-1.0, 1.0}) for (double start : {0.0, 1e6}) {
+            for (double scale : {1.0, 1.0 / (2.0 * std::numbers::pi), 0.173647089928}) {
+                QuasiClock clock(start, sign, 0.1, 0.01, 0.01, scale);
+                for (size_t i = 1; i <= 10; ++i) {
+                    for (size_t j = 1; j <= 10; ++j) {
+                        clock.advance();
+                        EXPECT_EQ(clock.step->h, 0.01 / scale);
+                        if (j < 10) EXPECT_GT(sign * (clock.tout - clock.step->t), 0.0);
+                    }
+                    EXPECT_EQ(clock.step->t, clock.solver.scheduledOutputTime(i));
+                    if (i < 10) clock.advanceOutputTime();
+                }
+            }
+        }
+    }
+
+    TEST(QuasiStep, BalancesRemainderAndRechecksMovementLimit)
+    {
+        QuasiClock balanced(0, 1, 1, 0.2, 0.3, 1);
+        for (int i = 1; i <= 4; ++i) {
+            balanced.advance();
+            EXPECT_EQ(balanced.step->t, 0.25 * i);
+        }
+        QuasiClock moving(0, 1, 1, 0.01, 0.25, 1);
+        moving.advance();
+        moving.movementLimit = 0.125;
+        for (int i = 1; i <= 6; ++i) {
+            moving.advance();
+            EXPECT_EQ(moving.step->t, 0.25 + 0.125 * i);
+        }
+    }
+
+    TEST(QuasiStep, ReplansAfterBoundaryAndRetry)
+    {
+        QuasiClock clock(0, 1, 1, 0.01, 0.25, 1);
+        clock.advance();
+        clock.motionBoundary = 0.375;
+        clock.advance();
+        EXPECT_EQ(clock.step->t, 0.375);
+        clock.motionBoundary.reset();
+        clock.advance();
+        EXPECT_EQ(clock.step->h, 0.625 / 3);
+        const double previous = clock.step->h;
+        clock.step->iTry = 2;
+        clock.advance();
+        EXPECT_EQ(clock.step->h, previous / 4);
+    }
+
+    TEST(QuasiStep, RejectsInfeasibleOrUnrepresentablePartitions)
+    {
+        for (double limit : {0.28, std::nextafter(0.1, 0.0), 1e-20}) {
+            QuasiClock clock(0, 1, 1, limit, limit, 1);
+            EXPECT_THROW(clock.advance(), SimulationStoppingError);
+            EXPECT_EQ(clock.step->istep, 0u);
+        }
+        QuasiClock stalled(1e16, 1, 4, 0.01, 0.25, 1);
+        EXPECT_THROW(stalled.advance(), SimulationStoppingError);
+        EXPECT_EQ(stalled.step->istep, 0u);
+    }
+
     TEST(ScheduledScaling, SixDigitIdentityCamReachesFirstOutput)
     {
         auto assembly = MbD::ASMTAssembly::assemblyFromFile(
@@ -3793,26 +3910,97 @@ namespace {
         }
     }
 
-    TEST_F(MovementLimitScaling, OrdinaryStepsRespectBothLimitsAndKeepFirstStepPolicy)
+    TEST_F(MovementLimitScaling, StartupAndOrdinaryStepsRespectBothLimits)
     {
         for (auto units : {MbD::Units::With(), std::make_shared<MbD::Units>(0.25, 2.0, 0.5, 1.0)}) {
             const double time = units->time;
             for (bool rotation : {false, true}) {
                 prepare(units, 2.0, 4.0, 0.5, rotation ? 0.5 : 2.0);
-                const auto check = [&](auto integrator, double initialSeconds) {
+                const auto check = [&](auto integrator) {
                     integrator->setSystem(model->systemSolver.get());
                     integrator->hmin = 0.0;
                     integrator->hmax = 0.75 / time;
                     const double proposed = 1.0 / time;
-                    EXPECT_DOUBLE_EQ(initialSeconds, time * integrator->suggestSmallerOrAcceptFirstStepSize(proposed));
+                    EXPECT_DOUBLE_EQ(rotation ? 0.125 : 0.25,
+                                     time * integrator->suggestSmallerOrAcceptFirstStepSize(proposed));
                     EXPECT_DOUBLE_EQ(rotation ? 0.125 : 0.25, time * integrator->suggestSmallerOrAcceptStepSize(proposed));
                     EXPECT_DOUBLE_EQ(0.0625, time * integrator->suggestSmallerOrAcceptStepSize(0.0625 / time));
                     integrator->hmin = 0.375 / time;
+                    EXPECT_THROW(integrator->suggestSmallerOrAcceptFirstStepSize(proposed), MbD::TooSmallStepSizeError);
                     EXPECT_THROW(integrator->suggestSmallerOrAcceptStepSize(proposed), MbD::TooSmallStepSizeError);
                 };
-                check(MbD::DynIntegrator::With(), 1.0);
-                check(MbD::QuasiIntegrator::With(), 0.75);
+                check(MbD::DynIntegrator::With());
+                check(MbD::QuasiIntegrator::With());
             }
+        }
+    }
+
+    TEST_F(MovementLimitScaling, DynamicRetryKeepsTheAcceptedStartingRate)
+    {
+        prepare(MbD::Units::With(), 0.0, 4.0, 1.0, 0.5);
+        auto dyn = MbD::DynIntegrator::With();
+        dyn->setSystem(model->systemSolver.get());
+        dyn->preFirstStep();
+        EXPECT_DOUBLE_EQ(0.01, dyn->suggestSmallerOrAcceptFirstStepSize(0.01));
+        movingPart->setomeOpO(column({0.0, 0.0, 0.0}));
+        EXPECT_DOUBLE_EQ(0.125, dyn->suggestSmallerOrAcceptFirstStepSize(1.0));
+    }
+
+    TEST(MovementContinuity, FollowsGearThroughFullTurnsEvenWhenStartingAtRest)
+    {
+        for (auto analysis : {MbD::ScheduledAnalysis::Kinematic, MbD::ScheduledAnalysis::QuasiStatic})
+        for (auto scaling : {MbD::ScalingMode::Automatic, MbD::ScalingMode::Identity})
+        for (double sign : {-1.0, 1.0})
+        for (bool accelerating : {false, true}) {
+            auto assembly = MbD::ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/Gears.asmt");
+            auto params = assembly->simulationParameters;
+            EXPECT_DOUBLE_EQ(std::numbers::pi / 6, params->rotationLimit);
+            params->tend = sign * 2;
+            params->hout = params->hmax = 1;
+            if (accelerating) {
+                auto drive = std::dynamic_pointer_cast<MbD::ASMTRotationalMotion>(assembly->motions->at(0));
+                ASSERT_TRUE(drive);
+                drive->setRotationZ("2*pi*time*time");
+            }
+            assembly->runScheduledWithPositionRetry(analysis, scaling);
+            ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+            ASSERT_EQ(assembly->times->size(), 4u);
+            for (size_t i = 0; i <= 2; ++i) {
+                EXPECT_NEAR(assembly->times->at(i + 1), sign * i, 1e-14);
+                const auto follower = std::dynamic_pointer_cast<MbD::PosVelAccData>(
+                    assembly->parts->at(1)->dataSeries->at(i + 1));
+                ASSERT_TRUE(follower && follower->aAFf);
+                // The driven shaft starts at pi and turns by half the driver's angle.
+                EXPECT_NEAR(follower->aAFf->atij(0, 0), i == 1 ? 1.0 : -1.0, 1e-9);
+                EXPECT_NEAR(follower->aAFf->atij(1, 0), 0.0, 1e-9);
+            }
+        }
+    }
+
+    TEST(MovementContinuity, ChecksRelativeDriveAndFasterFollowerBeforePublishing)
+    {
+        for (bool fasterFollower : {false, true}) {
+            auto assembly = MbD::ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/Gears.asmt");
+            auto params = assembly->simulationParameters;
+            params->tend = params->hout = params->hmax = 1.0;
+            if (fasterFollower) {
+                auto gear = std::dynamic_pointer_cast<MbD::ASMTGearJoint>(assembly->joints->at(2));
+                ASSERT_TRUE(gear);
+                gear->radiusI = 2.625;
+                gear->radiusJ = 0.375;
+                // Driver alone permits 1/12 s. The follower permits only 1/84 s.
+                params->hmin = 0.02;
+            } else {
+                // The explicit per-body limit permits 0.5 s, but the relative
+                // direction-cosine constraint permits at most 1/6 s.
+                params->rotationLimit = std::numbers::pi;
+                params->hmin = 0.2;
+            }
+            assembly->runScheduledWithPositionRetry(MbD::ScheduledAnalysis::QuasiStatic, MbD::ScalingMode::Automatic);
+            EXPECT_FALSE(assembly->simulationSucceeded());
+            EXPECT_NE(assembly->simulationErrorMessage().find("minimum"), std::string::npos);
+            ASSERT_EQ(assembly->times->size(), 2u);
+            EXPECT_EQ(assembly->times->back(), 0.0);
         }
     }
 
@@ -3848,6 +4036,75 @@ namespace {
         late->systemSolver->translationLimit = late->systemSolver->rotationLimit = 1.0;
         late->initializeLocally();
         EXPECT_THROW(late->systemSolver->nondimensionalizeMovementLimits(units), SimulationStoppingError);
+    }
+
+    TEST(MechanicalTravel, ChecksGravitySliderBeforePublishingViolations)
+    {
+        for (auto scaling : {MbD::ScalingMode::Automatic, MbD::ScalingMode::Identity})
+        for (bool high : {false, true})
+        for (double end : {0.1, 0.2}) {
+            auto assembly = MbD::ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/springdamper.asmt");
+            assembly->forcesTorques->clear();
+            assembly->constantGravity->setg(0, 10, 0);
+            // The slider marker is 1 m above the part origin. Ground marker
+            // I is at Y=3 with its local Z along world Y, so travel is 5*t^2.
+            auto part = assembly->parts->front();
+            part->setPosition3D(0, 2, 0);
+            part->setVelocity3D(0, 0, 0);
+            auto stop = MbD::ASMTTranslationLimit::With();
+            stop->owner = assembly.get();
+            stop->setName("Stroke");
+            stop->setmotionJoint("/Assembly1/Joint1");
+            stop->initMarkers();
+            stop->settype("=<");
+            stop->setlimit("0.05");
+            stop->settol("1.0e-9");
+            assembly->limits->push_back(stop);
+            auto params = assembly->simulationParameters;
+            params->highAccuracy = high;
+            params->tend = end;
+            params->hmax = 0.01;
+            params->hout = 0.05;
+            params->seterrorTol(1.0e-9);
+            assembly->runScheduledWithPositionRetry(MbD::ScheduledAnalysis::Dynamic, scaling);
+            if (end == 0.1) {
+                ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+                EXPECT_NEAR(2.05, part->ys->back(), 1.0e-9);
+            } else {
+                ASSERT_FALSE(assembly->simulationSucceeded());
+                const auto message = assembly->simulationErrorMessage();
+                EXPECT_NE(std::string::npos, message.find("Mechanical travel limit '/Assembly1/Stroke'")) << message;
+                EXPECT_NE(std::string::npos, message.find(" m, tolerance"));
+                EXPECT_LE(assembly->times->back(), 0.1);
+            }
+        }
+    }
+
+    TEST(MechanicalTravel, ChecksRotationBetweenOutputs)
+    {
+        for (auto analysis : {MbD::ScheduledAnalysis::Kinematic, MbD::ScheduledAnalysis::QuasiStatic}) {
+            auto assembly = MbD::ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH) + "/ASMT/Gears.asmt");
+            auto stop = MbD::ASMTRotationLimit::With();
+            stop->owner = assembly.get();
+            stop->setName("Shaft");
+            // The follower starts at pi and turns at -pi rad/s. It crosses
+            // the lower limit at 0.25 s, before the first requested output.
+            stop->setmotionJoint("/Gears/Joint2");
+            stop->initMarkers();
+            stop->settype("=>");
+            stop->setlimit("3*pi/4");
+            stop->settol("1.0e-9");
+            assembly->limits->push_back(stop);
+            auto params = assembly->simulationParameters;
+            params->tend = params->hout = 1.0;
+            params->hmax = 0.05;
+            assembly->runScheduledWithPositionRetry(analysis, MbD::ScalingMode::Automatic);
+            ASSERT_FALSE(assembly->simulationSucceeded());
+            const auto message = assembly->simulationErrorMessage();
+            EXPECT_NE(std::string::npos, message.find("Mechanical travel limit '/Gears/Shaft'")) << message;
+            EXPECT_NE(std::string::npos, message.find(" rad, tolerance"));
+            EXPECT_EQ(2u, assembly->times->size());
+        }
     }
 
     class LimitScaling : public SystemDimensions
@@ -3904,6 +4161,12 @@ namespace {
                 model->partsJointsMotionsLimitsDo([](auto item) { item->prePosIC(); });
                 EXPECT_NEAR(q - 0.25, scale * constraint->aG, 1.0e-12);
                 EXPECT_EQ(excess < 0.03125, model->limitsSatisfied());
+                constraint->aG = 0.0; // A stale drag residual must not certify this pose.
+                if (excess > 0.03125) {
+                    EXPECT_THROW(limit->verifyTravel(*units, 0.0), SimulationStoppingError);
+                } else {
+                    EXPECT_NO_THROW(limit->verifyTravel(*units, 0.0));
+                }
             }
             // Set the exact threshold directly to avoid trigonometric roundoff.
             constraint->aG = upper ? limit->tol : -limit->tol;
@@ -3920,6 +4183,28 @@ namespace {
     TEST_F(LimitScaling, TranslationLower) { checkLimit(false, false); }
     TEST_F(LimitScaling, RotationUpper) { checkLimit(true, true); }
     TEST_F(LimitScaling, RotationLower) { checkLimit(true, false); }
+
+    TEST_F(LimitScaling, ScheduledBoundaryAndNonfiniteGeometry)
+    {
+        auto limit = MbD::TranslationLimitIJ::With();
+        auto units = MbD::Units::With();
+        limit->type = "=<";
+        limit->limit = 0.25;
+        limit->tol = 0.0;
+        limit->nondimensionalize(units);
+        auto first = endpoint(body(2.0, 1.0)->partFrame, 0.0);
+        auto second = endpoint(body(2.0, 1.0)->partFrame, 0.0);
+        limit->connectsItoJ(first, second);
+        model->addLimit(limit);
+        limit->initializeGlobally();
+        first->aAOe->at(2)->at(2) = 1.0;
+        second->rOeO->at(2) = 0.25;
+        EXPECT_NO_THROW(limit->verifyTravel(*units, 0.0));
+        second->rOeO->at(2) = std::nextafter(0.25, 1.0);
+        EXPECT_THROW(limit->verifyTravel(*units, 0.0), SimulationStoppingError);
+        second->rOeO->at(2) = -std::numeric_limits<double>::infinity();
+        EXPECT_THROW(limit->verifyTravel(*units, 0.0), SimulationStoppingError);
+    }
 
     TEST_F(LimitScaling, InvalidTolerancePreservesBoundAndAllowsRetry)
     {

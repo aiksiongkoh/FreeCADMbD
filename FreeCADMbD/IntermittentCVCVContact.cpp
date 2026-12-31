@@ -9,10 +9,76 @@
 #include <cmath>
 #include <sstream>
 #include <iomanip>
+#include <numeric>
+#include <vector>
 
 using namespace MbD;
 
 namespace {
+    double finiteSample(double value) {
+        if (!std::isfinite(value))
+            throw SimulationStoppingError("Nonfinite contact event sample or interpolation coefficient.");
+        return value;
+    }
+
+    // The interval is ordered in the direction of integration. Return the
+    // nonpositive side, even when the two times are adjacent doubles.
+    template<class Signal>
+    double locateCrossing(double before, double after, const Signal& signal) {
+        const double resolution = 1e-12 * std::abs(after - before);
+        while (std::abs(after - before) > resolution) {
+            const double mid = std::midpoint(before, after);
+            if (mid == before || mid == after) break;
+            if (finiteSample(signal(mid)) > 0.0) before = mid;
+            else after = mid;
+        }
+        return after;
+    }
+
+    // Ascending powers of s = (time - current)/(current - previous).
+    // s advances from -1 to 0 in either integration direction.
+    using Polynomial = std::vector<double>;
+
+    double evaluate(const Polynomial& p, double s) {
+        double value = 0.0;
+        for (auto i = p.rbegin(); i != p.rend(); ++i)
+            value = std::fma(value, s, *i);
+        return finiteSample(value);
+    }
+
+    // Derivative roots partition a polynomial into monotone intervals.
+    // A repeated root without a sign change need not split a monotone span.
+    std::vector<double> interiorRoots(Polynomial p) {
+        while (!p.empty() && p.back() == 0.0) p.pop_back();
+        if (p.size() < 2) return {};
+        Polynomial derivative;
+        for (size_t i = 1; i < p.size(); ++i)
+            derivative.push_back(finiteSample(i * p[i]));
+        auto cuts = interiorRoots(std::move(derivative));
+        cuts.push_back(0.0);
+        std::vector<double> roots;
+        double left = -1.0, f = evaluate(p, left);
+        for (double right : cuts) {
+            const double g = evaluate(p, right);
+            if (g == 0.0 && right < 0.0) roots.push_back(right);
+            else if (f != 0.0 && g != 0.0 && std::signbit(f) != std::signbit(g)) {
+                double a = left, b = right;
+                for (int i = 0; i < std::numeric_limits<double>::digits; ++i) {
+                    const double mid = std::midpoint(a, b);
+                    if (mid == a || mid == b) break;
+                    const double value = evaluate(p, mid);
+                    if (value == 0.0) { a = b = mid; break; }
+                    if (std::signbit(value) == std::signbit(f)) a = mid;
+                    else b = mid;
+                }
+                roots.push_back(std::midpoint(a, b));
+            }
+            left = right;
+            f = g;
+        }
+        return roots;
+    }
+
     double eventValueSI(double value, double scale) {
         const double physical = value * scale;
         if (!std::isfinite(physical) || (physical == 0.0 && value != 0.0))
@@ -115,7 +181,6 @@ double IntermittentCVCVContact::checkForDynDiscontinuityBetweenand(double previo
 
 double IntermittentCVCVContact::locateLiftOff(double previous, double limit) {
     pendingLiftOff_ = std::numeric_limits<double>::quiet_NaN();
-    if (contactForce() >= -forceTolerance_) return limit;
     auto dynamics = std::dynamic_pointer_cast<DynIntegrator>(root()->systemSolver->basicIntegrator);
     if (!dynamics) throw SimulationStoppingError("Lift-off event location requires the dynamic integrator.");
     const auto integrator = dynamics->integrator;
@@ -125,20 +190,40 @@ double IntermittentCVCVContact::locateLiftOff(double previous, double limit) {
     // compression-positive normal force. Dense output avoids mutating the
     // physical state while locating the zero inside the accepted step.
     const size_t row = constraints->at(1)->iG;
-    auto forceAt = [&](double time) { return integrator->yDerivat(1,time)->at(row); };
-    double lo = previous, hi = current;
-    if (forceAt(lo) <= 0) hi = std::nextafter(previous,current);
-    else {
-        for (size_t iteration=0; iteration<64; ++iteration) {
-            const double mid = lo+(hi-lo)*0.5;
-            if (mid == lo || mid == hi) break;
-            if (forceAt(mid) > 0) lo = mid;
-            else hi = mid;
-            if (std::abs(hi-lo) <= 1e-10*std::max(1.0,std::abs(mid))) break;
+    auto forceAt = [&](double time) { return finiteSample(integrator->yDerivat(1,time)->at(row)); };
+    // F = y' has degree at most order-1 for both dense BDF formulas.
+    // Form dF/ds directly. Its coefficient of s^(j-1) is h^j y^(j+1)/(j-1)!.
+    const double h = current - previous;
+    Polynomial slope;
+    double factor = h;
+    for (size_t j = 1; j < integrator->order; ++j) {
+        slope.push_back(finiteSample(factor * integrator->yDerivat(j+1,current)->at(row)));
+        factor *= h / j;
+    }
+    auto candidates = interiorRoots(std::move(slope));
+    candidates.push_back(0.0);
+    double lo = previous;
+    double force = forceAt(lo);
+    if (force < -forceTolerance_) {
+        pendingLiftOff_ = std::nextafter(previous,current);
+        return direction*(pendingLiftOff_-limit) <= 0 ? pendingLiftOff_ : limit;
+    }
+    for (double s : candidates) {
+        const double time = std::fma(s, h, current);
+        if (direction*(time-lo) <= 0.0) continue;
+        // Confirm tension with the original interpolant. The tolerance
+        // triggers release, but the event is the zero of the reaction.
+        const double value = forceAt(time);
+        if (value < -forceTolerance_) {
+            pendingLiftOff_ = force <= 0.0 ? std::nextafter(lo,time) : locateCrossing(lo,time,forceAt);
+            return direction*(pendingLiftOff_-limit) <= 0 ? pendingLiftOff_ : limit;
+        }
+        if (value > 0.0) {
+            lo = time;
+            force = value;
         }
     }
-    pendingLiftOff_ = hi;
-    return direction*(hi-limit) <= 0 ? hi : limit;
+    return limit;
 }
 
 void IntermittentCVCVContact::discontinuityAtaddTypeTo(double time,
@@ -161,6 +246,8 @@ double IntermittentCVCVContact::locateTouchdown(double previous, double limit) {
         dynamics->withInterpolatedState(time,[&]() {
             result = CurveCurveSeparation(eFrmI,eFrmJ).evaluate();
         });
+        finiteSample(result.gap);
+        finiteSample(result.normalVelocity);
         return result;
     };
     // Bracket a crossing on the local branch. A fresh geometric solve is
@@ -179,17 +266,8 @@ double IntermittentCVCVContact::locateTouchdown(double previous, double limit) {
         return limit;
     if (direction*end.normalVelocity > velocityTolerance_ && start.gap <= 0)
         return limit; // Opening from zero gap is not touchdown.
-    double lo = previous, hi = current;
-    if (start.gap <= 0) hi = std::nextafter(previous,current);
-    else {
-        for (size_t iteration=0; iteration<64; ++iteration) {
-            const double mid = lo+(hi-lo)*0.5;
-            if (mid == lo || mid == hi) break;
-            if (sample(mid).gap > 0) lo = mid;
-            else hi = mid;
-            if (std::abs(hi-lo) <= 1e-10*std::max(1.0,std::abs(mid))) break;
-        }
-    }
+    const double hi = start.gap <= 0 ? std::nextafter(previous,current)
+        : locateCrossing(previous,current,[&](double time) { return sample(time).gap; });
     const auto encounter = sample(hi);
     if (direction*encounter.normalVelocity > velocityTolerance_) return limit;
     pendingTouchdown_ = hi;

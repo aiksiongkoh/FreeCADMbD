@@ -14,6 +14,7 @@
 #include "FullMatrix.h"
 #include "enum.h"
 #include <functional>
+#include <optional>
 
 namespace MbD {
     class BasicDAEIntegrator;
@@ -77,6 +78,7 @@ namespace MbD {
         bool outputAtMotionBoundary = false;
 
     private:
+        std::optional<double> startupMovementLimit;
         void recoverOutput();
         bool rotationalMomentumExceedsTolerance(const BasicDAEIntegrator& step) const;
         bool rotationalStartupRetry = false;

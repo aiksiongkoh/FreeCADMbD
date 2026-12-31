@@ -79,6 +79,8 @@ namespace MbD
         void storeOnTimeSeries(std::ofstream &os) override;
         FColDsptr getVelocity3D(size_t i) const;
         FColDsptr getOmega3D(size_t i) const;
+        FColDsptr vFfF(size_t i) override;
+        FColDsptr omeFfF(size_t i) override;
         std::shared_ptr<PosVelAccData> dataFromCurrentState() const;
         virtual void storeInputState();
         virtual bool hasInputState() const;

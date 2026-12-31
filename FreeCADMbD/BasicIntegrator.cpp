@@ -79,12 +79,12 @@ void BasicIntegrator::calcOperatorMatrix()
     opBDF->calcOperatorMatrix();
 }
 
-double BasicIntegrator::checkedStepTime(double start)
+double BasicIntegrator::checkedStepTime(double start, std::optional<double> target)
 {
-    double next = start + direction * hnew;
+    double next = target ? *target : start + direction * hnew;
     // A step selected as the full distance to an output can lose the
     // target in the subtraction/addition round trip, especially across zero.
-    if (system && hnew == direction * (system->tout - start))
+    if (!target && system && hnew == direction * (system->tout - start))
         next = system->tout;
     // The transition out of startup can reuse hnew without selecting a
     // step. Limit here so that inherited steps and retries also land exactly.
@@ -104,7 +104,12 @@ double BasicIntegrator::checkedStepTime(double start)
 
 void BasicIntegrator::incrementTime()
 {
-    const double next = checkedStepTime(t);
+    incrementTimeTo(std::nullopt);
+}
+
+void BasicIntegrator::incrementTimeTo(std::optional<double> target)
+{
+    const double next = checkedStepTime(t, target);
     tpast->insert(tpast->begin(), t);
 
     if (tpast->size() > (orderMax + 1)) { tpast->pop_back(); }

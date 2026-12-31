@@ -25,8 +25,19 @@ namespace MbD {
         void runInitialConditionTypeSolution() override;
         void selectFirstStepSize();
         void selectStepSize() override;
-        void postFirstStep();
-        void postStep();
+        void incrementTime() override;
+        void postFirstStep() override;
+        void postStep() override;
+
+    private:
+        struct StepPlan {
+            double origin, step, secondsPerUnit, target;
+            size_t count, accepted;
+            double timeAt(size_t index, double direction) const;
+        };
+        std::optional<StepPlan> plan;
+        void selectQuasiStep(bool first);
+        void acceptQuasiStep();
     
     };
 }

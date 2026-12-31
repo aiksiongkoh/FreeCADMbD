@@ -9,7 +9,10 @@
 #include "LimitIJ.h"
 #include "Constraint.h"
 #include "SimulationStoppingError.h"
+#include "Units.h"
 #include <cmath>
+#include <iomanip>
+#include <sstream>
 
 using namespace MbD;
 
@@ -40,6 +43,30 @@ void LimitIJ::nondimensionalize(const std::shared_ptr<Units>& units)
     limit = bound;
     tol = tolerance;
     nondimensionalized = true;
+}
+
+void LimitIJ::verifyTravel(const Units& units, double seconds) const
+{
+    // Unlike dragging, scheduled analysis never activates a stop as an
+    // equality. Read the current marker geometry, not the cached drag error.
+    if (!constraints || constraints->size() != 1 || !constraints->front())
+        throw SimulationStoppingError("Mechanical travel limit '" + name + "' requires one position equation.");
+    const auto residual = constraints->front()->positionResidual();
+    const bool length = residual.unit == PositionUnit::Metre;
+    const double scale = length ? units.length : units.angle;
+    const double excess = type == "=<" ? residual.value : -residual.value;
+    // Bound and tolerance were converted together in nondimensionalize().
+    // The boundary itself is admissible, including for zero tolerance.
+    if (nondimensionalized && (length || residual.unit == PositionUnit::Radian)
+        && std::isfinite(seconds) && std::isfinite(excess) && excess <= tol)
+        return;
+    const char* suffix = length ? " m" : " rad";
+    std::ostringstream out;
+    out << std::setprecision(17) << "Mechanical travel limit '" << name
+        << "' failed at " << seconds << " s, position = " << (limit + residual.value) * scale
+        << suffix << ", bound " << type << " " << limit * scale << suffix
+        << ", signed excess = " << excess * scale << suffix << ", tolerance = " << tol * scale << suffix;
+    throw SimulationStoppingError(out.str());
 }
 
 bool LimitIJ::satisfied() const

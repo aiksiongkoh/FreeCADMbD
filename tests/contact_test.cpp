@@ -2414,6 +2414,66 @@ TEST(IntermittentScaling, LiftOffReactionAndFreeMotionInSI) {
     }
 }
 
+TEST(IntermittentScaling, DetectsBriefTensionAndIgnoresPositiveMinimum) {
+    class Pulse : public ConstantGravity {
+    public:
+        double start = 0, peak = 0;
+        double acceleration(double elapsed) const {
+            const double u = elapsed - 0.213;
+            return 100.0*(peak - u*u);
+        }
+        void fillDynError(FColDsptr result) override {
+            gXYZ->at(1) = acceleration(root()->physicalTime()->getValue()-start)
+                / root()->mbdUnits->acceleration;
+            ConstantGravity::fillDynError(result);
+        }
+    };
+    for (bool automatic : {false,true}) for (double start : {0.0,10000.0})
+    for (bool releases : {false,true}) {
+        SCOPED_TRACE(testing::Message() << automatic << " start=" << start << " release=" << releases);
+        IntermittentRun run(false);
+        auto field = std::make_shared<Pulse>();
+        field->initialize();
+        field->start = start;
+        field->peak = releases ? 4e-6 : -4e-6;
+        field->gXYZ = col({0,field->acceleration(0),0});
+        auto system = run.r.system;
+        system->fields->clear();
+        system->addGravity(field);
+        run.prepare(automatic,start,0.04,1e-8);
+        ASSERT_TRUE(run.joint->isInContact());
+        if (!releases) {
+            ASSERT_NO_THROW(system->systemSolver->runBasicDynamic());
+            EXPECT_TRUE(run.joint->isInContact());
+            EXPECT_FALSE(std::isfinite(run.joint->liftOffTime()));
+            continue;
+        }
+        // F = -m*a is tensile only between 0.211 and 0.215 s. The roller
+        // subsequently returns to the track with restitution unset.
+        EXPECT_THROW(system->systemSolver->runBasicDynamic(),SimulationStoppingError);
+        EXPECT_NEAR(run.joint->liftOffTime()*system->mbdUnits->time-start,0.211,1e-7);
+        const auto encounter = run.joint->touchdownSI();
+        ASSERT_TRUE(encounter);
+        EXPECT_GT(encounter->time-start,0.215);
+    }
+}
+
+TEST(IntermittentScaling, TouchdownPrecisionAtShiftedOrigin) {
+    for (bool automatic : {false,true}) {
+        IntermittentRun run(true);
+        constexpr double start = 10000.0;
+        run.r.part->setqX(col({0,1.3,0}));
+        run.r.part->setomeOpO(col({0,0,3}));
+        run.prepare(automatic,start,0.04,1e-8);
+        EXPECT_THROW(run.r.system->systemSolver->runBasicDynamic(),SimulationStoppingError);
+        const auto event = run.joint->touchdownSI();
+        ASSERT_TRUE(event);
+        const double fall = std::sqrt(0.6/9.81);
+        EXPECT_NEAR(event->time-start,fall,1e-8);
+        EXPECT_NEAR(event->normalVelocity,-9.81*fall,1e-7);
+    }
+}
+
 TEST(IntermittentScaling, SpinningCircleTouchdownUsesAbsolutePhysicalTime) {
     constexpr double start = 0.1, height = 0.3, gravity = 9.81;
     const double fall = std::sqrt(2.0*height/gravity);

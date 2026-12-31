@@ -617,6 +617,22 @@ void ASMTSpatialContainer::storeOnTimeSeries(std::ofstream &os)
     storeOnArray(os, "AlphaZ", alpzs);
 }
 
+// Before the first sample, use the configured rates just as the indexed
+// pose accessors use the configured transform. Never alias mutable inputs.
+FColDsptr ASMTSpatialContainer::vFfF(size_t i)
+{
+    if (!xs || (xs->empty() && vxs->empty() && vys->empty() && vzs->empty()))
+        return velocity3D->copy();
+    return getVelocity3D(i);
+}
+
+FColDsptr ASMTSpatialContainer::omeFfF(size_t i)
+{
+    if (!xs || (xs->empty() && omexs->empty() && omeys->empty() && omezs->empty()))
+        return omega3D->copy();
+    return getOmega3D(i);
+}
+
 FColDsptr ASMTSpatialContainer::getVelocity3D(size_t i) const
 {
     auto vec3 = std::make_shared<FullColumn<double>>(3);

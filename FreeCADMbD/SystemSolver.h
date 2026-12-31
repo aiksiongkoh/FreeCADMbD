@@ -9,6 +9,7 @@
 #pragma once
 
 #include <memory>
+#include <numbers>
 #include <vector>
 #include <functional> 
 #include <set> 
@@ -97,6 +98,10 @@ namespace MbD {
 		double minStepSize();
 		double firstOutputTime();
         double scheduledOutputTime(size_t index) const;
+        struct OutputInterval {
+            double origin, duration, minimum, maximum, secondsPerUnit;
+        };
+        OutputInterval scheduledInterval(size_t index) const;
 		double endTime();
 		void settime(double tnew);
 		void errorTol(double tol);
@@ -146,8 +151,9 @@ namespace MbD {
         bool diagnoseRemovedDerivatives = false;
         double diagnosticTimeScale = 0.0;
         void verifyRemovedConstraints(bool solvedDerivatives);
+        void verifyAcceptedState(bool solvedDerivatives);
 		double translationLimit = 0.0;
-		double rotationLimit = 0.0;
+		double rotationLimit = std::numbers::pi / 6.0;
 
 	private:
         void runPositionPass(PositionAssemblyAttempt* initial);
@@ -159,6 +165,7 @@ namespace MbD {
 		bool timeConversionClosed = false;
 		double scheduleTimeScale = 1.0;
         double startSeconds = 0.0, endSeconds = 0.0, intervalSeconds = 0.0;
+        double minStepSeconds = 0.0, maxStepSeconds = 0.0;
 	};
 }
 

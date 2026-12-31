@@ -224,7 +224,11 @@ double NormalBasicDAEIntegrator::heldStepSize(double proposal)
 
 void NormalBasicDAEIntegrator::selectStepSize()
 {
-    if (tpast->size() < order + 1) return;    //Needed to transition from Starting to Normal
+    if (tpast->size() < order + 1) {
+        // The startup estimate is inherited, but the accepted rates changed.
+        hnew = system->suggestSmallerOrAcceptStepSize(hnew);
+        return;
+    }
     BasicDAEIntegrator::selectStepSize();
 }
 

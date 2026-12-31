@@ -9,6 +9,7 @@
 #include <algorithm>
 
 #include "PartFrame.h"
+#include "MovementLimits.h"
 #include "Part.h"
 #include "EulerConstraint.h"
 #include "MarkerFrame.h"
@@ -666,12 +667,11 @@ double PartFrame::suggestSmallerOrAcceptDynStepSize(double hnew)
         }
     }
     const double omegaMagnitude = qEdotState->omeOpO()->length();
-    if (omegaMagnitude >= system->systemSolver->rotationSpeedThreshold()) {
-        const double hrot = system->rotationLimit() / omegaMagnitude;
-        if (hnew2 > hrot) {
-            logString("MbD: Time step limited by rotation limit per step.");
-            hnew2 = hrot;
-        }
+    const auto omega = omegaMagnitude >= system->systemSolver->rotationSpeedThreshold() ? omegaMagnitude : 0.0;
+    const double hrot = detail::angularStepLimit(*this, omega, system->rotationLimit());
+    if (hnew2 > hrot) {
+        logString("MbD: Time step limited by rotation limit per step.");
+        hnew2 = hrot;
     }
     markerFramesDo([&](MkrFrmsptr markerFrame)
                    { hnew2 = markerFrame->suggestSmallerOrAcceptDynStepSize(hnew2); });

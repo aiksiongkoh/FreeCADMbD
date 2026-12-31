@@ -20,6 +20,7 @@ namespace MbD {
         LimitIJ() = default;
         void nondimensionalize(const std::shared_ptr<Units>& units);
         bool satisfied() const;
+        void verifyTravel(const Units& units, double seconds) const;
         void deactivate();
         void activate();
 

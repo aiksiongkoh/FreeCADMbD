@@ -6,11 +6,13 @@
  *   See LICENSE file for details about copyright.                         *
  ***************************************************************************/
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <memory>
 
 #include "QuasiIntegrator.h"
+#include "MovementLimits.h"
 #include "QuasiStaticIntegrator.h"
 #include "Item.h"
 #include "SystemSolver.h"
@@ -155,7 +157,7 @@ void QuasiIntegrator::checkForDiscontinuity()
 
 double QuasiIntegrator::suggestSmallerOrAcceptFirstStepSize(double hnew)
 {
-    auto hnew2 = hnew;
+    auto hnew2 = std::min(hnew, detail::initialMovementLimit(*system));
     system->partsJointsMotionsLimitsForcesTorquesDo([&](std::shared_ptr<Item> item) { 
         hnew2 = item->suggestSmallerOrAcceptDynFirstStepSize(hnew2); 
         });
@@ -164,6 +166,7 @@ double QuasiIntegrator::suggestSmallerOrAcceptFirstStepSize(double hnew)
         const std::string& str = "StM: Step size is at user specified maximum.";
         logString(str);
     }
+    hnew2 = detail::prescribedStep(*this, hnew2, dynamic_cast<QuasiStaticIntegrator*>(this));
     if (hnew2 < hmin) {
         std::stringstream ss;
         ss << "StM: Step size " << hnew2 << " < " << hmin << " user specified minimum.";
@@ -184,6 +187,7 @@ double QuasiIntegrator::suggestSmallerOrAcceptStepSize(double hnew)
         hnew2 = hmax;
         system->logString("StM: Step size is at user specified maximum.");
     }
+    hnew2 = detail::prescribedStep(*this, hnew2, dynamic_cast<QuasiStaticIntegrator*>(this));
     if (hnew2 < hmin) {
         std::stringstream ss;
         ss << "StM: Step size " << hnew2 << " < " << hmin << " user specified minimum.";
@@ -211,7 +215,7 @@ void QuasiIntegrator::checkForOutputThrough(double t)
 {
     // Static solves verify geometry in runStaticIC and have no solved rates.
     if (!dynamic_cast<QuasiStaticIntegrator*>(this))
-        system->verifyRemovedConstraints(true);
+        system->verifyAcceptedState(true);
     if (hasScheduledOutput() && t == tout) {
         system->output();
         advanceOutputTime();

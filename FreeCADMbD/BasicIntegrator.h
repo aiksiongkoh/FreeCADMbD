@@ -8,7 +8,7 @@
  
 #pragma once
 
-//#include <vector>
+#include <optional>
 
 #include "Integrator.h"
 
@@ -61,7 +61,8 @@ namespace MbD {
         bool _continue = false;
 
     protected:
-        double checkedStepTime(double start);
+        double checkedStepTime(double start, std::optional<double> target = std::nullopt);
+        void incrementTimeTo(std::optional<double> target);
     };
 }
 

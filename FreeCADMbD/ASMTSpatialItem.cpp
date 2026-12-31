@@ -252,10 +252,13 @@ FColDsptr ASMTSpatialItem::vOfO(size_t i)
 {
     if (owner) {
         auto ref = static_cast<ASMTSpatialItem*>(owner);
-        auto term1 = ref->vOfO(i);
-        auto term2 = ref->omeOfO(i)->cross(rFfF(i));
-        auto term3 = vFfF(i);
-        return term1->plusFullColumn(term2)->plusFullColumn(term3);
+        // Rotate the local arm directly to avoid subtracting world positions
+        // that may be many orders of magnitude larger than the arm.
+        const auto rotation = ref->aAOf(i);
+        const auto arm = rotation->timesFullColumn(rFfF(i));
+        const auto transport = ref->omeOfO(i)->cross(arm);
+        const auto relative = rotation->timesFullColumn(vFfF(i));
+        return ref->vOfO(i)->plusFullColumn(transport)->plusFullColumn(relative);
     }
     else {
         return vFfF(i);
@@ -271,7 +274,7 @@ FColDsptr ASMTSpatialItem::omeOfO(size_t i)
 {
     if (owner) {
         auto ref = static_cast<ASMTSpatialItem*>(owner);
-        return ref->omeOfO(i)->plusFullColumn(omeFfF(i));
+        return ref->omeOfO(i)->plusFullColumn(ref->aAOf(i)->timesFullColumn(omeFfF(i)));
     }
     else {
         return omeFfF(i);

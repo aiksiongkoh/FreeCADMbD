@@ -72,8 +72,18 @@ Initial penetration is rejected. At zero initial gap, closing motion requires
 impact response; near-zero normal speed requires contact admissibility
 assessment. Opening motion is allowed.
 
-During dynamics, a tensile reaction triggers a bracketed zero search using the
-integrator's dense normal-force output. The solver interpolates positions and
+During dynamics the solver checks the dense normal reaction at the step
+boundaries and its interior extrema, in integration order. The reaction is
+the first derivative of the integrated multiplier, so both BDF interpolants
+give a polynomial of degree at most the integration order minus one.
+The solver locates extrema in the normalized coordinate
+`s = (time - current) / (current - previous)`, which runs from −1 to 0
+in either direction. It confirms tension below −1e-7 in solver force units
+using the original interpolant and locates the zero of the reaction.
+This can detect a brief tensile interval between compressive endpoints.
+The check only resolves features represented in the dense output.
+
+The solver interpolates positions and
 velocities to the event, releases all four equations, removes the two curve
 parameters from the dynamic unknowns, and recomputes consistent initial
 conditions. A fresh integrator discards history for the old equation set and
@@ -92,10 +102,17 @@ nonunique parameter pairs, and the wrong normal branch. It does not perform a
 global profile search or classify solid interiors.
 
 The separated state monitors the signed gap for a crossing toward penetration.
-It brackets the crossing in each accepted integration step and recalculates the
-geometry at each dense-output trial time. Trials restore the physical state,
+An end gap greater than zero skips the search, so a penetration and return
+within one step can go undetected. When a crossing is bracketed the solver
+recalculates the geometry at each dense-output trial time. Trials restore the physical state,
 time, and caches, including on failure, and do not modify parameter seeds. The
 seeds advance at accepted states before the next step starts.
+
+For both lift-off and touchdown, bisection stops when the bracket width is
+at most 1e-12 of its original width or there is no representable midpoint.
+The returned time is on the nonpositive side in the integration direction.
+Changing the time origin no longer multiplies the requested bracket width.
+Absolute timestamp resolution and integration error still limit accuracy.
 
 With restitution unset, touchdown stops at the event state with a `SimulationStoppingError`.
 `touchdown()` then contains the event time, relative material normal velocity

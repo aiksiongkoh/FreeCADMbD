@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "ASMTAssembly.h"
 #include "ASMTPart.h"
+#include "ASMTSimulationParameters.h"
 #include "ASMTMarker.h"
 #include "ASMTPrincipalMassMarker.h"
 #include "ASMTRefPoint.h"
@@ -11,6 +12,7 @@
 #include "ConstantGravity.h"
 #include <array>
 #include <cmath>
+#include <numbers>
 
 using namespace MbD;
 
@@ -173,6 +175,86 @@ TEST(ASMTMarkerVerification, IndexedFixedTransforms) {
         expectRotation(marker->aAOf(sample),multiply(multiply(rotation,ry),rx));
         expectPosition(part->principalMassMarker->rOfO(sample),add(origin,rotateVector(rotation,Vec{0.2,-0.3,0.4})));
         expectRotation(part->principalMassMarker->aAOf(sample),multiply(rotation,rx));
+    }
+}
+
+TEST(ASMTMarkerVerification, MovingReferenceFrameAndTranslationInvariance) {
+    auto assembly=ASMTAssembly::With();
+    auto part=addPart(assembly);
+    setRotation(assembly,rz);
+    assembly->setVelocity3D(3,4,5);
+    assembly->setOmega3D(0,0,2);
+    part->setPosition3D(1,2,3);
+    part->setVelocity3D(4,-1,2);
+    part->setOmega3D(1,0,0);
+    auto ref=ASMTRefPoint::With();
+    ref->setPosition3D(1,0,0);
+    setRotation(ref,ry);
+    part->addRefPoint(ref);
+    auto marker=ASMTMarker::With();
+    marker->setPosition3D(0,0,2);
+    ref->addMarker(marker);
+
+    // Owner rotation sends (1,2,3) to (-2,1,3), producing (-2,-4,0)
+    // transport velocity. Relative velocity becomes (1,4,2) in world axes.
+    for (double shift : {0.0, 0x1p60, -0x1p60}) {
+        assembly->setPosition3D(shift,-shift,shift);
+        expectPosition(part->vOfO(0),{2,4,7});
+        expectPosition(part->omeOfO(0),{0,1,2});
+        // The two fixed offsets sum to (-3,0,0) in world axes.
+        expectPosition(marker->vFfF(0),{0,0,0});
+        expectPosition(marker->omeFfF(0),{0,0,0});
+        expectPosition(marker->vOfO(0),{2,-2,10});
+        expectPosition(marker->omeOfO(0),{0,1,2});
+    }
+    part->vFfF(0)->at(0)=42;
+    part->omeFfF(0)->at(0)=42;
+    expectPosition(part->velocity3D,{4,-1,2});
+    expectPosition(part->omega3D,{1,0,0});
+}
+
+TEST(ASMTMarkerVerification, IndexedVelocityUsesMatchingRatesAndOrientation) {
+    auto assembly=ASMTAssembly::With();
+    auto part=addPart(assembly);
+    auto marker=part->principalMassMarker;
+    marker->setPosition3D(2,0,0);
+    for (size_t i=0; i<2; ++i) {
+        part->bryxs->push_back(0); part->bryys->push_back(0);
+        part->bryzs->push_back(i*std::numbers::pi/2);
+        part->vxs->push_back(1+i); part->vys->push_back(3); part->vzs->push_back(4);
+        part->omexs->push_back(0); part->omeys->push_back(0); part->omezs->push_back(5+i);
+    }
+    part->setVelocity3D(99,99,99);
+    part->setOmega3D(99,99,99);
+    expectPosition(marker->vOfO(1),{-10,3,4});
+    expectPosition(marker->vOfO(0),{1,13,4});
+    expectPosition(marker->omeOfO(0),{0,0,5});
+    expectPosition(marker->omeOfO(1),{0,0,6});
+    EXPECT_THROW(part->vFfF(2),std::out_of_range);
+    EXPECT_THROW(part->omeFfF(2),std::out_of_range);
+}
+
+TEST(ASMTMarkerVerification, DrivenShaftMarkerMatchesCircularMotion) {
+    auto assembly=ASMTAssembly::assemblyFromFile(std::string(TEST_DATA_PATH)+"/ASMT/Gears.asmt");
+    auto part=assembly->partNamed("/Gears/Part1");
+    ASSERT_TRUE(part);
+    auto params=assembly->simulationParameters;
+    params->tend=0.5;
+    params->hout=0.125;
+    assembly->runScheduledWithPositionRetry(ScheduledAnalysis::Dynamic, ScalingMode::Automatic);
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    ASSERT_EQ(6u,assembly->times->size());
+    auto probe=ASMTRefPoint::With();
+    probe->setPosition3D(2,0,0);
+    part->addRefPoint(probe);
+    constexpr double w=2*std::numbers::pi;
+    for (size_t i=1; i<assembly->times->size(); ++i) {
+        const double angle=w*assembly->times->at(i);
+        auto velocity=probe->vOfO(i);
+        EXPECT_NEAR(-2*w*std::sin(angle),velocity->at(0),1e-7);
+        EXPECT_NEAR( 2*w*std::cos(angle),velocity->at(1),1e-7);
+        EXPECT_NEAR(0,velocity->at(2),1e-7);
+        EXPECT_NEAR(w,probe->omeOfO(i)->at(2),1e-7);
     }
 }
 
