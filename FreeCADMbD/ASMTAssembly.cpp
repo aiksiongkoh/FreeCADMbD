@@ -44,6 +44,7 @@
 #include "ForceTorqueIJ.h"
 #include "ASMTConstantGravity.h"
 #include "ASMTSimulationParameters.h"
+#include "ASMTSimulationOptions.h"
 #include "ASMTAnimationParameters.h"
 #include "Numeric.h"
 #include "Part.h"
@@ -381,6 +382,7 @@ namespace
             size_t nextMassField = std::size(massFields);
             size_t next = 0;
             bool limitsSeen = false;
+            std::set<std::string> simulationOptions;
             size_t fieldLevel = 1, refLevel = 2, remaining = 0, valueLevel = 0;
             bool part = false, series = false;
             size_t tableLevel = 0;
@@ -402,6 +404,20 @@ namespace
                     continue;
                 }
                 if (label.empty()) fail(i, "unexpected blank line");
+                if (section == "SimulationParameters" && next < std::size(required) &&
+                    required[next] == "AnimationParameters" && label != "AnimationParameters") {
+                    check(i, 2, label);
+                    if (!simulationOptions.insert(label).second) fail(i, "duplicate " + label);
+                    if (++i == lines.size()) fail(i, "missing " + label + " value");
+                    check(i, 3, label + " value", true);
+                    try {
+                        MbD::ASMTSimulationParameters options;
+                        MbD::detail::asmt::readSimulationOption(options, label, lines[i]);
+                    } catch (const std::invalid_argument& error) {
+                        fail(i, error.what());
+                    }
+                    continue;
+                }
                 if (nextMassField < std::size(massFields)) {
                     if (label != massFields[nextMassField])
                         fail(i, "Part '" + partName + "' PrincipalMassMarker expected " +
@@ -2445,6 +2461,11 @@ void ASMTAssembly::runSimulation(std::optional<ScheduledAnalysis> analysis, Scal
     attempts.clear();
     lastSimulationError.clear();
     lastSimulationState = SimulationState::Running;
+    const auto rememberDisplay = [&] {
+        if (!analysis || !resultInput || displayedState || times->empty()) return;
+        displayedState = dataFromCurrentState();
+        for (const auto& part : *parts) part->displayedState = part->dataFromCurrentState();
+    };
     try
     {
         if (analysis) {
@@ -2468,6 +2489,8 @@ void ASMTAssembly::runSimulation(std::optional<ScheduledAnalysis> analysis, Scal
                 if (part) part->initiallyAssembledState.reset();
             storeInputState();
             clearSimulationResults();
+            resultInput = inputState;
+            for (const auto& part : *parts) part->resultInput = part->inputState;
         }
         mbdSystem = System::With();
         mbdSystem->externalSystem->asmtAssembly = this;
@@ -2477,12 +2500,17 @@ void ASMTAssembly::runSimulation(std::optional<ScheduledAnalysis> analysis, Scal
             mbdSystem->runScheduled(mbdSystem, *analysis, mode);
         else
             mbdSystem->runPreDrag(mbdSystem);
+        rememberDisplay();
         lastSimulationState = SimulationState::Completed;
     }
     catch (const SimulationStoppingError& error)
     {
         lastSimulationState = SimulationState::Failed;
         lastSimulationError = *error.what() ? error.what() : "Simulation stopped without a diagnostic.";
+        // A partial trajectory can remain on display. Do not mask the
+        // original diagnostic if the stopped state itself is invalid.
+        try { rememberDisplay(); }
+        catch (const SimulationStoppingError&) {}
     }
     catch (const std::exception& error)
     {
@@ -2652,7 +2680,7 @@ void ASMTAssembly::updateFromMbD()
     for (auto forceTorque : *forcesTorques)
         forceTorque->updateFromMbD();
     if (times->size() == 1) {
-        // The writer uses sample zero for the calculated input pose and rates.
+        // The definition and the writer share the scheduled run's exact input.
         // A simulation-only object may have no ASMT writer.
         try {
             resultDefinition = simulationDefinition();

@@ -95,14 +95,24 @@ void VelICSolver::recoverPrescribedRates()
     auto prescribed = std::make_shared<std::vector<std::shared_ptr<Constraint>>>();
     for (const auto& motion : *system->system->motions)
         motion->fillConstraints(prescribed);
-    if (prescribed->empty()) return;
+    recoverRates(*prescribed);
+}
+
+void VelICSolver::recoverOutputRates()
+{
+    recoverRates(*system->allConstraints());
+}
+
+void VelICSolver::recoverRates(const std::vector<std::shared_ptr<Constraint>>& constraints)
+{
+    if (constraints.empty()) return;
 
     // Solve for the minimum inertia-weighted change to the interpolated rates.
-    // Only prescribed rows have a residual. All other rows require J * delta = 0.
+    // Unselected rows require J * delta = 0.
     const auto rates = assembleVelocitySystem(false);
     auto state = FullColumn<double>::With(n, 0);
     state->atiputFullColumn(0, rates);
-    for (const auto& constraint : *prescribed) {
+    for (const auto& constraint : constraints) {
         const auto row = constraint->iG;
         constraint->fillVelICError(errorVector);
         errorVector->at(row) -= jacobian->at(row)->timesFullColumn(state);

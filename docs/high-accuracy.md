@@ -8,8 +8,9 @@ assembly->simulationParameters->highAccuracy = true;
 assembly->runScheduled(MbD::ScheduledAnalysis::Dynamic, MbD::ScalingMode::Automatic);
 ```
 
-The option defaults to false and is a runtime setting. Loading an ASMT file
-does not enable it. Code using the solver directly can set
+The option defaults to false. Saving an assembly with high accuracy enabled
+records the setting in [SimulationParameters](ASMT-round-trip.md#simulation-settings).
+Reloading restores it. Code using the solver directly can set
 `SystemSolver::highAccuracy` before dynamic integration.
 
 Use this mode when accuracy of the dynamic trajectory or joint reactions
@@ -51,3 +52,29 @@ least B/(0.005 - A), capped at H0. It retains H0 when A reaches the target
 or the estimate is unusable. This local estimate excludes changes in the
 stencil and mass matrix, nonlinear solver errors and accumulated trajectory
 error. It provides no guaranteed improvement factor for output histories.
+
+## Scheduled dynamic output in both accuracy modes
+
+Componentwise BDF interpolation can move a quaternion off the unit sphere
+and separate coincident joint markers. At each scheduled sample the square
+kinematic case still solves position, velocity and acceleration directly.
+For systems with free motion, the dynamic integrator normalizes the
+interpolated quaternion and differentiates that normalization twice. It
+then projects the temporary coordinates onto the active constraints.
+
+Each position iteration solves `J D z = -g` for the minimum Euclidean norm
+of `z`, then adds `D z` to the coordinates. In solver units, D is one on
+translations and contact parameters and one half on quaternion components.
+This gives a tangent quaternion increment the weight of its small rotation
+angle. The residual target for row i is
+`16 epsilon max(1, sum_j |J_ij x_j|)`. This local roundoff test is separate
+from the user tolerances controlling integration. A deficient projection,
+a scaled correction component above 0.01 or failure to converge after six
+updates stops reconstruction before publication.
+
+The velocity solver corrects the interpolated rates with minimum
+inertia-weighted change subject to all active velocity equations. Acceleration
+and reaction recovery follows at that pose and velocity. The integrator
+restores the accepted step after output. Contact queries and restart
+interpolation remain separate. Constraint consistency alone cannot establish
+trajectory phase or load accuracy. Check those by tolerance refinement.

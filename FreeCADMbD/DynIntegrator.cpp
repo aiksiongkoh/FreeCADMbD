@@ -11,6 +11,10 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numeric>
+#include "EulerParameters.h"
+#include "EulerParametersDot.h"
+#include "SparseMatrix.h"
 
 #include "DynIntegrator.h"
 #include "MovementLimits.h"
@@ -320,6 +324,144 @@ void DynIntegrator::checkForDiscontinuity()
     }
 }
 
+namespace {
+constexpr double outputEpsilon = std::numeric_limits<double>::epsilon();
+
+// Differentiate q / |q| twice so the temporary output state also has
+// consistent rates and accelerations before the mechanical solves.
+bool normalizeOutputQuaternion(Part& part)
+{
+    auto& q = *part.qE();
+    auto& v = *part.qEdot();
+    auto& a = *part.qEddot();
+    double norm2 = 0, qv = 0, qa = 0, vv = 0, aa = 0;
+    for (size_t i = 0; i < 4; ++i) {
+        norm2 += q[i] * q[i];
+        qv += q[i] * v[i];
+        qa += q[i] * a[i];
+        vv += v[i] * v[i];
+        aa += a[i] * a[i];
+    }
+    if (!std::isfinite(norm2) || norm2 <= outputEpsilon ||
+        !std::isfinite(vv) || !std::isfinite(aa))
+        throw SimulationStoppingError("Invalid interpolated output quaternion or derivatives.");
+
+    const double roundoff = 8 * outputEpsilon;
+    if (std::abs(norm2 - 1) <= roundoff &&
+        std::abs(qv) <= roundoff * std::sqrt(norm2) * std::sqrt(vv) &&
+        std::abs(qa + vv) <= roundoff * (std::sqrt(norm2) * std::sqrt(aa) + vv))
+        return false;
+
+    const double inverse = 1 / std::sqrt(norm2);
+    const double radial = qv / norm2;
+    const double curvature = (qa + vv) / norm2;
+    for (size_t i = 0; i < 4; ++i) {
+        a[i] = (a[i] - 2 * radial * v[i] + (3 * radial * radial - curvature) * q[i]) * inverse;
+        v[i] = (v[i] - radial * q[i]) * inverse;
+        q[i] *= inverse;
+        if (!std::isfinite(v[i]) || !std::isfinite(a[i]))
+            throw SimulationStoppingError("Nonfinite normalized output derivatives.");
+    }
+    return true;
+}
+
+using OutputRow = std::vector<double>;
+
+double dot(const OutputRow& a, const OutputRow& b)
+{
+    return std::inner_product(a.begin(), a.end(), b.begin(), 0.0);
+}
+
+// Solve J D z = -g in the row space for the shortest scaled correction.
+// Reorthogonalization keeps each new update in the null space of earlier
+// rows without forming normal equations or changing the active constraints.
+OutputRow outputCorrection(const std::vector<std::shared_ptr<Constraint>>& constraints,
+    const SparseMatrix<double>& jacobian, size_t first, const OutputRow& scale)
+{
+    const auto count = scale.size();
+    OutputRow delta(count, 0);
+    std::vector<OutputRow> basis;
+    basis.reserve(constraints.size());
+    for (const auto& constraint : constraints) {
+        OutputRow row(count, 0);
+        for (const auto& [column, value] : *jacobian.at(constraint->iG))
+            row.at(column - first) = value * scale.at(column - first);
+        const double norm = std::sqrt(dot(row, row));
+        if (!(norm > 0) || !std::isfinite(norm))
+            throw SimulationStoppingError("Invalid scheduled position constraint gradient.");
+        for (auto& value : row) value /= norm;
+        const double residual = -constraint->aG / norm - dot(row, delta);
+        for (int pass = 0; pass < 2; ++pass) {
+            for (const auto& previous : basis) {
+                const double coefficient = dot(row, previous);
+                if (coefficient == 0) continue;
+                for (size_t j = 0; j < count; ++j)
+                    row[j] -= coefficient * previous[j];
+            }
+        }
+        const double length = std::sqrt(dot(row, row));
+        if (!(length > 64 * outputEpsilon * count))
+            throw SimulationStoppingError("Rank deficient scheduled position constraints.");
+        for (size_t j = 0; j < count; ++j) {
+            row[j] /= length;
+            delta[j] += row[j] * (residual / length);
+        }
+        basis.push_back(std::move(row));
+    }
+    return delta;
+}
+}
+
+void DynIntegrator::projectOutputPositions()
+{
+    const auto parts = system->parts();
+    bool normalized = false;
+    for (const auto& part : *parts)
+        if (normalizeOutputQuaternion(*part)) normalized = true;
+    if (normalized) preDAEOutput();
+
+    // DAE layout is momenta, coordinates (including contact parameters),
+    // then multipliers. A tangent quaternion change represents twice that
+    // angle in radians, so D halves those columns in solver units.
+    const auto constraints = system->allConstraints();
+    const size_t first = 7 * parts->size();
+    OutputRow scale(neqn - first - constraints->size(), 1);
+    for (const auto& part : *parts)
+        for (size_t i = 0; i < 4; ++i)
+            scale.at(part->iqE() - first + i) = 0.5;
+
+    for (int iteration = 0; ; ++iteration) {
+        auto state = FullColumn<double>::With(neqn, 0);
+        fillY(state);
+        auto jacobian = std::make_shared<SparseMatrix<double>>(neqn, neqn);
+        bool converged = true;
+        for (const auto& constraint : *constraints) {
+            constraint->fillPosKineJacob(jacobian);
+            double bound = 0;
+            for (const auto& [column, value] : *jacobian->at(constraint->iG))
+                bound += std::abs(value * state->at(column));
+            if (!std::isfinite(bound) || !std::isfinite(constraint->aG))
+                throw SimulationStoppingError("Nonfinite scheduled position constraint.");
+            // Roundoff in the residual scales with the absolute row products.
+            if (std::abs(constraint->aG) > 16 * outputEpsilon * std::max(1.0, bound))
+                converged = false;
+        }
+        if (converged) return;
+        // Local reconstruction only. Reject a large branch change or a
+        // stalled iteration instead of publishing an unrelated configuration.
+        if (iteration >= 6)
+            throw SimulationStoppingError("Scheduled position projection did not converge.");
+        const auto delta = outputCorrection(*constraints, *jacobian, first, scale);
+        for (size_t j = 0; j < scale.size(); ++j) {
+            if (!std::isfinite(delta[j]) || std::abs(delta[j]) > 0.01)
+                throw SimulationStoppingError("Invalid or excessive scheduled position correction.");
+            state->at(first + j) += scale[j] * delta[j];
+        }
+        y(state);
+        preDAEOutput();
+    }
+}
+
 void DynIntegrator::recoverOutput()
 {
     auto solve = [this](const auto& solver) {
@@ -331,11 +473,10 @@ void DynIntegrator::recoverOutput()
         solve(VelKineSolver::With());
         solve(AccKineNewtonRaphson::With());
     } else {
-        if (!system->system->motions->empty()) {
-            auto velocity = VelICSolver::With();
-            velocity->setSystem(system);
-            velocity->recoverPrescribedRates();
-        }
+        projectOutputPositions();
+        auto velocity = VelICSolver::With();
+        velocity->setSystem(system);
+        velocity->recoverOutputRates();
         solve(AccICNewtonRaphson::With());
     }
 }

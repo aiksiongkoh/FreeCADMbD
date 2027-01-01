@@ -36,7 +36,7 @@ namespace MbD {
         double intAbsTol = 1.0e-6, intRelTol = 1.0e-6, translationLimit = 1.0e9;
         double rotationLimit = std::numbers::pi / 6.0;
         size_t iterMaxPosKine = 25, iterMaxAccKine = 25, iterMaxDyn = 4, orderMax = 5;
-        // Runtime option for dynamic integration. Not serialized in ASMT files.
+        // Optional ASMT fields. Legacy files leave both switches off.
         bool highAccuracy = false;
         // Runtime warnings for removed equations at solved states.
         bool diagnoseRemovedDerivatives = false;

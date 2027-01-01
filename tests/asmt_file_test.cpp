@@ -764,6 +764,226 @@ TEST_F(ASMTFiles, PreservesImportedResultsAcrossTwoSavesWithoutTheSourceFile)
     EXPECT_EQ(read("again.asmt"), saved);
 }
 
+TEST_F(ASMTFiles, SimulationOptionsRoundTripExactlyAndInvalidateStaleResults)
+{
+    auto assembly = ASMTAssembly::assemblyFromFile(model.string());
+    auto& p = *assembly->simulationParameters;
+    ASSERT_FALSE(p.highAccuracy);
+    ASSERT_FALSE(p.diagnoseRemovedDerivatives);
+    assembly->outputFile("legacy.asmt");
+    const auto legacy = read("legacy.asmt");
+    ASSERT_NE(legacy.find("\nTimeSeries\n"), std::string::npos);
+    EXPECT_EQ(legacy.find("\t\thighAccuracy\n"), std::string::npos);
+    EXPECT_EQ(legacy.find("\t\tintAbsTol\n"), std::string::npos);
+
+    p.highAccuracy = true;
+    assembly->outputFile("edited.asmt");
+    EXPECT_EQ(read("edited.asmt").find("\nTimeSeries\n"), std::string::npos);
+    p.highAccuracy = false;
+    assembly->outputFile("restored.asmt");
+    EXPECT_EQ(read("restored.asmt"), legacy);
+
+    p.seterrorTol(1e-9);
+    p.errorTolPosKine = std::nextafter(p.errorTol, 1.0);
+    p.errorTolAccKine = 2e-11;
+    p.corAbsTol = 3e-12;
+    p.corRelTol = 0;
+    p.intAbsTol = 5e-13;
+    p.intRelTol = 6e-10;
+    p.translationLimit = 0.025;
+    p.rotationLimit = 0.8;
+    p.iterMaxPosKine = 31;
+    p.iterMaxAccKine = 32;
+    p.iterMaxDyn = 9;
+    p.orderMax = 4;
+    p.highAccuracy = true;
+    p.diagnoseRemovedDerivatives = true;
+    assembly->outputFile("options.asmt");
+    auto loaded = ASMTAssembly::assemblyFromFile("options.asmt");
+    const auto& q = *loaded->simulationParameters;
+    EXPECT_EQ(p.errorTol, q.errorTol);
+    EXPECT_EQ(p.errorTolPosKine, q.errorTolPosKine);
+    EXPECT_EQ(p.errorTolAccKine, q.errorTolAccKine);
+    EXPECT_EQ(p.corAbsTol, q.corAbsTol);
+    EXPECT_EQ(p.corRelTol, q.corRelTol);
+    EXPECT_EQ(p.intAbsTol, q.intAbsTol);
+    EXPECT_EQ(p.intRelTol, q.intRelTol);
+    EXPECT_EQ(p.translationLimit, q.translationLimit);
+    EXPECT_EQ(p.rotationLimit, q.rotationLimit);
+    EXPECT_EQ(p.iterMaxPosKine, q.iterMaxPosKine);
+    EXPECT_EQ(p.iterMaxAccKine, q.iterMaxAccKine);
+    EXPECT_EQ(p.iterMaxDyn, q.iterMaxDyn);
+    EXPECT_EQ(p.orderMax, q.orderMax);
+    EXPECT_TRUE(q.highAccuracy);
+    EXPECT_TRUE(q.diagnoseRemovedDerivatives);
+    loaded->outputFile("again.asmt");
+    EXPECT_EQ(read("options.asmt"), read("again.asmt"));
+}
+
+TEST(ASMTParsing, SimulationOptionsAreOptionalAndTransactional)
+{
+    const std::vector<std::string> legacy{"tstart","0","tend","1","hmin","1e-12","hmax","1",
+                                          "hout","0.1","errorTol","1e-8"};
+    auto p = MbD::ASMTSimulationParameters::With();
+    auto lines = legacy;
+    lines.insert(lines.end(), {"highAccuracy","true","rotationLimit","0.8","intRelTol","1e-10",
+                               "AnimationParameters"});
+    p->parseASMT(lines);
+    ASSERT_EQ(lines, std::vector<std::string>{"AnimationParameters"});
+    EXPECT_EQ(p->intRelTol, 1e-10);
+    EXPECT_EQ(p->intAbsTol, 1e-8);
+    for (const auto& invalid : std::vector<std::vector<std::string>>{
+             {"orderMax","0"}, {"orderMax","9"}, {"iterMaxDyn","1.5"}, {"rotationLimit","-1"},
+             {"highAccuracy","1"}, {"corAbsTol","nan"}, {"translationLimit","0"},
+             {"intRelTol","1e-6","intRelTol","2e-6"}, {"unknown","1"}, {"iterMaxAccKine"}}) {
+        lines = legacy;
+        lines.insert(lines.end(), invalid.begin(), invalid.end());
+        const auto before = lines;
+        EXPECT_THROW(p->parseASMT(lines), std::invalid_argument);
+        EXPECT_EQ(lines,before);
+        EXPECT_TRUE(p->highAccuracy);
+        EXPECT_EQ(p->rotationLimit,0.8);
+        EXPECT_EQ(p->intRelTol,1e-10);
+    }
+    lines = legacy;
+    p->parseASMT(lines);
+    EXPECT_FALSE(p->highAccuracy);
+    EXPECT_EQ(p->rotationLimit,MbD::ASMTSimulationParameters::With()->rotationLimit);
+    EXPECT_EQ(p->intRelTol,1e-8);
+}
+
+TEST(ASMTParsing, SimulationOptionsRequireCorrectSectionAndIndentation)
+{
+    for (const auto& bad : std::vector<std::vector<std::string>>{
+             {"\t\thighAccuracy","\t\ttrue"}, {"\thighAccuracy","\t\t\ttrue"},
+             {"\t\torderMax","\t\t\t4","\t\torderMax","\t\t\t5"},
+             {"\t\tintAbsTol","\t\t\tbad"}, {"\t\tunknown","\t\t\t1"}}) {
+        auto lines = modelBody();
+        lines.insert(std::find(lines.begin(),lines.end(),"\tAnimationParameters"),bad.begin(),bad.end());
+        auto assembly = ASMTAssembly::With();
+        assembly->name = "Original";
+        EXPECT_THROW(assembly->parseASMT(lines),std::invalid_argument);
+        EXPECT_EQ(assembly->name,"Original");
+    }
+}
+
+TEST_F(ASMTFiles, SimulationOptionsPreserveGearMotionAcrossRerun)
+{
+    auto assembly = ASMTAssembly::assemblyFromFile((model.parent_path() / "Gears.asmt").string());
+    auto& p = *assembly->simulationParameters;
+    p.tend = p.hmax = p.hout = 1.0;
+    p.hmin = 0.1;
+    p.rotationLimit = 0.8;
+    auto run = [](const auto& a) {
+        a->runScheduledWithPositionRetry(MbD::ScheduledAnalysis::Kinematic,MbD::ScalingMode::Automatic);
+    };
+    run(assembly);
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    assembly->outputFile("gears.asmt");
+    auto loaded = ASMTAssembly::assemblyFromFile("gears.asmt");
+    EXPECT_EQ(loaded->simulationParameters->rotationLimit,0.8);
+    EXPECT_EQ(loaded->itimes->size(),assembly->times->size());
+    run(loaded);
+    ASSERT_TRUE(loaded->simulationSucceeded()) << loaded->simulationErrorMessage();
+    EXPECT_EQ(*loaded->times,*assembly->times);
+    ASSERT_EQ(loaded->parts->size(),assembly->parts->size());
+    for (size_t i = 0; i < assembly->parts->size(); ++i) {
+        const auto& a = assembly->parts->at(i);
+        const auto& b = loaded->parts->at(i);
+        ASSERT_EQ(a->omezs->size(),b->omezs->size());
+        for (size_t j = 1; j < a->omezs->size(); ++j)
+            EXPECT_NEAR(a->omezs->at(j),b->omezs->at(j),1e-12);
+    }
+}
+
+TEST_F(ASMTFiles, ExactInputsReproduceBackhoeReactions)
+{
+    auto assembly = ASMTAssembly::assemblyFromFile((model.parent_path() / "00backhoe.asmt").string());
+    assembly->simulationParameters->tend = 0.02;
+    assembly->outputFile("before.asmt");
+    const auto before = read("before.asmt");
+    assembly->runDYNAMIC();
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    assembly->outputFile("after.asmt");
+    const auto after = read("after.asmt");
+    const auto history = after.find("\nTimeSeries\n");
+    ASSERT_NE(history, std::string::npos);
+    EXPECT_EQ(after.substr(0, history + 1), before);
+    ASSERT_NE(after.find("RevoluteJointSeries\t/backhoe/rev7"), std::string::npos);
+
+    auto replay = ASMTAssembly::assemblyFromFile("after.asmt");
+    replay->runDYNAMIC();
+    ASSERT_TRUE(replay->simulationSucceeded()) << replay->simulationErrorMessage();
+    replay->outputFile("replay.asmt");
+    EXPECT_EQ(read("replay.asmt"), after);
+}
+
+TEST_F(ASMTFiles, ExactInputsPreserveEditsAndIgnoreLaterSnapshotCapture)
+{
+    makeModel("input.asmt", "0.02");
+    auto assembly = ASMTAssembly::assemblyFromFile("input.asmt");
+    auto part = assembly->parts->front();
+    const auto initialPosition = *part->position3D;
+    assembly->runDYNAMIC();
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    const auto finalPosition = *part->position3D;
+    ASSERT_NE(finalPosition, initialPosition);
+    assembly->storeInputState();
+    assembly->outputFile("solved.asmt");
+    auto solved = ASMTAssembly::assemblyFromFile("solved.asmt");
+    EXPECT_FALSE(solved->itimes->empty());
+    EXPECT_EQ(*solved->parts->front()->position3D, initialPosition);
+    EXPECT_EQ(*part->position3D, finalPosition);
+
+    part->velocity3D->at(0) = 1.25;
+    part->setOmega3D(0.5, 0.25, 0.125);
+    part->setRotationMatrix(0,-1,0, 1,0,0, 0,0,1);
+    assembly->setPosition3D(2,3,4);
+    assembly->outputFile("edited.asmt");
+    auto edited = ASMTAssembly::assemblyFromFile("edited.asmt");
+    EXPECT_TRUE(edited->itimes->empty());
+    EXPECT_EQ(*edited->position3D, *assembly->position3D);
+    auto saved = edited->parts->front();
+    EXPECT_EQ(*saved->position3D, initialPosition);
+    EXPECT_EQ(*saved->velocity3D, *part->velocity3D);
+    EXPECT_EQ(*saved->omega3D, *part->omega3D);
+    for (size_t i = 0; i < 3; ++i)
+        EXPECT_EQ(*saved->rotationMatrix->at(i), *part->rotationMatrix->at(i));
+
+    assembly->clearSimulationResults();
+    assembly->outputFile("cleared.asmt");
+    EXPECT_EQ(*ASMTAssembly::assemblyFromFile("cleared.asmt")->parts->front()->position3D, finalPosition);
+}
+
+TEST_F(ASMTFiles, ExactInputsFollowTheSelectedRestart)
+{
+    makeModel("input.asmt", "0.02");
+    auto assembly = ASMTAssembly::assemblyFromFile("input.asmt");
+    auto part = assembly->parts->front();
+    const auto initialPosition = *part->position3D;
+    assembly->runDYNAMIC();
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    const auto finalPosition = *part->position3D;
+    assembly->runScheduledWithPositionRetry(MbD::ScheduledAnalysis::Dynamic, MbD::ScalingMode::Automatic,
+                                            ASMTAssembly::StartState::PreviousInput);
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    assembly->outputFile("previous.asmt");
+    EXPECT_EQ(*ASMTAssembly::assemblyFromFile("previous.asmt")->parts->front()->position3D, initialPosition);
+    assembly->runDYNAMIC();
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    assembly->outputFile("current.asmt");
+    EXPECT_EQ(*ASMTAssembly::assemblyFromFile("current.asmt")->parts->front()->position3D, finalPosition);
+
+    assembly->updateFromInitiallyAssembledState();
+    const auto assembledPosition = *part->position3D;
+    assembly->updateFromInputState();
+    assembly->runScheduledWithPositionRetry(MbD::ScheduledAnalysis::Dynamic, MbD::ScalingMode::Automatic,
+                                            ASMTAssembly::StartState::InitiallyAssembled);
+    ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+    assembly->outputFile("assembled.asmt");
+    EXPECT_EQ(*ASMTAssembly::assemblyFromFile("assembled.asmt")->parts->front()->position3D, assembledPosition);
+}
+
 TEST_F(ASMTFiles, ImportedHistoryRequiresTheSameSimulationInputs)
 {
     auto assembly = ASMTAssembly::assemblyFromFile(model.string());

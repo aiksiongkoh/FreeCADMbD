@@ -739,10 +739,14 @@ namespace {
         };
         struct Probe final : MbD::DynIntegrator {
             std::shared_ptr<Fault> fault;
-            bool singular = false, tested = false;
+            bool singular = false, tested = false, invalidQuaternion = false;
 
             void interpolateAt(double time) override {
                 DynIntegrator::interpolateAt(time);
+                if (tested && invalidQuaternion) {
+                    auto part = system->parts()->front();
+                    part->setqE(MbD::FullColumn<double>::With(4, 0));
+                }
                 if (singular) {
                     // A unit quaternion turning the crank axis perpendicular
                     // to the revolute joint axis makes the Jacobian singular.
@@ -787,16 +791,19 @@ namespace {
                 if (!tested && t >= tout && tout > tstart + hout) {
                     tested = true;
                     const auto accepted = state();
-                    singular = !fault;
+                    singular = !fault && !invalidQuaternion;
                     if (fault) fault->armed = true;
                     try {
                         DynIntegrator::checkForOutputThrough(t);
                         FAIL() << "Expected output recovery failure";
                     } catch (const SimulationStoppingError& ex) {
-                        EXPECT_NE(std::string(ex.what()).find(singular ? "Singular" : "injected"),
+                        const auto expected = invalidQuaternion ? "quaternion" :
+                            (singular ? "Singular" : "injected");
+                        EXPECT_NE(std::string(ex.what()).find(expected),
                                   std::string::npos);
                     }
                     singular = false;
+                    invalidQuaternion = false;
                     if (fault) fault->armed = false;
                     EXPECT_EQ(state(), accepted);
                 }
@@ -804,17 +811,18 @@ namespace {
             }
         };
 
-        for (bool contact : {false, true}) {
-            SCOPED_TRACE(contact);
+        for (const std::string name : {"rotatingCrank", "camfollower_contact", "pointPendulumRevJt_XZ"}) {
+            SCOPED_TRACE(name);
             model = MbD::System::With();
-            const auto name = contact ? "camfollower_contact" : "rotatingCrank";
             auto assembly = MbD::ASMTAssembly::assemblyFromFile(
                 std::string(TEST_DATA_PATH) + "/ASMT/" + name + ".asmt");
             assembly->simulationParameters->tend = 0.16;
+            assembly->simulationParameters->hout = 0.04;
             bind(assembly);
             auto dyn = std::make_shared<Probe>();
             dyn->initialize();
-            if (contact) {
+            dyn->invalidQuaternion = name == "pointPendulumRevJt_XZ";
+            if (name == "camfollower_contact") {
                 dyn->fault = std::make_shared<Fault>();
                 dyn->fault->initialize();
                 dyn->fault->gXYZ = column({0, 0, 0});

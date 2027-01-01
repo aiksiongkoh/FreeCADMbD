@@ -89,6 +89,11 @@ class Fields {
 public:
     explicit Fields(std::vector<std::string>& input) : lines(input) {}
 
+    std::string_view peek() const
+    {
+        return next < lines.size() ? trim(lines[next]) : std::string_view{};
+    }
+
     const std::string& value(std::string_view field)
     {
         if (next == lines.size()) throw std::invalid_argument("Missing ASMT value for " + std::string(field));

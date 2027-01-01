@@ -516,6 +516,7 @@ set(FREECADMBD_HEADERS
 		ASMTRotationLimit.h
 		ASMTScrewJoint.h
 		ASMTSimulationParameters.h
+		ASMTSimulationOptions.h
 		ASMTSpatialContainer.h
 		ASMTSpatialItem.h
 		ASMTSphericalJoint.h

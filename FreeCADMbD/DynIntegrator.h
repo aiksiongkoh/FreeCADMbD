@@ -80,6 +80,7 @@ namespace MbD {
     private:
         std::optional<double> startupMovementLimit;
         void recoverOutput();
+        void projectOutputPositions();
         bool rotationalMomentumExceedsTolerance(const BasicDAEIntegrator& step) const;
         bool rotationalStartupRetry = false;
         bool squareKinematics = false;

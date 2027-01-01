@@ -116,6 +116,9 @@ namespace MbD
         FRowDsptr invxs, invys, invzs, inomexs, inomeys, inomezs;
         FRowDsptr inaxs, inays, inazs, inalpxs, inalpys, inalpzs;
 
+    protected:
+        void storeSpatialInputs(std::ofstream& os, size_t level);
+
     private:
         // Assembly stages every participant before committing a capture or restore.
         friend class ASMTAssembly;
@@ -123,6 +126,9 @@ namespace MbD
         struct SpatialState;
         using Snapshot = std::shared_ptr<const SpatialState>;
         Snapshot inputState, initiallyAssembledState;
+        // A later storeInputState() must not change the definition of existing results.
+        Snapshot resultInput;
+        std::shared_ptr<const PosVelAccData> displayedState;
         Snapshot captureState(StateKind kind) const;
         bool compatibleState(const Snapshot& state) const;
         std::shared_ptr<PosVelAccData> prepareRestore(const Snapshot& state) const;

@@ -327,10 +327,7 @@ void ASMTPart::storeOnLevel(std::ofstream &os, size_t level)
 {
     storeOnLevelString(os, level, "Part");
     storeOnLevelName(os, level + 1);
-    storeOnLevelPosition(os, level + 1);
-    storeOnLevelRotationMatrix(os, level + 1);
-    storeOnLevelVelocity(os, level + 1);
-    storeOnLevelOmega(os, level + 1);
+    storeSpatialInputs(os, level + 1);
     storeOnLevelString(os, level + 1, "FeatureOrder");
     for (const auto& line : featureOrderLines) {
         storeOnLevelTabs(os, level + 1);

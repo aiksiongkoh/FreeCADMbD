@@ -8,10 +8,12 @@
 
 #include "ASMTSimulationParameters.h"
 #include "ASMTFields.h"
+#include "ASMTSimulationOptions.h"
 #include "Numeric.h"
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 using namespace MbD;
 
@@ -36,6 +38,15 @@ void ASMTSimulationParameters::parseASMT(std::vector<std::string> &lines)
     const auto maximum = fields.scalar("hmax");
     const auto output = fields.scalar("hout");
     const auto tolerance = fields.scalar("errorTol");
+    ASMTSimulationParameters options;
+    options.seterrorTol(tolerance);
+    std::set<std::string_view> seen;
+    while (!fields.peek().empty() && fields.peek() != "AnimationParameters") {
+        const auto name = fields.peek();
+        if (!seen.insert(name).second)
+            throw std::invalid_argument("Duplicate simulation option " + std::string(name));
+        detail::asmt::readSimulationOption(options, name, fields.read(name));
+    }
 
     fields.consume();
     tstart = start;
@@ -43,7 +54,10 @@ void ASMTSimulationParameters::parseASMT(std::vector<std::string> &lines)
     hmin = minimum;
     hmax = maximum;
     hout = output;
-    seterrorTol(tolerance);
+    errorTol = tolerance;
+    for (auto option : detail::asmt::realOptions) this->*option.member = options.*option.member;
+    for (auto option : detail::asmt::countOptions) this->*option.member = options.*option.member;
+    for (auto option : detail::asmt::switchOptions) this->*option.member = options.*option.member;
 }
 
 void ASMTSimulationParameters::settstart(double t)
@@ -110,6 +124,21 @@ void ASMTSimulationParameters::storeOnLevel(std::ofstream &os, size_t level)
     storeOnLevelDouble(os, level + 2, hout);
     storeOnLevelString(os, level + 1, "errorTol");
     storeOnLevelDouble(os, level + 2, errorTol);
+
+    // Compare against what a six-field reader would reconstruct for this file.
+    ASMTSimulationParameters defaults;
+    defaults.seterrorTol(errorTol);
+    auto write = [&](const auto& options, auto store) {
+        for (auto option : options) {
+            const auto value = this->*option.member;
+            if (value == defaults.*option.member) continue;
+            storeOnLevelString(os, level + 1, option.name);
+            (this->*store)(os, level + 2, value);
+        }
+    };
+    write(detail::asmt::realOptions, &ASMTItem::storeOnLevelDouble);
+    write(detail::asmt::countOptions, &ASMTItem::storeOnLevelSize_t);
+    write(detail::asmt::switchOptions, &ASMTItem::storeOnLevelBool);
 }
 
 std::string ASMTSimulationParameters::reportComparisonWith(std::shared_ptr<ASMTItem> otherItem)
@@ -172,5 +201,7 @@ std::string ASMTSimulationParameters::reportComparisonWith(std::shared_ptr<ASMTI
     if (!report.empty()) return report;
     report = sizeReport("orderMax", orderMax, other->orderMax);
     if (!report.empty()) return report;
-    return sizeReport("highAccuracy", highAccuracy, other->highAccuracy);
+    report = sizeReport("highAccuracy", highAccuracy, other->highAccuracy);
+    if (!report.empty()) return report;
+    return sizeReport("diagnoseRemovedDerivatives", diagnoseRemovedDerivatives, other->diagnoseRemovedDerivatives);
 }

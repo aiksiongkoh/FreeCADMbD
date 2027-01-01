@@ -98,6 +98,45 @@ TEST(FrameReuse, LaterUpdatesPreservePublishedPartSnapshots)
     }
 }
 
+TEST(ScheduledReconstruction, FreePendulumKeepsItsPivotAndOrthonormalFrame)
+{
+    for (auto mode : {ScalingMode::Identity, ScalingMode::Automatic}) {
+        for (bool high : {false, true}) {
+            SCOPED_TRACE(testing::Message() << "automatic=" << (mode == ScalingMode::Automatic)
+                                           << " high=" << high);
+            auto a = InputAssembly::read("pointPendulumRevJt_XZ");
+            a->stop = false;
+            a->simulationParameters->highAccuracy = high;
+            a->runScheduledWithPositionRetry(ScheduledAnalysis::Dynamic, mode);
+            ASSERT_TRUE(a->simulationSucceeded()) << a->simulationErrorMessage();
+            ASSERT_EQ(a->times->size(), 102u);
+            double peakSpin = 0;
+            // The part origin is the fixed pivot. Its centre of mass is
+            // 0.2 m away, so normalizing the rotation alone breaks closure.
+            for (size_t i = 1; i < a->times->size(); ++i) {
+                SCOPED_TRACE(i);
+                const auto sample = std::dynamic_pointer_cast<PosVelAccData>(
+                    a->parts->front()->dataSeries->at(i));
+                ASSERT_TRUE(sample);
+                peakSpin = std::max(peakSpin, std::abs(sample->omeFfF->at(1)));
+                for (size_t j = 0; j < 3; ++j) {
+                    EXPECT_NEAR(sample->rFfF->at(j), 0, 1e-12);
+                    EXPECT_NEAR(sample->vFfF->at(j), 0, 1e-11);
+                    EXPECT_NEAR(sample->aFfF->at(j), 0, 1e-10);
+                    for (size_t k = 0; k <= j; ++k) {
+                        double product = 0;
+                        for (size_t l = 0; l < 3; ++l)
+                            product += sample->aAFf->at(j)->at(l) * sample->aAFf->at(k)->at(l);
+                        EXPECT_NEAR(product, j == k ? 1.0 : 0.0, 1e-13);
+                    }
+                }
+            }
+            // From conservation of energy at the bottom of the swing.
+            EXPECT_NEAR(peakSpin, std::sqrt(2 * 9.81 / 0.2), 0.1);
+        }
+    }
+}
+
 TEST(ScheduledReconstruction, RebuildsFromResolvedSIStartAndRebindsMotion)
 {
     for (auto mode : {ScalingMode::Identity, ScalingMode::Automatic}) {

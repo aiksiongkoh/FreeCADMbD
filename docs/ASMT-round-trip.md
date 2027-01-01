@@ -9,6 +9,44 @@ files among the 235 retained ASMT inputs. Windows Release and Debug
 used the same inputs. Original and converted files count separately.
 Three legacy models were rejected before the round trip.
 
+## Simulation settings
+
+The six required fields through `errorTol` keep their original order.
+Default settings produce the original layout. Optional fields follow
+`errorTol` and precede `AnimationParameters`, with the same indentation as
+the required fields. Each may appear once, in any order. Earlier readers
+that require `AnimationParameters` immediately after `errorTol` cannot read
+files containing these extensions.
+
+The writer emits only values that would otherwise change on reload.
+
+* `errorTolPosKine`, `errorTolAccKine`, `corAbsTol`, `corRelTol`,
+  `intAbsTol` and `intRelTol` inherit the file's `errorTol` when omitted.
+  Relative tolerances may be zero.
+* `translationLimit` and `rotationLimit` are positive movement limits.
+* `iterMaxPosKine`, `iterMaxAccKine`, `iterMaxDyn` and `orderMax` are
+  positive integers. The maximum supported order is 8.
+* `highAccuracy` and `diagnoseRemovedDerivatives` default to false.
+
+Changing a setting after loading a file invalidates its imported history
+for export. Run the simulation again to save results for the new settings.
+
+## Replaying a calculated model
+
+For a scheduled simulation the writer saves the assembly and part positions,
+rotation matrices, velocities and angular velocities from the selected start
+state. The calculated `Input` column can differ slightly because the solver
+converts between part and mass frames and reports Bryant angles. Using that
+column to reconstruct a model can change which redundant equations are removed
+and how joint reactions are distributed.
+
+Saving leaves the displayed state unchanged. If you edit a displayed field,
+the writer saves that field and keeps the original inputs for untouched fields.
+Changing the resulting model definition suppresses stale results. Clearing
+results releases the association with the run's inputs. A new run captures
+its own start state, including an explicit restart from the previous input
+or initially assembled state.
+
 ## Running the survey
 
 Select **Actions → 232-model ASMT round-trip survey → Run workflow**.

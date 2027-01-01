@@ -2414,10 +2414,12 @@ TEST(FreeCADMbD, asmtFloatingPointOutput)
         EXPECT_NE(std::string::npos, actual.find("Number\tInput\t1\t2\t"));
         EXPECT_NE(std::string::npos, actual.find("X\t0.0\t0.0\t"));
     }
-    // With simulation results present, serialization uses the first sample.
-    assembly->xs->at(0) = 0.0;
-    assembly->ys->at(0) = -2.0;
-    assembly->zs->at(0) = 1.25;
+    // Editing the calculated Input column must not rewrite the model pose.
+    const auto input = *ASMTAssembly::assemblyFromFile(path.string())->position3D;
+    assembly->ys->at(0) = 9.5;
+    assembly->outputFile(path.string());
+    EXPECT_EQ(*ASMTAssembly::assemblyFromFile(path.string())->position3D, input);
+    assembly->setPosition3D(0.0, -2.0, 1.25);
     assembly->simulationParameters->tstart = -0.0;
     assembly->simulationParameters->tend = 42.0;
     assembly->simulationParameters->hmin = 1.0e-100;

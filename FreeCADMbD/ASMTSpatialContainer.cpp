@@ -60,6 +60,8 @@ void ASMTSpatialContainer::initialize()
 
 void ASMTSpatialContainer::clearSimulationResults()
 {
+    resultInput.reset();
+    displayedState.reset();
     dataSeries->clear();
     for (const auto& row : {xs, ys, zs, bryxs, bryys, bryzs,
                             vxs, vys, vzs, omexs, omeys, omezs,
@@ -498,9 +500,7 @@ std::shared_ptr<std::vector<std::shared_ptr<ASMTMarker>>> ASMTSpatialContainer::
 
 void ASMTSpatialContainer::storeOnLevel(std::ofstream &os, size_t level)
 {
-    ASMTSpatialItem::storeOnLevel(os, level);
-    storeOnLevelVelocity(os, level + 1);
-    storeOnLevelOmega(os, level + 1);
+    storeSpatialInputs(os, level + 1);
     storeOnLevelRefPoints(os, level + 1);
     storeOnLevelRefCurves(os, level + 1);
     storeOnLevelRefSurfaces(os, level + 1);
@@ -699,6 +699,39 @@ struct ASMTSpatialContainer::SpatialState {
     std::map<std::weak_ptr<ASMTRefItem>, Markers, std::owner_less<>> references;
 };
 
+void ASMTSpatialContainer::storeSpatialInputs(std::ofstream& os, size_t level)
+{
+    if (!resultInput || !xs || xs->empty()) {
+        storeOnLevelPosition(os, level);
+        storeOnLevelRotationMatrix(os, level);
+        storeOnLevelVelocity(os, level);
+        storeOnLevelOmega(os, level);
+        return;
+    }
+
+    // Sample zero has passed through mass-frame and Bryant-angle conversions.
+    // Use the exact run inputs unless the user edited a displayed field.
+    const auto& input = *resultInput->spatial;
+    const auto* shown = displayedState.get();
+    auto vector = [&](const char* label, const FColDsptr& live, auto member) {
+        const auto& value = shown && *live != *(shown->*member) ? live : input.*member;
+        storeOnLevelString(os, level, label);
+        storeOnLevelArray(os, level + 1, *value);
+    };
+    vector("Position3D", position3D, &PosVelAccData::rFfF);
+    bool edited = false;
+    if (shown) {
+        for (size_t i = 0; i < 3; ++i)
+            if (*rotationMatrix->at(i) != *shown->aAFf->at(i)) edited = true;
+    }
+    const auto& matrix = edited ? rotationMatrix : input.aAFf;
+    storeOnLevelString(os, level, "RotationMatrix");
+    for (size_t i = 0; i < 3; ++i)
+        storeOnLevelArray(os, level + 1, *matrix->at(i));
+    vector("Velocity3D", velocity3D, &PosVelAccData::vFfF);
+    vector("Omega3D", omega3D, &PosVelAccData::omeFfF);
+}
+
 ASMTSpatialContainer::Snapshot ASMTSpatialContainer::captureState(StateKind kind) const
 {
     if (!refPoints || !refCurves || !refSurfaces)
@@ -783,6 +816,11 @@ std::shared_ptr<PosVelAccData> ASMTSpatialContainer::prepareRestore(const Snapsh
 
 void ASMTSpatialContainer::applyRestore(const Snapshot& state, const PosVelAccData& data) noexcept
 {
+    // An internal position retry restores the input before calculation finishes.
+    if (displayedState) {
+        resultInput = state;
+        displayedState = state->spatial;
+    }
     position3D = data.rFfF;
     rotationMatrix = data.aAFf;
     velocity3D = data.vFfF;
