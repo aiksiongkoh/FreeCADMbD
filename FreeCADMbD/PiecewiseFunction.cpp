@@ -137,6 +137,13 @@ std::shared_ptr<PiecewiseFunction> PiecewiseFunction::With(Symsptr var, std::sha
     return inst;
 }
 
+Symsptr PiecewiseFunction::withBranches(const std::shared_ptr<std::vector<Symsptr>>& branches)
+{
+    auto result = With(xx, branches, transitions);
+    result->segment = segment;
+    return result;
+}
+
 Symsptr PiecewiseFunction::expandUntil(Symsptr sptr, std::shared_ptr<std::unordered_set<Symsptr>> set)
 {
     if (set->count(sptr)) return sptr;
@@ -148,7 +155,7 @@ Symsptr PiecewiseFunction::expandUntil(Symsptr sptr, std::shared_ptr<std::unorde
         expansions->begin(),
         [&](auto func) { return func->expandUntil(func, set); }
     );
-    return PiecewiseFunction::With(xx, expansions, transitions);
+    return withBranches(expansions);
 }
 
 Symsptr PiecewiseFunction::simplifyUntil(Symsptr sptr, std::shared_ptr<std::unordered_set<Symsptr>> set)
@@ -162,7 +169,7 @@ Symsptr PiecewiseFunction::simplifyUntil(Symsptr sptr, std::shared_ptr<std::unor
         simplifications->begin(),
         [&](auto func) { return func->simplifyUntil(func, set); }
     );
-    return PiecewiseFunction::With(xx, simplifications, transitions);
+    return withBranches(simplifications);
 }
 
 Symsptr PiecewiseFunction::differentiateWRTx()
@@ -183,7 +190,7 @@ Symsptr PiecewiseFunction::differentiateWRT(Symsptr var)
     if (std::all_of(derivatives->begin(), derivatives->end(),
         [](const Symsptr& derivative) { return derivative->isZero(); }))
         return sptrConstant(0.0);
-    return PiecewiseFunction::With(xx, derivatives, transitions);
+    return withBranches(derivatives);
 }
 
 Symsptr PiecewiseFunction::integrateWRT(Symsptr var)
@@ -241,6 +248,8 @@ Symsptr PiecewiseFunction::selectedBranch()
             throw SimulationStoppingError("Piecewise transitions must be finite and strictly increasing.");
         values.push_back(value);
     }
+    for (const auto& bound : {segment->start, segment->end})
+        if (bound && xval == bound->argument) return functions->at(bound->branch);
     for (size_t i = 0; i < transitions->size(); i++)
     {
         if (xval < values.at(i)) {

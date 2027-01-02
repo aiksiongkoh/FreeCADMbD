@@ -168,6 +168,70 @@ samples adds no output and leaves the sampling grid unchanged. Acceleration
 and force values describe the outgoing continuous equations. They do not
 measure the impulse associated with an instantaneous velocity change.
 
+## Applied loads and end-state verification
+
+Scheduled dynamics also checks force and torque formulas for known times
+at which the applied load changes. This includes general and in-line loads,
+products introduced by unit conversion, sums, products and nested branches.
+The argument of a supported piecewise function or spline must be the
+physical clock or the solver clock itself. Constant piecewise transitions
+and spline knots after the first node participate in the same boundary
+selection as prescribed motion. The first spline segment extrapolates to
+the left. A cyclic spline repeats its wrap and interior knots.
+
+Integration uses the incoming piecewise branch through the boundary.
+The restarted solution and any coincident output use the outgoing branch,
+including during reverse integration and at the final time. Load derivatives
+use the same branch as the load. For example, a rectangular pulse entirely
+between two outputs contributes its full impulse even when both reported
+endpoint loads are zero. The integration step still has to resolve variation
+inside each segment. State-dependent switches, transformed clocks and
+arbitrary narrow analytic peaks require separate resolution checks.
+
+When the last dynamic step passes the requested end time, the solver
+reconstructs and verifies the state at that time even if the last scheduled
+sample was earlier. This checks travel limits and removed constraints without
+adding an off-grid output.
+
+## Interior mechanical travel in dynamics
+
+Before publishing the output of a BDF step, dynamics also checks for a
+limit excursion that returns within bounds. The search stops at the first
+discontinuity or the requested end, in either integration direction. It
+does not activate an impact or report the instant of first crossing.
+
+The search uses the position polynomial of dense output in normalized
+step time. For rigid markers, the translation is the projection of the
+origin difference on marker I's Z axis. For angular travel let x and y
+be the projections of marker J's X axis on I's X and Y axes. The slope
+of the unwrapped angle has the sign of `x y' - y x'`. The projection
+must remain in a certified open half-plane to use the endpoint winding.
+Unsupported frames or an ambiguous angular projection stop the run.
+Bernstein coefficients of one sign exclude a strict extremum. Subdivision
+isolates the remaining candidates. The solver queries the actual marker
+geometry there and restores the accepted state without adding rows.
+
+The signed margin is overtravel minus the specified mechanical tolerance.
+Both signs near zero can be affected by accumulated error. For solver
+scale L = max(1, absolute bound, absolute residual), the replay trigger is
+the larger of 64 machine epsilons times L and
+`2 L (intAbsTol / L + intRelTol)^(p/(p+1))`, with p capped at two.
+The exponent estimates how local error of order p+1 translates to global
+error of order p. This is a screening heuristic for a variable-order
+integrator, not a rigorous bound on the physical trajectory.
+
+Scheduled ASMT dynamics replays marginal cases from the resolved input,
+reducing the maximum step and, for angular extrema, tightening integration
+and corrector tolerances. The requested settings and output grid are
+unchanged. Only the last attempt's history is retained. For marginal
+interior extrema, require at least two refinements and a margin larger
+in magnitude than twice its change plus the roundoff estimate. Ordinary
+endpoint and output checks still apply on every pass. Loss of an extremum,
+the minimum step or five unsuccessful refinements can leave the result
+unresolved. A low-level dynamic run without ASMT replay support stops on
+a marginal interior extremum. Kinematic and quasi-static analysis retain
+their existing discrete checks.
+
 ## Verification cases
 
 Use exact checks for the binary fractions below and object identity. For

@@ -75,6 +75,7 @@
 #include "ASMTRefSurface.h"
 #include "ExternalSystem.h"
 #include "SystemSolver.h"
+#include "TravelVerification.h"
 #include "ASMTRevRevJoint.h"
 #include "ASMTForceTorqueInLine.h"
 #include "ASMTForceTorqueGeneral.h"
@@ -2107,6 +2108,7 @@ void ASMTAssembly::reconstructScheduledInput(std::shared_ptr<System> previous)
     const Units expected = *previous->mbdUnits;
     expected.validate();
     const double start = previous->systemSolver->tstart;
+    auto travel = previous->systemSolver->travelVerification;
 
     releaseSolverBindings();
     previous.reset();
@@ -2114,6 +2116,7 @@ void ASMTAssembly::reconstructScheduledInput(std::shared_ptr<System> previous)
     try {
         mbdSystem = System::With();
         mbdSystem->externalSystem->asmtAssembly = this;
+        mbdSystem->systemSolver->travelVerification = travel;
         mbdSystem->initializeScheduledInput(mbdSystem, mode);
         const auto& actual = *mbdSystem->mbdUnits;
         if (actual.time != expected.time || actual.length != expected.length ||
@@ -2340,6 +2343,8 @@ void ASMTAssembly::createMbD()
     mbdSysSolver->diagnoseRemovedDerivatives = simulationParameters->diagnoseRemovedDerivatives;
     mbdSysSolver->translationLimit = simulationParameters->translationLimit;
     mbdSysSolver->rotationLimit = simulationParameters->rotationLimit;
+    if (mbdSysSolver->travelVerification)
+        mbdSysSolver->travelVerification->configure(*mbdSysSolver);
     // animationParameters = nullptr;
 }
 
@@ -2492,14 +2497,35 @@ void ASMTAssembly::runSimulation(std::optional<ScheduledAnalysis> analysis, Scal
             resultInput = inputState;
             for (const auto& part : *parts) part->resultInput = part->inputState;
         }
-        mbdSystem = System::With();
-        mbdSystem->externalSystem->asmtAssembly = this;
-        if (analysis && allowPositionRetry)
-            runWithPositionRetry(*analysis, mode);
-        else if (analysis)
-            mbdSystem->runScheduled(mbdSystem, *analysis, mode);
-        else
-            mbdSystem->runPreDrag(mbdSystem);
+        std::shared_ptr<TravelVerification> travel;
+        if (analysis == ScheduledAnalysis::Dynamic && !limits->empty())
+            travel = std::make_shared<TravelVerification>();
+        for (;;) {
+            mbdSystem = System::With();
+            mbdSystem->externalSystem->asmtAssembly = this;
+            mbdSystem->systemSolver->travelVerification = travel;
+            try {
+                if (analysis && allowPositionRetry)
+                    runWithPositionRetry(*analysis, mode);
+                else if (analysis)
+                    mbdSystem->runScheduled(mbdSystem, *analysis, mode);
+                else
+                    mbdSystem->runPreDrag(mbdSystem);
+                if (travel) travel->finish();
+                break;
+            }
+            catch (const TravelVerification::Retry&) {
+                // A smaller local step cannot remove accumulated trajectory
+                // error. Rebuild from the resolved input, never the last pose.
+                travel->refine(simulationParameters->hmin);
+                releaseSolverBindings();
+                updateFromInputState();
+                attempts.clear();
+                clearSimulationResults();
+                resultInput = inputState;
+                for (const auto& part : *parts) part->resultInput = part->inputState;
+            }
+        }
         rememberDisplay();
         lastSimulationState = SimulationState::Completed;
     }

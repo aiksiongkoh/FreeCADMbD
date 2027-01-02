@@ -9,6 +9,7 @@
 #pragma once
 
 #include "FunctionXcParameter.h"
+#include <optional>
 
 namespace MbD {
     class Symbolic;
@@ -52,6 +53,13 @@ namespace MbD {
         std::shared_ptr<std::vector<Symsptr>> functions = std::make_shared<std::vector<Symsptr>>();
         std::shared_ptr<std::vector<Symsptr>> transitions = std::make_shared<std::vector<Symsptr>>();
     private:
+        friend class MotionSplineEvents;
+        // The load and its partial derivatives must use the same branch at
+        // a step boundary, even when the SI clock round trip loses a bit.
+        struct Boundary { double argument; size_t branch; };
+        struct Segment { std::optional<Boundary> start, end; };
+        std::shared_ptr<Segment> segment = std::make_shared<Segment>();
+        Symsptr withBranches(const std::shared_ptr<std::vector<Symsptr>>& branches);
         Symsptr selectedBranch();
         friend detail::ScaledNumber detail::evaluateScaled(const Symsptr& expression);
         friend detail::CompensatedNumber detail::evaluateCompensated(const Symsptr& expression);

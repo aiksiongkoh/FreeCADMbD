@@ -4046,6 +4046,226 @@ namespace {
         EXPECT_THROW(late->systemSolver->nondimensionalizeMovementLimits(units), SimulationStoppingError);
     }
 
+    TEST(AppliedLoadBoundary, PreservesAngularImpulseAcrossUnsampledAndCoincidentKnots)
+    {
+        // With gravity removed the hinge inertia is constant. Both pulses
+        // transfer 0.01 N m s to ground and the opposite impulse to the block.
+        constexpr double inertia = 0.00267333 + 0.2 * 0.2 * 0.2;
+        for (auto scaling : {MbD::ScalingMode::Automatic, MbD::ScalingMode::Identity})
+        for (bool high : {false, true})
+        for (bool reverse : {false, true})
+        for (bool triangle : {false, true})
+        for (bool dense : {false, true}) {
+            SCOPED_TRACE(testing::Message() << static_cast<int>(scaling) << " " << high
+                << " " << reverse << " " << triangle << " " << dense);
+            auto assembly = MbD::ASMTAssembly::assemblyFromFile(
+                std::string(TEST_DATA_PATH) + "/ASMT/blockPendulumRevJt_XY.asmt");
+            assembly->constantGravity->setg(0,0,0);
+            auto load = MbD::ASMTForceTorqueGeneral::With();
+            load->setName("Pulse");
+            assembly->addForceTorque(load);
+            load->setMarkerI(assembly->joints->front()->markerI);
+            load->setMarkerJ(assembly->joints->front()->markerJ);
+            for (size_t axis = 0; axis < 3; ++axis) {
+                load->aFIeKe->at(axis) = "0";
+                load->aTIeKe->at(axis) = "0";
+            }
+            load->aTIeKe->at(2) = triangle
+                ? "2*spline(time,1,0,0,0.195,0,0.2,1,0.205,0,0.4,0)"
+                : "piecewise(time,functions(0,1,0),transitions(0.195,0.205))";
+            auto params = assembly->simulationParameters;
+            params->highAccuracy = high;
+            params->tstart = reverse ? 0.4 : 0;
+            params->tend = reverse ? 0 : 0.4;
+            params->hmax = 0.1;
+            params->hout = dense ? 0.005 : 0.08;
+            assembly->runScheduledWithPositionRetry(MbD::ScheduledAnalysis::Dynamic, scaling);
+            ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+            ASSERT_EQ(assembly->times->size(), dense ? 82u : 7u);
+            auto part = assembly->parts->front();
+            const double omega = (reverse ? 0.01 : -0.01) / inertia;
+            EXPECT_NEAR(omega, part->omezs->back(), 1e-6);
+            if (dense) {
+                // Row zero holds input. The first encountered edge reports
+                // the outgoing load, also when running backwards.
+                EXPECT_NEAR(0, part->omezs->at(40), 1e-7);
+                EXPECT_NEAR(omega/2, part->omezs->at(41), 1e-6);
+                EXPECT_NEAR(omega, part->omezs->at(42), 1e-6);
+                EXPECT_NEAR(triangle ? 0 : -1/inertia, part->alpzs->at(40), 1e-6);
+                EXPECT_NEAR(0, part->alpzs->at(42), 1e-6);
+            }
+        }
+    }
+
+    TEST(AppliedLoadBoundary, CoincidentForceSwitchesAtFinalTime)
+    {
+        for (auto scaling : {MbD::ScalingMode::Automatic, MbD::ScalingMode::Identity}) {
+            auto assembly = MbD::ASMTAssembly::assemblyFromFile(
+                std::string(TEST_DATA_PATH) + "/ASMT/blockPendulumRevJt_XY.asmt");
+            assembly->constantGravity->setg(0,0,0);
+            auto load = MbD::ASMTForceTorqueGeneral::With();
+            load->setName("Axial");
+            assembly->addForceTorque(load);
+            load->setMarkerI(assembly->joints->front()->markerI);
+            load->setMarkerJ(assembly->joints->front()->markerJ);
+            assembly->joints->clear();
+            for (size_t axis = 0; axis < 3; ++axis) {
+                load->aFIeKe->at(axis) = "0";
+                load->aTIeKe->at(axis) = "0";
+            }
+            // Force along the center line. Both terms change at the same
+            // instant. The outgoing force must not contribute to the impulse.
+            load->aFIeKe->at(0) =
+                "piecewise(time,functions(0,1,3),transitions(0.195,0.205))"
+                "+piecewise(time,functions(0,1,0),transitions(0.195,0.205))";
+            auto params = assembly->simulationParameters;
+            params->tend = 0.205;
+            params->hout = 0.005;
+            params->hmax = 0.1;
+            assembly->runScheduledWithPositionRetry(MbD::ScheduledAnalysis::Dynamic, scaling);
+            ASSERT_TRUE(assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+            ASSERT_EQ(43u, assembly->times->size());
+            EXPECT_DOUBLE_EQ(0.205, assembly->times->back());
+            EXPECT_NEAR(-0.1, assembly->parts->front()->vxs->back(), 1e-6);
+            EXPECT_NEAR(-15, assembly->parts->front()->axs->back(), 1e-6);
+        }
+    }
+
+    TEST(MechanicalTravel, VerifiesOffGridEndWithoutPublishingAnExtraSample)
+    {
+        for (auto scaling : {MbD::ScalingMode::Automatic, MbD::ScalingMode::Identity})
+        for (bool high : {false, true})
+        for (bool allowed : {false, true}) {
+            auto assembly = MbD::ASMTAssembly::assemblyFromFile(
+                std::string(TEST_DATA_PATH) + "/ASMT/blockPendulumRevJt_XY.asmt");
+            assembly->constantGravity->setg(0,0,0);
+            assembly->parts->front()->setOmega3D(0,0,1);
+            auto stop = MbD::ASMTRotationLimit::With();
+            stop->owner = assembly.get();
+            stop->setName("Shaft");
+            stop->setmotionJoint("/Assembly1/Joint1");
+            stop->initMarkers();
+            stop->settype("=<");
+            stop->setlimit(allowed ? "0.102" : "0.1001");
+            stop->settol("1.0e-9");
+            assembly->limits->push_back(stop);
+            auto params = assembly->simulationParameters;
+            params->highAccuracy = high;
+            params->tend = 0.101;
+            params->hout = 0.02;
+            params->hmax = 1.0;
+            assembly->runScheduledWithPositionRetry(MbD::ScheduledAnalysis::Dynamic, scaling);
+            ASSERT_EQ(allowed, assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+            if (!allowed)
+                EXPECT_NE(std::string::npos, assembly->simulationErrorMessage().find("Mechanical travel limit"));
+            ASSERT_EQ(7u, assembly->times->size());
+            EXPECT_DOUBLE_EQ(0.1, assembly->times->back());
+        }
+    }
+
+    TEST(MechanicalTravel, DetectsInteriorSliderPeakAndClipsSearchAtEnd)
+    {
+        // Signed displacement is 5*(0.213^2 - (|t|-0.213)^2) metres.
+        // The entire 1.095 ms violation falls between two output times.
+        for (auto scaling : {MbD::ScalingMode::Automatic, MbD::ScalingMode::Identity})
+        for (bool high : {false, true})
+        for (double sign : {1.0, -1.0})
+        for (double end : {0.212, 0.4}) {
+            auto assembly = MbD::ASMTAssembly::assemblyFromFile(
+                std::string(TEST_DATA_PATH) + "/ASMT/springdamper.asmt");
+            assembly->forcesTorques->clear();
+            assembly->constantGravity->setg(0, -10 * sign, 0);
+            auto part = assembly->parts->front();
+            part->setPosition3D(0, 2, 0);
+            part->setVelocity3D(0, 2.13, 0);
+            auto stop = MbD::ASMTTranslationLimit::With();
+            stop->owner = assembly.get();
+            stop->setName("Stroke");
+            stop->setmotionJoint("/Assembly1/Joint1");
+            stop->initMarkers();
+            stop->settype(sign > 0 ? "=<" : "=>");
+            stop->setlimit(sign > 0 ? "0.226843" : "-0.226843");
+            stop->settol("5e-7");
+            assembly->limits->push_back(stop);
+            auto params = assembly->simulationParameters;
+            params->highAccuracy = high;
+            params->tend = sign * end;
+            params->hmax = 0.04;
+            params->hout = 0.05;
+            params->hmin = 1e-12;
+            params->seterrorTol(1e-10);
+            assembly->runScheduled(MbD::ScheduledAnalysis::Dynamic, scaling);
+            const auto& message = assembly->simulationErrorMessage();
+            ASSERT_EQ(end < 0.213, assembly->simulationSucceeded()) << message;
+            if (end > 0.213) {
+                ASSERT_NE(std::string::npos, message.find("Mechanical travel limit '/Assembly1/Stroke'")) << message;
+                const auto at = message.find("failed at ");
+                ASSERT_NE(std::string::npos, at);
+                EXPECT_NEAR(sign * 0.213, std::stod(message.substr(at + 10)), 1e-8);
+            } else {
+                EXPECT_DOUBLE_EQ(sign * 0.2, assembly->times->back());
+            }
+        }
+    }
+
+    TEST(MechanicalTravel, RefinesMarginalHingePeakFromInputWithoutDuplicatingHistory)
+    {
+        // Pivot inertia 0.01067333 kg m^2. The constant opposing torque
+        // gives theta = 2.13*t - 5*t^2 with a maximum of 0.226845 rad.
+        for (auto scaling : {MbD::ScalingMode::Automatic, MbD::ScalingMode::Identity})
+        for (bool high : {false, true})
+        for (bool violates : {false, true}) {
+            auto assembly = MbD::ASMTAssembly::assemblyFromFile(
+                std::string(TEST_DATA_PATH) + "/ASMT/blockPendulumRevJt_XY.asmt");
+            assembly->constantGravity->setg(0, 0, 0);
+            auto part = assembly->parts->front();
+            part->setOmega3D(0, 0, 2.13);
+            auto load = MbD::ASMTForceTorqueGeneral::With();
+            load->setName("Brake");
+            assembly->addForceTorque(load);
+            load->setMarkerI(assembly->joints->front()->markerI);
+            load->setMarkerJ(assembly->joints->front()->markerJ);
+            for (size_t axis = 0; axis < 3; ++axis) {
+                load->aFIeKe->at(axis) = "0";
+                load->aTIeKe->at(axis) = "0";
+            }
+            load->aTIeKe->at(2) = "0.1067333";
+            auto stop = MbD::ASMTRotationLimit::With();
+            stop->owner = assembly.get();
+            stop->setName("Shaft");
+            stop->setmotionJoint("/Assembly1/Joint1");
+            stop->initMarkers();
+            stop->settype("=<");
+            stop->setlimit(violates ? "0.22684499" : "0.226845");
+            stop->settol("1e-9");
+            assembly->limits->push_back(stop);
+            auto params = assembly->simulationParameters;
+            params->highAccuracy = high;
+            params->tend = 0.4;
+            params->hmax = 0.04;
+            params->hout = 0.05;
+            params->hmin = 1e-12;
+            params->seterrorTol(1e-10);
+            assembly->runScheduledWithPositionRetry(MbD::ScheduledAnalysis::Dynamic, scaling);
+            ASSERT_EQ(!violates, assembly->simulationSucceeded()) << assembly->simulationErrorMessage();
+            EXPECT_DOUBLE_EQ(0.04, params->hmax);
+            EXPECT_DOUBLE_EQ(1e-10, params->intAbsTol);
+            EXPECT_EQ(1u, assembly->positionAttempts().size());
+            if (violates) {
+                EXPECT_NE(std::string::npos, assembly->simulationErrorMessage().find("Mechanical travel limit"));
+                EXPECT_LE(assembly->times->back(), 0.2);
+            } else {
+                ASSERT_EQ(10u, assembly->times->size());
+                ASSERT_EQ(10u, part->omezs->size());
+                for (size_t i = 1; i < assembly->times->size(); ++i) {
+                    const double t = (i - 1) * 0.05;
+                    EXPECT_DOUBLE_EQ(t, assembly->times->at(i));
+                    EXPECT_NEAR(2.13 - 10 * t, part->omezs->at(i), 1e-7);
+                }
+            }
+        }
+    }
+
     TEST(MechanicalTravel, ChecksGravitySliderBeforePublishingViolations)
     {
         for (auto scaling : {MbD::ScalingMode::Automatic, MbD::ScalingMode::Identity})

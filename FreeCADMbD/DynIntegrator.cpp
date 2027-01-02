@@ -17,6 +17,7 @@
 #include "SparseMatrix.h"
 
 #include "DynIntegrator.h"
+#include "TravelVerification.h"
 #include "MovementLimits.h"
 #include "MotionEvaluation.h"
 #include "AccICNewtonRaphson.h"
@@ -305,6 +306,10 @@ void DynIntegrator::checkForDiscontinuity()
         });
     // A contact strictly before the knot still takes precedence.
     if (motionBoundary == t && direction * tstartNew > direction * t) tstartNew = t;
+    if (!system->system->limits->empty()) {
+        const double through = direction * (tstartNew - tend) > 0 ? tend : tstartNew;
+        TravelVerification::checkStep(*this, tprevious, through, system->travelVerification.get());
+    }
     if ((direction * tstartNew) > (direction * t)) {
         //"No discontinuity in step"
         return;
@@ -511,7 +516,10 @@ void DynIntegrator::checkForOutputThrough(double t)
         if (t != tend) advanceOutputTime();
         return true;
     };
-    if (reserveKnotOutput() || direction * tout > direction * tlimit) return;
+    // An overshooting step is not itself verified. If the end is between
+    // grid points, verify its recovered state without publishing another row.
+    bool verifyEnd = neqn != SIZE_MAX && direction * (t - tend) > 0.0;
+    if (reserveKnotOutput() || (!verifyEnd && direction * tout > direction * tlimit)) return;
 
     // Live body and contact accelerations can differ from the polynomial
     // derivative. Save them once per accepted step for exception recovery.
@@ -549,10 +557,12 @@ void DynIntegrator::checkForOutputThrough(double t)
     };
     bool recoveryLayout = false;
     try {
-        while (direction * tout <= direction * tlimit) {
+        while (direction * tout <= direction * tlimit || verifyEnd) {
+            const bool scheduled = direction * tout <= direction * tlimit;
+            const double sample = scheduled ? tout : tend;
             {
                 detail::MotionEvaluation output;
-                interpolateAt(tout);
+                interpolateAt(sample);
                 // Dense-output-only callers may have no initialized DAE system.
                 if (neqn != SIZE_MAX) {
                     recoveryLayout = true;
@@ -562,6 +572,8 @@ void DynIntegrator::checkForOutputThrough(double t)
                     system->verifyAcceptedState(true);
                 }
             }
+            if (!scheduled) break;
+            if (sample == tend) verifyEnd = false;
             system->output();
             advanceOutputTime();
             if (reserveKnotOutput()) break;

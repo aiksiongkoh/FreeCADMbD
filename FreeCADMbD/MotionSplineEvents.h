@@ -7,6 +7,7 @@
 namespace MbD {
     class System;
     class GeneralSpline;
+    class PiecewiseFunction;
 
     // One dynamic run. All times at the solver interface are in solver units.
     class MotionSplineEvents {
@@ -25,9 +26,17 @@ namespace MbD {
         struct Channel {
             std::shared_ptr<GeneralSpline> spline;
             std::vector<std::size_t> changes;
+            double scale;
+        };
+        struct Switch {
+            std::shared_ptr<PiecewiseFunction> load;
+            std::size_t index;
+            double time;
+            double argument;
         };
         std::vector<Channel> channels;
-        double scale = 1.0;
+        std::vector<Switch> switches;
+        std::optional<double> selected;
         bool forward = true;
     };
 }

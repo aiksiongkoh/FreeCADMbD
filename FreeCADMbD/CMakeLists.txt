@@ -194,6 +194,7 @@ set(FREECADMBD_SRC
 		DistIeJe.cpp
 		DistxyIeJe.cpp
 		DynIntegrator.cpp
+		TravelVerification.cpp
 		EigenDecomposition.cpp
 		EndFrame.cpp
 		EndFrameccq.cpp
@@ -604,6 +605,7 @@ set(FREECADMBD_HEADERS
 		DistIeJe.h
 		DistxyIeJe.h
 		DynIntegrator.h
+		TravelVerification.h
 		EigenDecomposition.h
 		EndFrame.h
 		EndFrameccq.h

@@ -156,6 +156,9 @@ namespace MbD {
 		double rotationLimit = std::numbers::pi / 6.0;
 
 	private:
+        friend class ASMTAssembly;
+        friend class DynIntegrator;
+        std::shared_ptr<class TravelVerification> travelVerification;
         void runPositionPass(PositionAssemblyAttempt* initial);
         std::optional<PositionAssemblyReport> positionReport;
 		// Numerical cutoffs for nondimensional part rates.
