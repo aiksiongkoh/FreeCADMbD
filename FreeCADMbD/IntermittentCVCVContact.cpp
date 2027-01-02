@@ -4,6 +4,12 @@
 #include "SystemSolver.h"
 #include "DynIntegrator.h"
 #include "BasicIntegrator.h"
+#include "AssemblyFrame.h"
+#include "PartFrame.h"
+#include "NormalBasicDAEIntegrator.h"
+#include "StableBackwardDifference.h"
+#include <array>
+#include <typeinfo>
 #include "CurveCurveSeparation.h"
 #include <algorithm>
 #include <cmath>
@@ -78,6 +84,142 @@ namespace {
         }
         return roots;
     }
+
+    using GapSample = CurveCurveSeparationResult;
+
+    double profileReach(const EndFrmsptr& frame, double parameter) {
+        const auto p = frame->contactGeometry()->evaluate({parameter}).position;
+        return finiteSample(std::hypot(p[0],p[1],p[2]));
+    }
+
+    // Bound the entire moving circle against the stationary line. Only the
+    // normal BDF interpolant supplies the full Taylor polynomial used below.
+    // Other profiles, moving lines and startup use the geometric search.
+    bool clearOfLine(BasicIntegrator& integrator, double previous,
+                     const EndFrmsptr& circle, const EndFrmsptr& line, double tolerance) {
+        if (typeid(integrator) != typeid(NormalBasicDAEIntegrator)) return false;
+        const auto& step = static_cast<const NormalBasicDAEIntegrator&>(integrator);
+        constexpr size_t maxOrder = 8;
+        const size_t order = step.order;
+        if (!order || order > maxOrder || !step.opBDF || step.opBDF->time != step.t ||
+            step.opBDF->order != order) return false;
+        const auto& bdf = *step.opBDF;
+        if (!step.y || typeid(bdf) != typeid(StableBackwardDifference)) return false;
+        const auto moving = circle->getMarkerFrame(), fixed = line->getMarkerFrame();
+        if (!dynamic_cast<AssemblyFrame*>(fixed->partFrame) ||
+            !dynamic_cast<PartFrame*>(moving->partFrame)) return false;
+        const auto& profile = *circle->contactGeometry();
+        const auto& track = *line->contactGeometry();
+        if (typeid(profile) != typeid(CircleContactGeometry) ||
+            typeid(track) != typeid(LineContactGeometry)) return false;
+
+        const auto geometry = track.evaluate({0});
+        auto world = [&](const ContactVector& v) {
+            return fixed->aAOm->timesFullColumn(std::make_shared<FullColumn<double>>(
+                std::vector<double>{v[0],v[1],v[2]}));
+        };
+        const auto origin = fixed->rOmO->plusFullColumn(world(geometry.position));
+        const auto normal = world(geometry.first.at(0))->cross(fixed->aAOm->column(2));
+        const double length = normal->length();
+        if (!(length > 0) || !std::isfinite(length)) return false;
+
+        // Bound marker stretch by the maximum absolute row sum of the
+        // two profile axes' Gram matrix. The quaternion rotation has norm q.q.
+        const auto x = moving->aApm->column(0), y = moving->aApm->column(1);
+        const double stretch = std::sqrt(std::max(x->dot(x),y->dot(y)) + std::abs(x->dot(y)));
+        const double reach = moving->rpmp->length() + stretch * profileReach(circle,0);
+        const size_t ix = moving->iqX(), iq = moving->iqE();
+        std::array<double,2*maxOrder+1> clearance{};
+        std::array<std::array<double,4>,maxOrder+1> q{};
+        double magnitude = 1 + reach;
+        double factor = 1;
+        // u runs from zero at the current state to one at the previous state.
+        for (size_t i = 0; i <= order; ++i) {
+            if (i) factor *= (previous - step.t) / i;
+            const auto derivative = i ? integrator.yDerivat(i,step.t) : step.y;
+            for (size_t k = 0; k < 3; ++k) {
+                const double position = factor * derivative->at(ix+k);
+                magnitude += std::abs(position) + std::abs(origin->at(k));
+                clearance[i] += (normal->at(k)/length) * (position - (i ? 0 : origin->at(k)));
+            }
+            for (size_t k = 0; k < 4; ++k)
+                q[i][k] = factor * derivative->at(iq+k);
+        }
+        for (size_t i = 0; i <= order; ++i)
+            for (size_t j = 0; j <= order; ++j)
+                for (size_t k = 0; k < 4; ++k) {
+                    const double term = reach * q[i][k] * q[j][k];
+                    clearance[i+j] -= term;
+                    magnitude += std::abs(term);
+                }
+
+        // Each u^i lies in [0,1]. Discard positive terms and take negative
+        // ones in full. Fall back on any numerical uncertainty in the bound.
+        double lower = clearance[0];
+        for (size_t i = 1; i <= 2*order; ++i)
+            lower += std::min(0.0,clearance[i]);
+        return std::isfinite(magnitude) && std::isfinite(lower) &&
+            lower > tolerance + 512*std::numeric_limits<double>::epsilon()*magnitude;
+    }
+
+    // Search two Hermite spans in integration order. The interpolants only
+    // suggest probes. Every confirmation and root uses the original geometry.
+    template<class Sample>
+    std::optional<double> interiorTouchdown(double previous, double current,
+            const GapSample& start, const GapSample& end, const Sample& sample,
+            double tolerance, double velocityTolerance, SystemSolver& solver) {
+        const double mid = std::midpoint(previous,current);
+        if (mid == previous || mid == current) return {};
+        const double direction = current > previous ? 1.0 : -1.0;
+        const auto middle = sample(mid);
+        std::optional<double> positive;
+        if (start.gap > 0) positive = previous;
+        bool ambiguous = false;
+        auto check = [&](double time, const GapSample& value) -> std::optional<double> {
+            if (value.gap > tolerance) positive = time;
+            if (!positive) return {};
+            if (std::abs(value.gap) <= tolerance && time != current) ambiguous = true;
+            if (value.gap >= -tolerance) return {};
+            const auto hit = locateCrossing(*positive,time,[&](double t) { return sample(t).gap; });
+            if (direction*sample(hit).normalVelocity > velocityTolerance) return {};
+            return hit;
+        };
+
+        for (int half = 0; half < 2; ++half) {
+            const double left = half ? mid : previous, right = half ? current : mid;
+            const auto& first = half ? middle : start;
+            const auto& last = half ? end : middle;
+            const double h = right - left;
+            const double a = h*first.normalVelocity, b = h*last.normalVelocity;
+            const double delta = last.gap - first.gap;
+            // Derivative of the cubic in s=(t-right)/h, -1 <= s <= 0.
+            auto cuts = interiorRoots({finiteSample(b), finiteSample(2*(a+2*b-3*delta)),
+                                       finiteSample(3*(a+b-2*delta))});
+            cuts.push_back(0);
+            double before = left;
+            double rate = first.normalVelocity;
+            for (double s : cuts) {
+                const double time = s == 0 ? right : std::fma(h,s,right);
+                if (direction*(time-before) <= 0) continue;
+                const auto value = time == right ? last : sample(time);
+                // A curved profile can shift the actual minimum away from
+                // the cubic's stationary point. Check the closing/opening turn.
+                if (value.gap >= -tolerance && direction*rate < 0 && direction*value.normalVelocity > 0) {
+                    const double minimum = locateCrossing(before,time,[&](double t) {
+                        return -direction*sample(t).normalVelocity;
+                    });
+                    if (auto hit = check(minimum,sample(minimum))) return hit;
+                }
+                if (auto hit = check(time,value)) return hit;
+                before = time;
+                rate = value.normalVelocity;
+            }
+        }
+        if (ambiguous && direction*start.normalVelocity < 0 && direction*end.normalVelocity > 0)
+            solver.logString("MbD: Interior touchdown unresolved within gap tolerance. No impact applied.");
+        return {};
+    }
+
 
     double eventValueSI(double value, double scale) {
         const double physical = value * scale;
@@ -253,7 +395,27 @@ double IntermittentCVCVContact::locateTouchdown(double previous, double limit) {
     // Bracket a crossing on the local branch. A fresh geometric solve is
     // necessary at every trial time; interpolating stored gaps is insufficient.
     const auto end = sample(current);
-    if (end.gap > 0) return limit;
+    if (end.gap > 0) {
+        auto& solver = *root()->systemSolver;
+        const auto uncertainty = [&](double scale) {
+            return std::max({separationTolerance_, 2*(solver.corAbsTol + solver.corRelTol*scale),
+                             64*std::numeric_limits<double>::epsilon()*scale});
+        };
+        const auto scaleAt = [&](const GapSample& value) {
+            return std::max({1.0, profileReach(eFrmI,value.parameterI),
+                             profileReach(eFrmJ,value.parameterJ), std::abs(value.gap),
+                             std::abs((current-previous)*value.normalVelocity)});
+        };
+        const double scale = scaleAt(end);
+        if (clearOfLine(*dynamics->integrator,previous,eFrmI,eFrmJ,uncertainty(scale)))
+            return limit;
+        const auto first = sample(previous);
+        const auto hit = interiorTouchdown(previous,current,first,end,sample,
+            uncertainty(std::max(scale,scaleAt(first))),velocityTolerance_,solver);
+        if (!hit) return limit;
+        pendingTouchdown_ = *hit;
+        return direction*(*hit-limit) <= 0 ? *hit : limit;
+    }
     const auto start = sample(previous);
     if (start.gap < -separationTolerance_)
         throw SimulationStoppingError("Separated contact is already penetrating; reduce the maximum time step or check the contact branch.");

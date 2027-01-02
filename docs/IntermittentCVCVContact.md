@@ -102,9 +102,34 @@ nonunique parameter pairs, and the wrong normal branch. It does not perform a
 global profile search or classify solid interiors.
 
 The separated state monitors the signed gap for a crossing toward penetration.
-An end gap greater than zero skips the search, so a penetration and return
-within one step can go undetected. When a crossing is bracketed the solver
-recalculates the geometry at each dense-output trial time. Trials restore the physical state,
+A nonpositive end gap uses the existing endpoint bracket. For a positive
+end gap the solver also checks for penetration and return inside the step.
+For a moving circle against a fixed line, the normal BDF interpolant can
+exclude a whole step. The solver projects the body translation onto the
+line normal and subtracts a bound on the marker offset and circle radius
+scaled by the squared quaternion norm. On the unit interval, adding only
+negative nonconstant polynomial coefficients to the constant gives a lower
+bound. Only clearance above the gap threshold plus a roundoff margin skips
+the search.
+
+Otherwise, the solver samples the midpoint and uses cubic Hermite fits to
+gap and normal velocity on each half to suggest trial times in integration
+order. It refines closing-to-opening turns using the actual normal velocity.
+An interior impact needs a positive gap followed by measured penetration
+deeper than the largest of the separation tolerance, twice the corrector
+scale `absTol + relTol*S`, and `64*epsilon*S`. Here `S` is the maximum of
+one solver length, endpoint profile radii from their local origins, absolute
+gaps and absolute normal speeds times the step duration. This threshold
+estimates uncertainty and does not change the integration tolerances.
+An unresolved near-zero minimum with closing and opening endpoint speeds
+produces a diagnostic and no impulse. A real penetration below this threshold
+can be missed. Conversely, accumulated trajectory error can exceed the
+threshold and make grazing appear to be a collision. For near-grazing
+events, check convergence from the initial state with smaller maximum
+steps and tighter integration and corrector tolerances.
+
+The solver bisects the actual gap, recalculating the geometry at each
+dense-output trial time. Trials restore the physical state,
 time, and caches, including on failure, and do not modify parameter seeds. The
 seeds advance at accepted states before the next step starts.
 
@@ -170,8 +195,8 @@ equations during a collision; ordinary joints retain their impulsive reactions.
 General multiple-contact impact and friction laws remain outside this model.
 
 Gap queries alone do not create events. Searches follow a local
-normal branch for parallel profile planes and use step-end gap bracketing;
-multiple crossings or tangential touches entirely within one step are not
+normal branch for parallel profile planes. Multiple crossings or tangential
+touches entirely within one step are not
 guaranteed to be detected. Refine the maximum time step for event convergence.
 Static and kinematic contact switching is also outside this dynamic milestone.
 
@@ -180,7 +205,8 @@ initial reactions, parameter removal, release at an analytical load crossing,
 free motion under a linearly varying acceleration at two maximum step sizes,
 and analytical signed gaps for a circle against a line. Touchdown tests include
 a falling spinning circle with analytical event time and material velocity,
-opening motion, zero-speed encounters, and successful and failing trial-query
+two interior passes in either direction, grazing, near misses, opening
+motion, zero-speed encounters, and successful and failing trial-query
 state restoration. Collision checks cover restitution zero through one at two
 maximum impulse steps, normal-impulse values, off-center rotation and energy
 loss, two-body momentum and elastic energy, revolute-joint impulse transmission,

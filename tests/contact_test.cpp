@@ -2458,6 +2458,82 @@ TEST(IntermittentScaling, DetectsBriefTensionAndIgnoresPositiveMinimum) {
     }
 }
 
+TEST(CVCVTouchdown, FirstInteriorEncounterInEitherDirection) {
+    // Two narrow negative intervals. Both endpoints and the midpoint are clear.
+    struct TwoPasses : BasicDAEIntegrator {
+        FColDsptr position, velocity;
+        size_t vertical;
+        double width;
+        FColDsptr yDerivat(size_t n, double time) override {
+            const double u = time/t;
+            const double a = (u-.231)*(u-.231) - width*width;
+            const double b = (u-.763)*(u-.763) - width*width;
+            auto state = (n ? velocity : position)->copy();
+            state->at(vertical) = n ? 2*((u-.231)*b + (u-.763)*a)/t : 1 + a*b;
+            return state;
+        }
+    };
+    OutputCapture capture;
+    IntermittentRun run(true);
+    run.r.part->setqX(col({0,1.2,0}));
+    run.prepare(false,0,.04,1e-8);
+    auto system = run.r.system;
+    auto dynamics = DynIntegrator::With();
+    dynamics->setSystem(system->systemSolver.get());
+    system->systemSolver->basicIntegrator = dynamics;
+    auto path = std::make_shared<TwoPasses>();
+    dynamics->integrator = path;
+    dynamics->assignEquationNumbers();
+    system->partsJointsMotionsLimitsForcesTorquesDo([](auto item){ item->useEquationNumbers(); });
+    path->position = FullColumn<double>::With(dynamics->neqn,0);
+    path->velocity = FullColumn<double>::With(dynamics->neqn,0);
+    dynamics->fillY(path->position);
+    dynamics->fillYdot(path->velocity);
+    path->vertical = run.r.part->iqX()+1;
+    for (double dt : {-.04,.04}) {
+        path->t = dt;
+        path->width = .001;
+        EXPECT_NEAR(.230*dt,run.joint->checkForDynDiscontinuityBetweenand(0,dt),1e-12);
+        EXPECT_EQ(.1*dt,run.joint->checkForDynDiscontinuityBetweenand(0,.1*dt));
+        path->width = .00001; // Penetration below the solver uncertainty.
+        EXPECT_EQ(dt,run.joint->checkForDynDiscontinuityBetweenand(0,dt));
+    }
+}
+
+TEST(CVCVTouchdown, InteriorImpactGrazingAndNearMiss) {
+    OutputCapture capture;
+    for (bool automatic : {false,true}) for (bool high : {false,true}) for (int sign : {-1,0,1}) {
+        SCOPED_TRACE(testing::Message() << automatic << " " << high << " " << sign);
+        IntermittentRun run(true);
+        auto system = run.r.system;
+        auto gravity = ConstantGravity::With();
+        gravity->gXYZ = col({0,10,0});
+        system->fields->clear();
+        system->addGravity(gravity);
+        // Free gap = 5*((t-.213)^2 + sign*.002^2) metres.
+        run.r.part->setqX(col({0,1+5*(.213*.213+sign*.002*.002),0}));
+        run.r.part->setqXdot(col({0,-2.13,0}));
+        run.r.part->setomeOpO(col({0,0,sign < 0 ? 0.0 : 3.0}));
+        run.joint->coefficientOfRestitution(.5);
+        system->systemSolver->highAccuracy = high;
+        run.prepare(automatic,0,.04,1e-10);
+        system->systemSolver->runBasicDynamic();
+        const auto event = run.joint->touchdownSI();
+        const auto impact = run.joint->collisionSI();
+        if (sign >= 0) {
+            EXPECT_FALSE(event);
+            EXPECT_FALSE(impact);
+            continue;
+        }
+        ASSERT_TRUE(event);
+        ASSERT_TRUE(impact);
+        EXPECT_NEAR(.211,event->time,1e-7);
+        EXPECT_NEAR(-.02,event->normalVelocity,1e-6);
+        EXPECT_NEAR(.01,impact->outgoingNormalVelocity,1e-6);
+        EXPECT_NEAR(.06,impact->normalImpulse,1e-6);
+    }
+}
+
 TEST(IntermittentScaling, TouchdownPrecisionAtShiftedOrigin) {
     for (bool automatic : {false,true}) {
         IntermittentRun run(true);
